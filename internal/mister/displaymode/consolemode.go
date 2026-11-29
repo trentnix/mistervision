@@ -176,6 +176,10 @@ func RunConsoleMode(ctx context.Context, directory string, c Config, args []stri
 		}
 		environment = append(environment, scaledEnv+"=1", ProgressiveEnv+"=1", analog)
 	}
+	phase("program-yc")
+	if err = restoreYC(ready, name, log); err != nil {
+		return err
+	}
 	phase("client")
 	return runChild(ctx, args, environment...)
 }
