@@ -51,6 +51,7 @@ func TestConsoleModeMenuSettings(t *testing.T) {
 
 func TestConsoleModeReturn(t *testing.T) {
 	want := []string{"send load_core " + consoleModeCore, "wait " + consoleModeHost, "request", "send load_core " + consoleModeCore, "wait ConsoleMode_arm"}
+	steps := []string{"return-load-host-core", "return-wait-host", "return-write-launch-request", "return-reload-frontend-core", "return-wait-frontend"}
 	for fail := -1; fail < len(want); fail++ {
 		var calls []string
 		failure := errors.New("handoff failed")
@@ -61,18 +62,18 @@ func TestConsoleModeReturn(t *testing.T) {
 			}
 			return nil
 		}
-		err := returnConsoleMode(context.Background(), func(_ context.Context, s string) error { return record("send " + s) }, func(_ context.Context, s string, on bool) error {
+		step, err := returnConsoleMode(context.Background(), func(_ context.Context, s string) error { return record("send " + s) }, func(_ context.Context, s string, on bool) error {
 			if !on {
 				t.Fatal("return must wait for live owner")
 			}
 			return record("wait " + s)
 		}, func() error { return record("request") })
 		if fail < 0 {
-			if err != nil || !reflect.DeepEqual(calls, want) {
+			if err != nil || step != "" || !reflect.DeepEqual(calls, want) {
 				t.Fatalf("return: %v %v", calls, err)
 			}
-		} else if !errors.Is(err, failure) || !reflect.DeepEqual(calls, want[:fail+1]) {
-			t.Fatalf("failure %d: %v %v", fail, calls, err)
+		} else if step != steps[fail] || !errors.Is(err, failure) || !reflect.DeepEqual(calls, want[:fail+1]) {
+			t.Fatalf("failure %d: step %q, calls %v, error %v", fail, step, calls, err)
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"mistervision/internal/diagnostics"
 	"mistervision/internal/update"
 )
 
@@ -28,7 +29,7 @@ const LauncherEnv = "MISTERVISION_LAUNCHER"
 // If LauncherEnv is "1", the launcher must restore the menu after successful exit.
 // An update restart restores the normal core before returning update.ErrRestart.
 // Arguments are the original client arguments without the executable name.
-func Run(ctx context.Context, directory string, args []string) (err error) {
+func Run(ctx context.Context, directory string, args []string, log *diagnostics.Log) (err error) {
 	directory, err = filepath.Abs(directory)
 	if err != nil {
 		return err
@@ -92,6 +93,9 @@ func Run(ctx context.Context, directory string, args []string) (err error) {
 	}
 	mainPID, err = stopMain(ready)
 	if err != nil {
+		return err
+	}
+	if err = restoreYC(ready, coreName, log); err != nil {
 		return err
 	}
 	return runChild(ctx, args, ActiveEnv+"=1", ownerEnv+"="+owner, NativeAnalogEnv+"=0")

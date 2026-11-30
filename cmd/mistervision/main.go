@@ -70,7 +70,7 @@ func run() (err error) {
 	}
 	if o.headless == "" && !interlaced && mode.Interlaced {
 		trace.phase("interlaced-supervisor")
-		return displaymode.Run(ctx, filepath.Dir(source.Path), os.Args[1:])
+		return displaymode.Run(ctx, filepath.Dir(source.Path), os.Args[1:], trace.log)
 	}
 	if progressive {
 		trace.phase("framebuffer-supervisor")
