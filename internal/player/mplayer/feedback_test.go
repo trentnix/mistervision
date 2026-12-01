@@ -2,6 +2,7 @@ package mplayer
 
 import (
 	"fmt"
+	"math"
 	"mistervision/internal/media"
 	"mistervision/internal/player"
 	"testing"
@@ -27,5 +28,37 @@ func TestDecoderInputFormat(t *testing.T) {
 	fmt.Fprintln(w, "ID_VIDEO_FPS=30")
 	if next.VideoFormat.Width != 0 || next.VideoFormat.FrameRate != 30 {
 		t.Fatal("metadata leaked across decoder instances")
+	}
+}
+
+func TestElapsedPositionUsesEachStreamsStartTime(t *testing.T) {
+	for _, tc := range []struct {
+		name, start, position string
+		want                  float64
+	}{
+		{"initial Jellyfin transcode", "1.41", "3.4", 1.99},
+		{"replacement stream with a new origin", "3612.33", "3613.3", .97},
+		{"rounded first position", "1.43", "1.4", 0},
+		{"negative start", "-0.25", "-0.1", .15},
+		{"zero start", "0", "2.0", 2},
+		{"unknown start", "unknown", "2.0", 2},
+		{"no start reported", "", "2.0", 2},
+		{"nonfinite start", "NaN", "2.0", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var positions []float64
+			w := (Decoder{}).Feedback(func(f player.Feedback) {
+				if f.Kind == player.FeedbackPosition {
+					positions = append(positions, f.Position)
+				}
+			})
+			if tc.start != "" {
+				fmt.Fprintln(w, "ID_START_TIME="+tc.start)
+			}
+			fmt.Fprintln(w, "ANS_TIME_POSITION="+tc.position)
+			if len(positions) != 1 || math.Abs(positions[0]-tc.want) > .000001 {
+				t.Fatalf("positions = %v, want [%v]", positions, tc.want)
+			}
+		})
 	}
 }
