@@ -107,7 +107,7 @@ func RunConsoleMode(ctx context.Context, directory string, c Config, args []stri
 			phase("return-consolemode")
 			restore, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
-			step, returnErr := returnConsoleMode(restore, command, waitProcess, func() error {
+			step, returnErr := returnConsoleMode(restore, sendCommand, waitProcess, func() error {
 				return os.WriteFile("/tmp/consolemode_launch_request", nil, 0600)
 			})
 			if returnErr != nil {
@@ -189,18 +189,25 @@ func RunConsoleMode(ctx context.Context, directory string, c Config, args []stri
 // returnConsoleMode reloads through the restored host because standard Main
 // expands relative paths, while ConsoleMode recognizes its initial core by the
 // relative path. Waiting for the frontend confirms the complete return handoff.
-func returnConsoleMode(ctx context.Context, send func(context.Context, string) error, wait func(context.Context, string, bool) error, request func() error) (failedStep string, err error) {
-	if err := send(ctx, "load_core "+consoleModeCore); err != nil {
+func returnConsoleMode(ctx context.Context, send func(context.Context, string, func() error) error, wait func(context.Context, string, bool) error, request func() error) (failedStep string, err error) {
+	if err := send(ctx, "load_core "+consoleModeCore, nil); err != nil {
 		return "return-load-host-core", err
 	}
 	if err := wait(ctx, consoleModeHost, true); err != nil {
 		return "return-wait-host", err
 	}
-	if err := request(); err != nil {
-		return "return-write-launch-request", err
-	}
-	if err := send(ctx, "load_core "+consoleModeCore); err != nil {
-		return "return-reload-frontend-core", err
+	// Publish the one-shot request when the restored host is listening.
+	// Publishing it during that host's startup can let it consume the request
+	// before the reload that should launch the frontend.
+	step := "return-reload-frontend-core"
+	if err := send(ctx, "load_core "+consoleModeCore, func() error {
+		err := request()
+		if err != nil {
+			step = "return-write-launch-request"
+		}
+		return err
+	}); err != nil {
+		return step, err
 	}
 	if err := wait(ctx, "ConsoleMode_arm", true); err != nil {
 		return "return-wait-frontend", err
