@@ -75,6 +75,8 @@ The last frame remains beneath Seeking/Loading until handoff. The replacement us
 
 `PlaybackController` keeps user pause intent separate from decoder feedback. Each `playbackProcess` owns its command queue, so a seek replacement cannot consume commands left for the old decoder. Busy queues retry required pause/resume delivery on the browser tick.
 
+On MiSTer, MPlayer reports the starting timestamp of each video stream. MiSTerVision subtracts that timestamp from the player clock before adding the requested seek or resume position. Subtitle cues and server progress therefore use time elapsed from the start of the title.
+
 ## Video options
 
 SELECT/Tab opens Subtitles, Audio, and Picture. Left/Right changes tabs. Up/Down selects a row. Open applies the choice and closes the picker after success. Back or SELECT closes it without showing playback controls.

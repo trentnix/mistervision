@@ -3,7 +3,6 @@ package feedback
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -13,6 +12,12 @@ import (
 // ParseANS accepts the shared patched-MPlayer/Python status protocol. It returns
 // only validated positions, amplitudes, cache state, captions, and acknowledgments.
 func ParseANS(line string) (player.Feedback, bool) {
+	return ParseANSFrom(line, 0)
+}
+
+// ParseANSFrom reports elapsed seconds relative to the given stream start.
+// MPlayer identifies the start before playback. Desktop helpers report elapsed time directly.
+func ParseANSFrom(line string, startSeconds float64) (player.Feedback, bool) {
 	if text, ok := parseCaption(line); ok {
 		return player.Feedback{Kind: player.FeedbackCaption, Caption: text}, true
 	}
@@ -37,8 +42,16 @@ func ParseANS(line string) (player.Feedback, bool) {
 		return player.Feedback{Kind: player.FeedbackLevels, Levels: levels}, true
 	}
 	if value, ok := strings.CutPrefix(line, "ANS_TIME_POSITION="); ok {
-		if seconds, err := strconv.ParseFloat(value, 64); err == nil && !math.IsNaN(seconds) && !math.IsInf(seconds, 0) && seconds >= 0 && seconds < 1e9 {
-			return player.Feedback{Kind: player.FeedbackPosition, Position: seconds}, true
+		seconds, err := strconv.ParseFloat(value, 64)
+		elapsed := seconds - startSeconds
+		// MPlayer rounds the position to tenths and the start to hundredths.
+		// Its first report can fall just before the identified start.
+		minimum := 0.0
+		if startSeconds != 0 {
+			minimum = -0.055
+		}
+		if err == nil && elapsed >= minimum && elapsed < 1e9 {
+			return player.Feedback{Kind: player.FeedbackPosition, Position: max(0, elapsed)}, true
 		}
 	}
 	return player.Feedback{}, false

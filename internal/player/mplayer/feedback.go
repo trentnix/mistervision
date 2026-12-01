@@ -3,10 +3,10 @@ package mplayer
 import (
 	"io"
 	"math"
-	"mistervision/internal/media"
 	"strconv"
 	"strings"
 
+	"mistervision/internal/media"
 	"mistervision/internal/player"
 	"mistervision/internal/player/feedback"
 )
@@ -15,8 +15,17 @@ import (
 // emit receives validated observations and must return without blocking.
 func (d Decoder) Feedback(emit func(player.Feedback)) io.Writer {
 	var format media.VideoFormat
+	var startSeconds float64
 	return feedback.NewWriter(func(line string) (player.Feedback, bool) {
-		if value, ok := feedback.ParseANS(line); ok {
+		// MPlayer reports absolute presentation timestamps. A replacement
+		// video stream after a seek or resume can have its own time origin.
+		if raw, ok := strings.CutPrefix(line, "ID_START_TIME="); ok {
+			if seconds, err := strconv.ParseFloat(raw, 64); err == nil && math.Abs(seconds) < 1e9 {
+				startSeconds = seconds
+			}
+			return player.Feedback{}, false
+		}
+		if value, ok := feedback.ParseANSFrom(line, startSeconds); ok {
 			return value, true
 		}
 		if parseVideoFormat(line, &format) {
