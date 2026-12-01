@@ -66,7 +66,7 @@ func TestSavedTracksFallBackWhenSourceOrStreamChanges(t *testing.T) {
 	original := preferenceTracks()
 	p.save("item", original)
 	saved := p.load("item")
-	for _, change := range []string{"source", "missing-audio", "replaced-subtitle"} {
+	for _, change := range []string{"source", "missing-audio", "replaced-subtitle", "subtitle-now-server-rendered"} {
 		t.Run(change, func(t *testing.T) {
 			current := preferenceTracks()
 			wantAudio, wantSubtitle := 4, 12
@@ -74,6 +74,8 @@ func TestSavedTracksFallBackWhenSourceOrStreamChanges(t *testing.T) {
 			case "source":
 				current.SourceID = "replacement-file"
 				wantAudio, wantSubtitle = -1, -1
+			case "subtitle-now-server-rendered":
+				current.Streams[1].RequiresBurnIn = true
 			case "missing-audio":
 				current.Streams = current.Streams[1:]
 				wantAudio = -1
