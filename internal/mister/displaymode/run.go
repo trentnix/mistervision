@@ -130,24 +130,52 @@ func childResult(err error) error {
 func command(ctx context.Context, value string) error {
 	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	return sendCommand(deadline, value, nil)
+}
+
+// sendCommand uses the caller's handoff deadline. A new host can exist before
+// its input loop opens the FIFO. Prepare runs once a reader is available.
+func sendCommand(ctx context.Context, value string, prepare func() error) error {
+	return writeCommandFIFO(ctx, "/dev/MiSTer_cmd", value, prepare)
+}
+
+func writeCommandFIFO(ctx context.Context, path, value string, prepare func() error) error {
+	var fd int
 	for {
-		fd, err := syscall.Open("/dev/MiSTer_cmd", syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("MiSTer command timed out: %w", err)
+		}
+		var err error
+		fd, err = syscall.Open(path, syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 		if err == nil {
-			n, e := syscall.Write(fd, []byte(value+"\n"))
-			syscall.Close(fd)
-			if e == nil && n == len(value)+1 {
-				return nil
-			}
-			if e != syscall.EAGAIN {
-				if e == nil {
-					e = errors.New("short command write")
-				}
-				return fmt.Errorf("send MiSTer command: %w", e)
-			}
-		} else if err != syscall.ENXIO && err != syscall.ENOENT {
+			break
+		}
+		if err != syscall.ENXIO && err != syscall.ENOENT {
 			return err
 		}
-		if err := delay(deadline); err != nil {
+		if err := delay(ctx); err != nil {
+			return fmt.Errorf("MiSTer command timed out: %w", err)
+		}
+	}
+	defer syscall.Close(fd)
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			return err
+		}
+	}
+	line := []byte(value + "\n")
+	for {
+		n, err := syscall.Write(fd, line)
+		if err != syscall.EAGAIN {
+			if err != nil {
+				return fmt.Errorf("send MiSTer command: %w", err)
+			}
+			if n != len(line) {
+				return errors.New("short MiSTer command write")
+			}
+			return nil
+		}
+		if err := delay(ctx); err != nil {
 			return fmt.Errorf("MiSTer command timed out: %w", err)
 		}
 	}

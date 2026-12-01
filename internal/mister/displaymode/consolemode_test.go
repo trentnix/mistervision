@@ -3,11 +3,14 @@ package displaymode
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestConsoleModeConfigPreservesDisplay(t *testing.T) {
@@ -62,7 +65,14 @@ func TestConsoleModeReturn(t *testing.T) {
 			}
 			return nil
 		}
-		step, err := returnConsoleMode(context.Background(), func(_ context.Context, s string) error { return record("send " + s) }, func(_ context.Context, s string, on bool) error {
+		step, err := returnConsoleMode(context.Background(), func(_ context.Context, s string, prepare func() error) error {
+			if prepare != nil {
+				if err := prepare(); err != nil {
+					return err
+				}
+			}
+			return record("send " + s)
+		}, func(_ context.Context, s string, on bool) error {
 			if !on {
 				t.Fatal("return must wait for live owner")
 			}
@@ -75,6 +85,67 @@ func TestConsoleModeReturn(t *testing.T) {
 		} else if step != steps[fail] || !errors.Is(err, failure) || !reflect.DeepEqual(calls, want[:fail+1]) {
 			t.Fatalf("failure %d: step %q, calls %v, error %v", fail, step, calls, err)
 		}
+	}
+}
+
+// A host process can be present for several seconds before its FIFO has a reader.
+func TestConsoleModeReturnWaitsForCommandReader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "MiSTer_cmd")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	prepared := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- writeCommandFIFO(ctx, path, "load_core "+consoleModeCore, func() error {
+			close(prepared)
+			return nil
+		})
+	}()
+	select {
+	case <-prepared:
+		t.Fatal("launch request published without a FIFO reader")
+	case err := <-done:
+		t.Fatalf("send ended before reader was ready: %v", err)
+	case <-time.After(3200 * time.Millisecond):
+	}
+	// Nonblocking open also lets a failed writer reach the test's deadline.
+	reader, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	select {
+	case <-prepared:
+	default:
+		t.Fatal("missing launch request")
+	}
+	got, err := io.ReadAll(reader)
+	if err != nil || string(got) != "load_core "+consoleModeCore+"\n" {
+		t.Fatalf("command = %q, error = %v", got, err)
+	}
+}
+
+func TestConsoleModeUnavailableFIFOKeepsRequestUnpublished(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "MiSTer_cmd")
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+	defer cancel()
+	err := writeCommandFIFO(ctx, path, "load_core "+consoleModeCore, func() error {
+		t.Fatal("published request while FIFO was absent")
+		return nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("missing FIFO: %v", err)
 	}
 }
 
