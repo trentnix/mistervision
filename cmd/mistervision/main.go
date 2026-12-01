@@ -83,6 +83,7 @@ func run() (err error) {
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
 	g := d.Geometry()
+	o.fullWidth240pVideo = mode.FullWidth240pVideo
 	o.displayAspect = platform.ResolveAspect(mode.AspectRatio, g.OutputWidth, g.OutputHeight)
 	rw, rh := platform.RasterSize(d)
 	trace.log.Record("application.display", slog.Int("browsing_width", rw), slog.Int("browsing_height", rh), slog.Int("ui_width", g.Width), slog.Int("ui_height", g.Height), slog.Int("output_width", g.OutputWidth), slog.Int("output_height", g.OutputHeight), slog.Float64("display_aspect", o.displayAspect))

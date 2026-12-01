@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -18,28 +19,60 @@ func TestTrackPreparationChoosesSourceAndBurnIn(t *testing.T) {
 		if !strings.Contains(r.URL.Query().Get("Fields"), "MediaSources") {
 			t.Error("missing source metadata query")
 		}
-		json.NewEncoder(w).Encode(media.Item{ID: "movie", Type: "Movie", RunTimeTicks: 1000000000, MediaSources: []media.MediaSource{{ID: "file-source", MediaStreams: []media.MediaStream{{Type: "Audio", Index: 4}, {Type: "Subtitle", Index: 12, Codec: "ass"}, {Type: "Subtitle", Index: 18, Codec: "pgssub"}}}}})
+		streams := []media.MediaStream{
+			{Type: "Audio", Index: 4},
+			{Type: "Subtitle", Index: 12, Codec: "ass"},
+			{Type: "Subtitle", Index: 13, Codec: "SSA", IsExternal: true},
+			{Type: "Subtitle", Index: 14, Codec: "subrip"},
+			{Type: "Subtitle", Index: 18, Codec: "pgssub"},
+		}
+		source := media.MediaSource{ID: "file-source"}
+		if r.URL.Path == "/Items/movie" {
+			source.MediaStreams = streams
+		}
+		json.NewEncoder(w).Encode(media.Item{ID: strings.TrimPrefix(r.URL.Path, "/Items/"), Type: "Movie", RunTimeTicks: 1000000000, MediaStreams: streams, MediaSources: []media.MediaSource{source}})
 	}))
 	defer server.Close()
 	client := jellyfin.NewClient(jellyfin.Config{Server: server.URL}, jellyfin.Session{})
 	for _, tc := range []struct {
-		index    int
-		burnText bool
-		burn     string
-	}{{12, false, "-1"}, {12, true, "12"}, {18, false, "18"}, {-1, false, "-1"}} {
-		start := int64(50000000)
-		request := Request{
-			Item: media.Item{ID: "movie", Type: "Movie"}, StartTicks: &start,
-			Tracks: &TrackOptions{Selection: media.TrackSelection{AudioIndex: 4, SubtitleIndex: tc.index}},
-		}
-		choices := prepareTrackChoices(client, Config{}, request)
-		choices.clientSubtitles = !tc.burnText
-		session, err := preparePlayback(context.Background(), client, Config{}, request, choices)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(session.stream.URL, "subtitleStreamIndex="+tc.burn) || !strings.Contains(session.stream.URL, "audioStreamIndex=4") || !strings.Contains(session.stream.URL, "mediaSourceId=file-source") || session.start != start {
-			t.Fatal("wrong source, track, or offset")
+		index          int
+		burnText       bool
+		start          int64
+		burn           string
+		copyTimestamps bool
+	}{
+		{index: 12, burn: "12"},
+		{index: 12, start: 50000000, burn: "12", copyTimestamps: true},
+		{index: 13, start: 50000000, burn: "13", copyTimestamps: true},
+		{index: 14, start: 50000000, burn: "-1"},
+		{index: 14, burnText: true, start: 50000000, burn: "14"},
+		{index: 18, start: 50000000, burn: "18"},
+		{index: -1, start: 50000000, burn: "-1"},
+	} {
+		for _, id := range []string{"movie", "top-level-streams"} {
+			request := Request{
+				Item: media.Item{ID: id, Type: "Movie"}, StartTicks: &tc.start,
+				Tracks: &TrackOptions{Selection: media.TrackSelection{AudioIndex: 4, SubtitleIndex: tc.index}},
+			}
+			choices := prepareTrackChoices(client, Config{}, request)
+			choices.clientSubtitles = !tc.burnText
+			session, err := preparePlayback(context.Background(), client, Config{}, request, choices)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, err := url.Parse(session.stream.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := u.Query().Get("copyTimestamps"); (got == "true") != tc.copyTimestamps {
+				t.Fatalf("track %d: copyTimestamps = %q", tc.index, got)
+			}
+			if got := u.Query().Get("subtitleMethod"); (tc.burn != "-1") != (got == "Encode") {
+				t.Fatalf("item %s track %d burn %s: subtitleMethod %q", id, tc.index, tc.burn, got)
+			}
+			if u.Query().Get("subtitleStreamIndex") != tc.burn || u.Query().Get("audioStreamIndex") != "4" || u.Query().Get("mediaSourceId") != "file-source" || session.start != tc.start {
+				t.Fatal("wrong source, track, or offset")
+			}
 		}
 	}
 	request := Request{Item: media.Item{ID: "movie"}, Tracks: &TrackOptions{Selection: media.TrackSelection{AudioIndex: 99, SubtitleIndex: -1}}}

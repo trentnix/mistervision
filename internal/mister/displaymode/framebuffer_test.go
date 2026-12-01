@@ -118,6 +118,23 @@ func TestFramebufferFormatValidation(t *testing.T) {
 	}
 }
 
+func TestFullWidth240pVideoConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		json string
+		want bool
+	}{
+		{`{}`, false}, {`{"full_width_240p_video":false}`, false}, {`{"full_width_240p_video":true}`, true},
+	} {
+		mode, err := Parse(settings.Section{Data: []byte(tc.json)})
+		if err != nil || mode.FullWidth240pVideo != tc.want {
+			t.Fatalf("%s: got %t, %v", tc.json, mode.FullWidth240pVideo, err)
+		}
+	}
+	if _, err := Parse(settings.Section{Data: []byte(`{"full_width_240p_video":"true"}`)}); err == nil {
+		t.Fatal("accepted a string for a boolean setting")
+	}
+}
+
 func TestAspectConfiguration(t *testing.T) {
 	for _, value := range []string{`{}`, `{"aspect_ratio":"auto"}`, `{"aspect_ratio":"4:3"}`, `{"aspect_ratio":"16:9"}`} {
 		if _, err := Parse(settings.Section{Data: []byte(value)}); err != nil {

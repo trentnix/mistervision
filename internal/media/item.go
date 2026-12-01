@@ -10,7 +10,7 @@ type MediaStream struct {
 	Index                                int
 	Codec, Language, Title, DisplayTitle string
 	IsDefault, IsForced, IsExternal      bool
-	// RequiresBurnIn marks subtitles the server cannot export as standalone text.
+	// RequiresBurnIn marks subtitles that need server rendering for correct presentation.
 	// The zero value preserves codec-based selection for existing providers.
 	RequiresBurnIn bool `json:"RequiresBurnIn,omitempty"`
 	// Frame rates and bitrate describe server source metadata, not decoder output.

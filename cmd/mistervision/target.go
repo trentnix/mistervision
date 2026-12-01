@@ -9,6 +9,7 @@ import (
 	"mistervision/internal/media"
 	"mistervision/internal/platform"
 	"mistervision/internal/playback"
+	"mistervision/internal/player"
 	"mistervision/internal/sound"
 	"mistervision/internal/videoout"
 )
@@ -54,11 +55,20 @@ func crtPlaybackTiming(height int) playback.Timing {
 	}
 }
 
-// targetTranscodeSize uses the playback framebuffer, never the browsing raster.
-func targetTranscodeSize(o launchOptions, g platform.Geometry) media.VideoSize {
+// targetPlayback configures stream limits from the playback framebuffer and physical aspect.
+func targetPlayback(o launchOptions, g platform.Geometry, decoder player.Decoder) playback.Config {
 	aspect := o.displayAspect
 	if aspect == 0 {
 		aspect = platform.ResolveAspect("auto", g.OutputWidth, g.OutputHeight)
 	}
-	return playback.TranscodeSize(g.OutputWidth, g.OutputHeight, aspect)
+	live := playback.TranscodeSize(g.OutputWidth, g.OutputHeight, aspect)
+	recorded := live
+	if o.fullWidth240pVideo && g.OutputWidth == 640 && g.OutputHeight == 240 && aspect == 4.0/3 {
+		// Servers use square pixels. Request all 640 columns and let the decoder scale vertically.
+		recorded = media.VideoSize{Width: 640, Height: 480}
+	}
+	return playback.Config{
+		VideoDecoder: decoder, AudioDecoder: decoder, Timing: crtPlaybackTiming(g.OutputHeight),
+		RecordedVideoSize: recorded, LiveVideoSize: live,
+	}
 }

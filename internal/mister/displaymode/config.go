@@ -19,6 +19,8 @@ import (
 type Config struct {
 	// Interlaced loads the supported standalone core for this application run.
 	Interlaced bool `json:"interlaced"`
+	// FullWidth240pVideo requests extra horizontal detail for recorded video on a 640×240 4:3 output.
+	FullWidth240pVideo bool `json:"full_width_240p_video"`
 	// AspectRatio describes the screen, independently of the media aspect ratio.
 	// Empty and auto preserve known CRT modes and otherwise assume square pixels.
 	AspectRatio string `json:"aspect_ratio"`

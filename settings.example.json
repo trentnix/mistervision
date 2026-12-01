@@ -24,6 +24,7 @@
   "display": {
     "interlaced": false,
     "aspect_ratio": "auto",
+    "full_width_240p_video": false,
     "framebuffer_max_width": 640,
     "framebuffer_max_height": 480
   },

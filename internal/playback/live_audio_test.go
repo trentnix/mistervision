@@ -23,6 +23,11 @@ func (b *liveAudioBackend) PrepareLive(_ context.Context, r media.LiveRequest) (
 	return media.PreparedStream{SourceID: "source", LiveAudio: true, Streams: []media.MediaStream{{Type: "Audio", Index: 7}}}, nil
 }
 func TestLivePreparationPreservesAudioChoice(t *testing.T) {
+	config := Config{
+		RecordedVideoSize: media.VideoSize{Width: 640, Height: 480},
+		LiveVideoSize:     media.VideoSize{Width: 320, Height: 240},
+		Timing:            Timing{LiveFrameRate: 30000.0 / 1001},
+	}
 	for _, index := range []int{-1, 7} {
 		backend := &liveAudioBackend{}
 		choices := trackPreparation{livePicture: true}
@@ -30,7 +35,7 @@ func TestLivePreparationPreservesAudioChoice(t *testing.T) {
 			choices.explicit = &TrackOptions{Selection: media.TrackSelection{AudioIndex: index, SubtitleIndex: 9}, Picture: PictureZoom43}
 		}
 		offset := int64(90000000)
-		session, err := preparePlayback(t.Context(), backend, Config{VideoSize: media.VideoSize{Width: 320, Height: 240}, Timing: Timing{LiveFrameRate: 30000.0 / 1001}}, Request{Item: media.Item{ID: "channel", Type: "TvChannel"}, StartTicks: &offset}, choices)
+		session, err := preparePlayback(t.Context(), backend, config, Request{Item: media.Item{ID: "channel", Type: "TvChannel"}, StartTicks: &offset}, choices)
 		if err != nil {
 			t.Fatal(err)
 		}

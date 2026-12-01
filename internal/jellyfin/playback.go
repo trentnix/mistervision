@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"mistervision/internal/media"
 )
@@ -39,6 +40,16 @@ func (c *Client) PrepareVideo(ctx context.Context, request media.VideoRequest) (
 	q.Set("subtitleStreamIndex", strconv.Itoa(request.BurnSubtitle))
 	if request.BurnSubtitle >= 0 {
 		q.Set("subtitleMethod", "Encode")
+		// Jellyfin applies ASS events on the source timeline. Preserve that
+		// clock on a seek so the encoder can produce frames at the new offset.
+		if request.StartTicks > 0 {
+			for _, stream := range request.Item.MediaStreams {
+				if stream.Index == request.BurnSubtitle && styledSubtitle(stream) {
+					q.Set("copyTimestamps", "true")
+					break
+				}
+			}
+		}
 	}
 	return media.PreparedStream{
 		URL:       c.Config.Server + "/Videos/" + url.PathEscape(request.Item.ID) + "/stream?" + q.Encode(),
@@ -64,7 +75,28 @@ func (c *Client) PrepareAudio(ctx context.Context, item media.Item, session stri
 // PlaybackDetails requests source IDs for subtitle extraction and transcoding.
 // Ordinary browsing keeps the smaller details query.
 func (c *Client) PlaybackDetails(ctx context.Context, id string) (Item, error) {
-	return c.details(ctx, id, ",MediaSources")
+	item, err := c.details(ctx, id, ",MediaSources")
+	if err != nil {
+		return item, err
+	}
+	requireStyledSubtitleBurnIn(item.MediaStreams)
+	for _, source := range item.MediaSources {
+		requireStyledSubtitleBurnIn(source.MediaStreams)
+	}
+	return item, nil
+}
+
+// styledSubtitle identifies formats that lose layout and timing in a SubRip export.
+func styledSubtitle(stream media.MediaStream) bool {
+	return stream.Type == "Subtitle" && (strings.EqualFold(stream.Codec, "ass") || strings.EqualFold(stream.Codec, "ssa"))
+}
+
+func requireStyledSubtitleBurnIn(streams []media.MediaStream) {
+	for i, stream := range streams {
+		if styledSubtitle(stream) {
+			streams[i].RequiresBurnIn = true
+		}
+	}
 }
 
 // Subtitle downloads bounded SubRip through the authenticated HTTP transport.
