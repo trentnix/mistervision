@@ -5,10 +5,13 @@ import (
 	"flag"
 	"os"
 	"time"
+
+	"mistervision/internal/ui"
 )
 
 // launchOptions contains command-line choices before opening any resources.
 type launchOptions struct {
+	safeMargin                          ui.Insets
 	displayAspect                       float64 // Resolved screen aspect, shared by decoder and output.
 	settingsPath                        string
 	misterDisplayCheck                  bool

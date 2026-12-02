@@ -17,7 +17,9 @@ func (p *screenPainter) videoBackdrop() {
 	w, h := p.width, p.height
 	v := &p.scene.Content
 
-	cache.videoBackdrop(c, art.Backdrop)
+	if p.background == nil {
+		cache.videoBackdrop(c, art.Backdrop)
+	}
 	center(c, h/2-4, truncate(v.Detail.Name, w-48, 1), titleColor, 1)
 }
 

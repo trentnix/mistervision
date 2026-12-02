@@ -90,6 +90,25 @@ Many game cores send their native picture to analog while the scaler produces a 
 
 With this scaler path, simultaneous display requires both displays to accept the output timing, or an external scaler to convert the CRT-compatible signal for the modern display. Independent HD and CRT framebuffer playback is not a validated MiSTerVision configuration. The interlaced RGB path also enables `direct_video`, which MiSTer documents as incompatible with ordinary HDMI monitors. See [Direct Video](https://mister-devel.github.io/MkDocs_MiSTer/advanced/directvideo/).
 
+### CRT overscan
+
+If the CRT clips titles or controls, add `safe_margin` to the existing `display` section in `settings.json` and restart MiSTerVision. Each value adds to the normal UI padding in logical pixels. On a 640×240 framebuffer, a left margin of 24 moves a list title from approximately x=24 to x=48. Start with the clipped edge and leave the others at zero.
+
+```json
+{
+  "display": {
+    "safe_margin": {
+      "left": 24,
+      "right": 0,
+      "top": 0,
+      "bottom": 0
+    }
+  }
+}
+```
+
+Omitted edges default to zero. Each horizontal edge accepts 0–64 and each vertical edge accepts 0–16. The margins apply to menus, captions drawn by MiSTerVision, and playback controls. Video, photos, and backgrounds keep their full frame. This works with the native analog framebuffer (`fb_terminal=2`) and the scaler. Only the scaler uses `vscale_border`.
+
 ### Native analog framebuffer (`fb_terminal=2`)
 
 Recent Main and Menu cores can display a CRT-sized Linux framebuffer through the native analog path with `fb_terminal=2`, `vga_scaler=0`, `direct_video=0`, and `forced_scandoubler=0`. This path differs from the scaler configuration above. MiSTerVision automatically enables native analog synchronization when those settings resolve in the active INI profile and the framebuffer is 640×240 or 640×288. HDMI, scaler output, and interlaced output retain their existing synchronization paths. No replacement Menu core or additional application setting is required.
