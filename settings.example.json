@@ -24,6 +24,12 @@
   "display": {
     "interlaced": false,
     "aspect_ratio": "auto",
+    "safe_margin": {
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "bottom": 0
+    },
     "framebuffer_max_width": 640,
     "framebuffer_max_height": 480
   },

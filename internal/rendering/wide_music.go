@@ -13,16 +13,16 @@ import (
 // HDMI raster density does not multiply animation work. Artwork bounds compensate
 // for the crop, keeping the rotating album in the centered foreground viewport.
 func (b *wideBackdrop) drawMusic(foreground *ui.Canvas, renderer *musicviz.Renderer, library *musicviz.Library, index int, frame musicviz.Frame, backdrop image.Image, headerBottom int) {
-	w, h := foreground.Width, foreground.Height
+	w, h := b.full.Width, b.full.Height
 	if b.music == nil || b.music.Width != w || b.music.Height != h {
 		b.music = ui.New(w, h)
 	}
 	clear(b.music.Pixels)
-	rw, _ := foreground.RasterSize()
+	rw := b.baseWidth
 	scale := float64(rw) / float64(b.width)
 	mapX := func(x int) int { return int(math.Round(float64(w)/2 + (float64(x)-float64(w)/2)*scale)) }
 	mapY := func(y int) int { return int(math.Round(float64(h)/2 + (float64(y)-float64(h)/2)*scale)) }
-	box := frame.ArtworkBounds
+	box := frame.ArtworkBounds.Add(b.logicalOffset)
 	frame.ArtworkBounds = image.Rect(mapX(box.Min.X), mapY(box.Min.Y), mapX(box.Max.X), mapY(box.Max.Y))
 	renderer.Draw(b.music, library, index, frame)
 	b.canvas.CopyRows(b.music, 0, 0)
@@ -32,6 +32,8 @@ func (b *wideBackdrop) drawMusic(foreground *ui.Canvas, renderer *musicviz.Rende
 	if index == musicviz.ArtworkBackground && backdrop != nil {
 		b.cache.customBackgroundAspect(b.full, backdrop, float64(b.width)/float64(rw)*(4.0/3))
 	}
-	b.full.Shade(0, 0, w, headerBottom, 155)
-	b.copyCenter(foreground)
+	if headerBottom > 0 {
+		b.full.Shade(0, 0, w, headerBottom+b.logicalOffset.Y, 155)
+	}
+	b.copyForeground(foreground)
 }

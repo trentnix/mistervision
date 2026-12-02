@@ -54,12 +54,7 @@ func (p *screenPainter) list() [][]controlHint {
 		} else if s.Background != nil {
 			cache.customBackground(layer, s.Background)
 		} else if art.Backdrop != nil {
-			heroHeight := h * 3 / 4
-			layer.Blit(art.Backdrop, 0, 0, w, heroHeight)
-			for y := 0; y < heroHeight; y++ {
-				brightness := 110 * (255 - y*255/max(1, heroHeight-1)) / 255
-				layer.Shade(0, y, w, 1, 255-brightness)
-			}
+			drawCRTBackdrop(layer, art.Backdrop, h*3/4, false)
 		}
 		layer.Image(art.Primary, artBox.Min.X, artBox.Min.Y, artBox.Dx(), artBox.Dy())
 	})

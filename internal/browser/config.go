@@ -9,6 +9,7 @@ import (
 	"mistervision/internal/input/control"
 	"mistervision/internal/musicviz"
 	"mistervision/internal/release"
+	"mistervision/internal/ui"
 	"mistervision/internal/update"
 )
 
@@ -16,6 +17,8 @@ import (
 // chooses platform defaults. Run does not resolve paths from the display or
 // decoder configuration.
 type Config struct {
+	// SafeMargin matches the viewport used for row capacity and release notes.
+	SafeMargin ui.Insets
 	// InitialControls supplies immutable binding labels before the first input
 	// event. Nil uses the default controller labels. Later events replace them.
 	InitialControls control.Labels

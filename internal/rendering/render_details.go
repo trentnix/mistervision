@@ -119,10 +119,6 @@ func (p *screenPainter) previewBackdrop(full int) {
 			copy(layer.Pixels, c.Pixels)
 			return
 		}
-		layer.Rect(0, 0, p.width, full, 0x181818)
-		layer.Blit(art.Backdrop, 0, 0, p.width, full)
-		for y := 0; y < full; y++ {
-			layer.Shade(0, y, p.width, 1, y*255/max(1, full-1))
-		}
+		drawCRTBackdrop(layer, art.Backdrop, full, true)
 	})
 }

@@ -19,7 +19,7 @@ func (p *screenPainter) exitConfirmation() {
 	top := (h - height) / 2
 	c.Shade(0, top, w, height, 210)
 	if p.background != nil {
-		p.background.full.Shade(0, top, w, height, 210)
+		p.background.full.Shade(0, top+p.background.logicalOffset.Y, p.background.full.Width, height, 210)
 	}
 	c.Blit(title, (w-ink.Dx())/2, top+padding, ink.Dx(), ink.Dy())
 	drawControls(c, top+height-padding-badgeHeight+3+controlBottomInset, rows)

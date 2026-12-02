@@ -15,7 +15,9 @@ func (p *screenPainter) photo() {
 	v := &p.scene.Content
 	s := p.scene
 
-	c.Image(art.Photo, 0, 0, w, h)
+	if p.background == nil {
+		c.Image(art.Photo, 0, 0, w, h)
+	}
 	if s.PhotoControlsVisible {
 		c.Shade(0, 0, w, sy+12, 175)
 		rows := controlRows(w, []controlHint{hint(s.Controls, control.Previous, "Previous"), hint(s.Controls, control.Next, "Next"), hint(s.Controls, control.Back, "Back")})

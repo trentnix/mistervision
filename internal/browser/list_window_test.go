@@ -7,6 +7,7 @@ import (
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
+	"mistervision/internal/rendering"
 )
 
 func windowPage(start, total int) media.Page {
@@ -167,5 +168,17 @@ func TestHomeListUsesItsOwnCapacity(t *testing.T) {
 	m.Key(control.Back)
 	if m.Current().Selected != 2 || m.rowsFor(m.Current()) != 5 {
 		t.Fatal("Back changed home selection or capacity")
+	}
+}
+
+func TestSafeAreaRowCapacity(t *testing.T) {
+	s := browserSession{model: New()}
+	s.geometry.Width, s.geometry.Height = 640, 240
+	s.setVisibleRows()
+	defaultRows := s.model.Rows
+	s.config.SafeMargin.Left, s.config.SafeMargin.Top, s.config.SafeMargin.Bottom = 24, 16, 16
+	s.setVisibleRows()
+	if s.model.Rows >= defaultRows || s.model.HomeRows != s.model.Rows-1 || s.model.Rows != rendering.VisibleRows(616, 208) {
+		t.Fatalf("default rows %d, inset rows %d, home rows %d", defaultRows, s.model.Rows, s.model.HomeRows)
 	}
 }

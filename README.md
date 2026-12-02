@@ -83,7 +83,7 @@ Native S-Video and composite interlacing is experimental in v1.7.3. See [adapter
 
 - **“Either disable framebuffer … or enable scaler on VGA”**: use `fb_terminal=1` with `vga_scaler=1` and CRT-compatible timing, or follow the [native analog setup](docs/GO_DISPLAY.md#native-analog-framebuffer-fb_terminal2) if your Main and Menu cores support it. Disabling the framebuffer is not a fix for MiSTerVision.
 - **Blank or rolling picture**: check the adapter’s RGB/component/composite requirements, sync switches, and NTSC/PAL settings. Return to the last working configuration before trying another mode.
-- **Clipped text or edges**: check overscan and `vscale_border`. The tested example’s border value may need adjustment for your television.
+- **Clipped text or edges**: if your CRT cuts off browsing titles or playback controls, set an extra margin for the affected edge in [the display settings](docs/GO_DISPLAY.md#crt-overscan). On the scaler route, `vscale_border` also adjusts the whole picture.
 - **Trouble after enabling interlacing**: exit the app, set `display.interlaced` to `false`, and relaunch. If you cannot see the menu, edit the setting through SSH or on the SD card and restart MiSTer.
 
 ### HDMI
