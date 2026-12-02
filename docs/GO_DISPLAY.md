@@ -56,6 +56,18 @@ Set `display.interlaced` to `false` in `settings.json` for this configuration. T
 
 Follow the [Custard manual](https://multisystem.uk/media/2025/04/Super_Video_Custard_Manual.pdf) for its NTSC/PAL, termination, and sync-on-green switches. Its normal game-core instructions use `vga_scaler=0`. The tested Custard framebuffer configuration above uses the scaler instead. Composite browsing and playback have been tested at 240p and 480i.
 
+### Stationary dots on saturated composite colors
+
+Nick Clyde reported a fine, stationary dot grid on blue skies, water, and menu backgrounds on one NTSC consumer CRT. His SuperStation One used progressive native output with `fb_terminal=2`, `vga_mode=subcarrier`, and a Menu refresh rate of 60.09 Hz. Color was stable. The default phase increment of 157430986910 locks the subcarrier to a whole number of cycles per frame, so the dots stay in the same place.
+
+On that setup, adding the following line to `/media/fat/yc.txt` for the matching `MENU_60.1` timing shifted the pattern by half a cycle on alternating frames. Nick saw a fainter grid and the TV kept its color lock. Some dots remained.
+
+```text
+MENU_60.1=157429665560
+```
+
+If you try this adjustment, save the original entry first. Relaunch and check for `override:true` on the `mister.yc` diagnostic event. Restore the original entry (or remove the added line) to return to the default. The observation applies to this timing and composite CRT. Other timings and displays can behave differently.
+
 ## HDMI output
 
 For a conventional HDMI monitor, use a timing supported by the monitor. For example, merge these keys into the existing `[Menu]` section of `/media/fat/MiSTer.ini` and set `display.interlaced` to `false` in `settings.json`:
