@@ -133,10 +133,20 @@ func TestReadYCOverridesAndSettings(t *testing.T) {
 }
 
 func TestProgramYCAfterHandoff(t *testing.T) {
-	for _, mode := range []string{"rgb", "ypbpr", "subcarrier", "svideo", "cvbs"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		mode               string
+		send               bool
+		config, subcarrier uint16
+	}{
+		{mode: "rgb"},
+		{mode: "ypbpr"},
+		{mode: "svideo", send: true, config: 1},
+		{mode: "cvbs", send: true, config: 3},
+		{mode: "subcarrier", send: true, subcarrier: 1},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "MiSTer.ini")
-			if err := os.WriteFile(path, []byte("[MiSTer]\nvga_mode="+mode+"\n"), 0600); err != nil {
+			if err := os.WriteFile(path, []byte("[MiSTer]\nvga_mode="+tc.mode+"\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			var reads, writes int
@@ -149,12 +159,16 @@ func TestProgramYCAfterHandoff(t *testing.T) {
 				return ss1Menu, nil
 			}, func(p ycParams) error {
 				writes++
+				words := p.words()
+				if words[0] != tc.config || words[6] != tc.subcarrier {
+					t.Fatalf("FPGA config = %#x, subcarrier = %d", words[0], words[6])
+				}
 				if p.PhaseInc != 157428344209 {
 					t.Fatalf("unexpected phase %d", p.PhaseInc)
 				}
 				return sendErr
 			})
-			if mode == "svideo" || mode == "cvbs" {
+			if tc.send {
 				if !attempted || !errors.Is(err, sendErr) || reads != 2 || writes != 1 {
 					t.Fatalf("attempted=%t error=%v reads=%d writes=%d", attempted, err, reads, writes)
 				}
