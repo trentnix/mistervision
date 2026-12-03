@@ -112,8 +112,12 @@ func (v videoPreference) restore(t VideoTracks) TrackOptions {
 	if stream, ok := t.Stream("Audio", v.Audio.Index); ok && stream == v.Audio {
 		o.Selection.AudioIndex = stream.Index
 	}
-	if stream, ok := t.Stream("Subtitle", v.Subtitle.Index); ok && stream == v.Subtitle {
-		o.Selection.SubtitleIndex = stream.Index
+	if stream, ok := t.Stream("Subtitle", v.Subtitle.Index); ok {
+		// A change in server rendering policy does not identify a different track.
+		v.Subtitle.RequiresBurnIn = stream.RequiresBurnIn
+		if stream == v.Subtitle {
+			o.Selection.SubtitleIndex = stream.Index
+		}
 	}
 	return o
 }

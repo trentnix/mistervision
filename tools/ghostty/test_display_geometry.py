@@ -52,7 +52,7 @@ class DisplayGeometryTests(BrowserFixture):
         self.open_movie()
         # The source's aspect ratio is preserved inside these server-side limits.
         expected = {
-            "640x240": (320, 240), "360x240": (360, 240),
+            "640x240": (640, 480), "360x240": (360, 240),
             "640x480": (640, 480), "480x270": (480, 270),
             "640x360": (640, 360), "1280x720": (1280, 720),
             "1920x1080": (1920, 1080),

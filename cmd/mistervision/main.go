@@ -83,6 +83,7 @@ func run() (err error) {
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
 	g := d.Geometry()
+	o.fullWidth240pVideo = mode.FullWidth240pVideo
 	o.safeMargin = mode.SafeMargin
 	o.displayAspect = platform.ResolveAspect(mode.AspectRatio, g.OutputWidth, g.OutputHeight)
 	rw, rh := platform.RasterSize(d)

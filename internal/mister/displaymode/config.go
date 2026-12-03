@@ -22,6 +22,8 @@ type Config struct {
 	SafeMargin ui.Insets `json:"safe_margin"`
 	// Interlaced loads the supported standalone core for this application run.
 	Interlaced bool `json:"interlaced"`
+	// FullWidth240pVideo requests extra horizontal detail for recorded video on a 640×240 4:3 output. It defaults to true.
+	FullWidth240pVideo bool `json:"full_width_240p_video"`
 	// AspectRatio describes the screen, independently of the media aspect ratio.
 	// Empty and auto preserve known CRT modes and otherwise assume square pixels.
 	AspectRatio string `json:"aspect_ratio"`
@@ -36,7 +38,7 @@ func Load(path string) (Config, error) { return Parse(settings.Read(path, 4096, 
 
 // Parse validates the display section before any hardware changes occur.
 func Parse(source settings.Section) (Config, error) {
-	var c Config
+	c := Config{FullWidth240pVideo: true}
 	if err := source.Decode(&c); err != nil {
 		return c, fmt.Errorf("display configuration %s: %w", source.Path, err)
 	}

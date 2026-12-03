@@ -93,9 +93,9 @@ MiSTer and inline Ghostty change picture mode within the running player, includi
 
 Audio lists Server default plus selectable server tracks. Subtitles includes Off. Audio changes and image subtitles such as PGS/VobSub request a new stream at the current position while preserving pause state. Changing or disabling server-burned subtitles also replaces the stream.
 
-MiSTer and inline Ghostty download text subtitles as SubRip and draw them through the shared overlay. Switching downloadable text tracks or Off normally needs no decoder restart. Plex embedded tracks require server burn-in and reload, while Plex sidecar text uses the shared overlay. A failed download keeps the previous text. FFplay requests server burn-in for text too, because shared overlay pixels cannot reach its separate window.
+Jellyfin burns selected ASS and SSA tracks into the video to preserve positioned signs, styling, and karaoke timing. For ordinary text tracks, MiSTer and inline Ghostty download subtitles as SubRip and draw them through the shared overlay. Switching downloadable text tracks or Off normally needs no decoder restart. Plex embedded tracks require server burn-in and reload, while Plex sidecar text uses the shared overlay. A failed download keeps the previous text. FFplay requests server burn-in for text too, because shared overlay pixels cannot reach its separate window.
 
-Client text uses the shared [Unicode caption renderer](GO_RENDERING.md#text-coverage), with font fallback, bidirectional layout, shaping, and up to three outlined lines. Complex ASS styling and positioned signs are not reproduced. With a text track selected in the Subtitles tab, LB/RB or J/L adjusts timing in 0.1-second steps within ±10 seconds. Timing changes last for the current playback session. Server-burned subtitles can be cropped by Zoom and have no client timing control.
+Client text uses the shared [Unicode caption renderer](GO_RENDERING.md#text-coverage), with font fallback, bidirectional layout, shaping, and up to three outlined lines. The client overlay draws plain text. With a downloadable text track selected in the Subtitles tab, LB/RB or J/L adjusts timing in 0.1-second steps within ±10 seconds. Timing changes last for the current playback session. Server-burned subtitles can be cropped by Zoom and have no client timing control.
 
 ### Remembered choices
 
@@ -127,7 +127,9 @@ MPlayer decodes caption side data from the existing video decoder. The libmpv he
 
 MiSTerVision requests a transcode that fits the playback display. Both Jellyfin and Plex preserve the source aspect ratio within that size. Interlaced output requests progressive frames with the full output height, then MiSTer handles interlaced presentation. Zoom continues to crop and enlarge the same stream locally.
 
-The request uses the video framebuffer and physical display aspect ratio, independently of the HDMI signal or browsing raster. A 640×240 4:3 CRT requests a square-pixel limit of 320×240. A 640×360 widescreen framebuffer requests 640×360. A 640×480 4:3 interlaced framebuffer requests 640×480. A 16:9 source fits those limits at approximately 320×180, 640×360, or 640×360 respectively. Servers may round encoder dimensions or retain smaller source dimensions.
+The playback framebuffer and physical display aspect determine the request. A 640×240 4:3 CRT requests recorded video at up to 640×480 square pixels by default, the same limit as 640×480 interlaced output. For 240p output, the player scales the decoded image to 240 lines. A 16:9 recording fits the 640×480 limit at approximately 640×360. A 640×360 widescreen framebuffer requests up to 640×360. Servers may round encoder dimensions or retain smaller source dimensions.
+
+For a lower decoding load on a 640×240 4:3 CRT, set `display.full_width_240p_video` to `false` to limit recorded video to 320×240. Live TV always uses the 320×240 limit on this framebuffer. Explicit server transcode caps apply in both cases.
 
 Set optional caps under `server.transcode` in `settings.json` and restart. Explicit caps can reduce automatic dimensions but cannot enlarge them. The same fields apply to Jellyfin and Plex:
 
@@ -155,7 +157,7 @@ Invalid JSON limits stop startup. Limits apply to recorded video and Live TV for
 
 Existing explicit limits remain caps. Remove them or set them to `0` to use the playback display alone. Callers without display geometry retain the legacy 720×576 fallback. Audio, photos, picture controls, and frame-rate policy are unchanged.
 
-Jellyfin video uses progressive MPEG-2 in MPEG-TS with stereo MP3 at 48 kHz. Recorded video caps at 30 fps for NTSC or 25 fps for PAL. 480i Live TV uses 30000/1001 fps. Target assembly supplies cadence through `playback.Timing` and square-pixel size through `playback.Config.VideoSize`. Preparation passes the size to each provider through `media.VideoRequest` or `media.LiveRequest`. A zero `playback.Timing` uses 30 fps. Current CRT targets select PAL or interlaced NTSC timing explicitly. The player does not force source speed. [Diagnostics](GO_DIAGNOSTICS.md#stream-details) separates requested transcode limits, server source metadata, and the stream properties identified by MPlayer. None of those values measures rendered frame rate.
+Jellyfin video uses progressive MPEG-2 in MPEG-TS with stereo MP3 at 48 kHz. Recorded video caps at 30 fps for NTSC or 25 fps for PAL. 480i Live TV uses 30000/1001 fps. Target assembly supplies cadence through `playback.Timing` and square-pixel limits through `playback.Config.RecordedVideoSize` and `LiveVideoSize`. Preparation passes the size to each provider through `media.VideoRequest` or `media.LiveRequest`. A zero `playback.Timing` uses 30 fps. Current CRT targets select PAL or interlaced NTSC timing explicitly. The player does not force source speed. [Diagnostics](GO_DIAGNOSTICS.md#stream-details) separates requested transcode limits, server source metadata, and the stream properties identified by MPlayer. None of those values measures rendered frame rate.
 
 ## Streams and reporting
 

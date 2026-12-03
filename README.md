@@ -61,9 +61,15 @@ Start with your working CRT timing and leave `display.interlaced` off. The scale
 
 See the [CRT setup and tested composite settings](docs/GO_DISPLAY.md#composite-and-s-video-output). Back up `MiSTer.ini` before editing. Merge settings into its existing `[Menu]` section and preserve other core settings. Do not copy HD timing into a standard-definition CRT configuration.
 
+#### More detail at 240p
+
+On a 640×240 4:3 display, MiSTerVision requests movies and episodes at up to 640×480 by default. MiSTer scales the picture to 240 lines while preserving horizontal detail. If playback stutters, set `"full_width_240p_video": false` in the `display` section of `/media/fat/mistervision/settings.json` and restart to use up to 320×240. Live TV always uses the lower limit on this display.
+
 #### Interlaced output
 
 After verifying browsing and playback, a compatible CRT setup can try 480i for finer text and subtitles. Interlacing can introduce flicker.
+
+On the first interlaced launch, MiSTerVision backs up the active MiSTer INI profile beside `settings.json` (for example, `/media/fat/mistervision/MiSTer.ini.before-interlaced`). It adds a marked `[MiSTerVisionInterlaced]` section to that profile. You can keep your custom `[Menu]` timing. Later launches preserve the original backup.
 
 Exit MiSTerVision and edit `/media/fat/mistervision/settings.json`, preserving other settings:
 

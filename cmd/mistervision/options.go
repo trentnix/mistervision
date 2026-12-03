@@ -13,6 +13,7 @@ import (
 type launchOptions struct {
 	safeMargin                          ui.Insets
 	displayAspect                       float64 // Resolved screen aspect, shared by decoder and output.
+	fullWidth240pVideo                  bool
 	settingsPath                        string
 	misterDisplayCheck                  bool
 	migrateSettings                     bool

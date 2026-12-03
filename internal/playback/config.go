@@ -24,9 +24,10 @@ type Config struct {
 	AudioDecoder player.Decoder
 	// Timing supplies stream cadence independently of decoder or window dimensions.
 	Timing Timing
-	// VideoSize requests server resizing for the playback raster. It is independent
-	// of browsing resolution, source selection, and local picture mode.
-	VideoSize media.VideoSize
+	// RecordedVideoSize and LiveVideoSize limit server transcodes for each playback type.
+	// Decoder geometry and local zoom are independent of these limits.
+	RecordedVideoSize media.VideoSize
+	LiveVideoSize     media.VideoSize
 }
 
 // Timing supplies the target's server-side frame-rate policy. The zero value
