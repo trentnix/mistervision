@@ -56,6 +56,18 @@ Set `display.interlaced` to `false` in `settings.json` for this configuration. T
 
 Follow the [Custard manual](https://multisystem.uk/media/2025/04/Super_Video_Custard_Manual.pdf) for its NTSC/PAL, termination, and sync-on-green switches. Its normal game-core instructions use `vga_scaler=0`. The tested Custard framebuffer configuration above uses the scaler instead. Composite browsing and playback have been tested at 240p and 480i.
 
+### Stationary dots on saturated composite colors
+
+Nick Clyde reported a fine, stationary dot grid on blue skies, water, and menu backgrounds on one NTSC consumer CRT. His SuperStation One used progressive native output with `fb_terminal=2`, `vga_mode=subcarrier`, and a Menu refresh rate of 60.09 Hz. Color was stable. The default phase increment of 157430986910 locks the subcarrier to a whole number of cycles per frame, so the dots stay in the same place.
+
+On that setup, adding the following line to `/media/fat/yc.txt` for the matching `MENU_60.1` timing shifted the pattern by half a cycle on alternating frames. Nick saw a fainter grid and the TV kept its color lock. Some dots remained.
+
+```text
+MENU_60.1=157429665560
+```
+
+If you try this adjustment, save the original entry first. Relaunch and check for `override:true` on the `mister.yc` diagnostic event. Restore the original entry (or remove the added line) to return to the default. The observation applies to this timing and composite CRT. Other timings and displays can behave differently.
+
 ## HDMI output
 
 For a conventional HDMI monitor, use a timing supported by the monitor. For example, merge these keys into the existing `[Menu]` section of `/media/fat/MiSTer.ini` and set `display.interlaced` to `false` in `settings.json`:
@@ -77,6 +89,25 @@ vscale_border=0
 Many game cores send their native picture to analog while the scaler produces a separate HD picture for HDMI. MiSTerVision’s tested analog framebuffer path uses the scaler too. With `vga_scaler=1`, analog uses the timing selected by `video_mode`, as HDMI does. A 240p timing can work on the CRT while leaving an HDMI monitor blank because that monitor does not accept the timing. See [MiSTer’s video settings](https://mister-devel.github.io/MkDocs_MiSTer/advanced/ini/).
 
 With this scaler path, simultaneous display requires both displays to accept the output timing, or an external scaler to convert the CRT-compatible signal for the modern display. Independent HD and CRT framebuffer playback is not a validated MiSTerVision configuration. The interlaced RGB path also enables `direct_video`, which MiSTer documents as incompatible with ordinary HDMI monitors. See [Direct Video](https://mister-devel.github.io/MkDocs_MiSTer/advanced/directvideo/).
+
+### CRT overscan
+
+If the CRT clips titles or controls, add `safe_margin` to the existing `display` section in `settings.json` and restart MiSTerVision. Each value adds to the normal UI padding in logical pixels. On a 640×240 framebuffer, a left margin of 24 moves a list title from approximately x=24 to x=48. Start with the clipped edge and leave the others at zero.
+
+```json
+{
+  "display": {
+    "safe_margin": {
+      "left": 24,
+      "right": 0,
+      "top": 0,
+      "bottom": 0
+    }
+  }
+}
+```
+
+Omitted edges default to zero. Each horizontal edge accepts 0–64 and each vertical edge accepts 0–16. The margins apply to menus, captions drawn by MiSTerVision, and playback controls. Video, photos, and backgrounds keep their full frame. This works with the native analog framebuffer (`fb_terminal=2`) and the scaler. Only the scaler uses `vscale_border`.
 
 ### Native analog framebuffer (`fb_terminal=2`)
 

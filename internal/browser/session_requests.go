@@ -159,8 +159,7 @@ func (s *browserSession) handleAuth(r authResult) bool {
 		}
 		s.model = New()
 		s.restoreNavigation()
-		s.model.Rows = rendering.VisibleRows(s.geometry.Width, s.geometry.Height)
-		s.model.HomeRows = rendering.HomeVisibleRows(s.geometry.Width, s.geometry.Height)
+		s.setVisibleRows()
 		s.selection.key = ""
 		s.selection.loader = r.connection.selection
 		s.setup = rendering.SetupPresentation{}

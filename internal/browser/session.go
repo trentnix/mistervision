@@ -80,8 +80,7 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 	s.controller = newPlaybackController(func(item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions) playbackProcess {
 		return s.driver.launch(s.client, item, offset, gate, prepared, tracks)
 	})
-	s.model.Rows = rendering.VisibleRows(s.geometry.Width, s.geometry.Height)
-	s.model.HomeRows = rendering.HomeVisibleRows(s.geometry.Width, s.geometry.Height)
+	s.setVisibleRows()
 	s.about.Build = config.Build
 	s.about.CanInstall = config.Updater != nil && config.UpdateInstructions == ""
 	s.about.UpdateInstructions = config.UpdateInstructions
@@ -126,4 +125,19 @@ func (s *browserSession) close() {
 	s.controller.Close()
 	s.driver.cleanup.Wait()
 	s.output.Clear()
+}
+
+func (s *browserSession) layoutSize() (int, int) {
+	w, h := s.geometry.Width, s.geometry.Height
+	if w <= 0 || h <= 0 {
+		w, h = 320, 240
+	}
+	b := s.config.SafeMargin.Bounds(w, h)
+	return b.Dx(), b.Dy()
+}
+
+func (s *browserSession) setVisibleRows() {
+	w, h := s.layoutSize()
+	s.model.Rows = rendering.VisibleRows(w, h)
+	s.model.HomeRows = rendering.HomeVisibleRows(w, h)
 }

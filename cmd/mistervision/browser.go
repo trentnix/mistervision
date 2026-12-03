@@ -36,6 +36,7 @@ func runBrowser(ctx context.Context, d platform.Display, o launchOptions, trace 
 	if err != nil {
 		return err
 	}
+	config.SafeMargin = o.safeMargin
 	config.Build = release.CurrentBuild()
 	catalog, err := newConnectionCatalog(source, o.config, config.StateDir, config.Build.Version, trace.log)
 	if err != nil {
@@ -114,6 +115,7 @@ func runBrowser(ctx context.Context, d platform.Display, o launchOptions, trace 
 		config.Connector = catalog.connectors[catalog.selected]
 		rw, rh := platform.RasterSize(d)
 		renderer := rendering.NewRendererForRaster(rw, rh)
+		renderer.SafeMargin = config.SafeMargin
 		if _, ok := d.(platform.FullRasterPresenter); ok {
 			renderer.SetDisplayAspect(o.displayAspect)
 		}

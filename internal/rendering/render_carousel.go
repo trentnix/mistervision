@@ -1,6 +1,7 @@
 package rendering
 
 import (
+	"image"
 	"math"
 	"unicode"
 
@@ -59,20 +60,20 @@ func (p *screenPainter) carousel() [][]controlHint {
 			x := w/2 + int(centers[i]-origin) - labelWidth(name)/2
 			if name != nil {
 				y := rowTop + (rowHeight-name.Bounds().Dy())/2
-				if p.background != nil {
-					p.background.full.BlitInViewport(c, name, x, y, name.Bounds().Dx(), name.Bounds().Dy())
+				if p.background != nil && p.background.carouselWing > 0 {
+					p.background.carouselLabel(c, name, x, y)
 				} else {
 					c.Blit(name, x, y, name.Bounds().Dx(), name.Bounds().Dy())
 				}
 			}
 		}
-		if p.background != nil {
+		if p.background != nil && p.background.carouselWing > 0 {
 			// Draw each name once, then copy only the shared row into the
 			// foreground so final composition preserves the complete carousel.
 			_, sy := c.Density()
 			top := int(math.Round(float64(rowTop) * sy))
 			bottom := int(math.Round(float64(rowTop+rowHeight) * sy))
-			p.background.copyCenterRows(c, top, bottom)
+			p.background.copyForegroundRows(c, top, bottom)
 		}
 		text := ""
 		if p.scene.LibraryLoading {
@@ -128,4 +129,18 @@ func carouselName(name string) string {
 		}
 	}
 	return string(runes)
+}
+
+// carouselLabel extends names into the widescreen area while protecting the configured edges.
+func (b *wideBackdrop) carouselLabel(c *ui.Canvas, name *ui.RasterImage, x, y int) {
+	wing := b.carouselWing
+	box := image.Rect(x, y, x+name.Bounds().Dx(), y+name.Bounds().Dy())
+	visible := box.Intersect(image.Rect(-wing, 0, c.Width+wing, c.Height))
+	if !visible.Empty() {
+		label := image.Image(name)
+		if visible != box {
+			label = name.SubImage(visible.Sub(box.Min).Add(name.Bounds().Min))
+		}
+		b.full.BlitInViewport(c, b.origin, label, visible.Min.X, visible.Min.Y, visible.Dx(), visible.Dy())
+	}
 }

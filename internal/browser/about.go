@@ -59,7 +59,8 @@ func (r updateResult) apply(s *browserSession) bool {
 			s.about.ManualInstall = false
 		}
 		s.about.Release = r.status
-		s.about.Notes = rendering.ReleaseNotes(r.status.Notes, max(320, s.geometry.Width))
+		w, _ := s.layoutSize()
+		s.about.Notes = rendering.ReleaseNotes(r.status.Notes, w)
 		s.about.Scroll = 0
 		s.about.Message = ""
 	}
@@ -121,7 +122,8 @@ func (s *browserSession) handleAboutKey(key control.Action) bool {
 			s.about.ConnectionMessage = ""
 		}
 		if s.about.NotesVisible {
-			s.about.Scroll = min(s.about.ScrollLimit(max(320, s.geometry.Width), max(240, s.geometry.Height), s.controls), s.about.Scroll+1)
+			w, h := s.layoutSize()
+			s.about.Scroll = min(s.about.ScrollLimit(w, h, s.controls), s.about.Scroll+1)
 		}
 	case control.Next:
 		if !s.about.NotesVisible && s.about.ForgetLabel != "" && s.client != nil && s.config.Connector != nil && s.setup.Kind == rendering.SetupHidden {

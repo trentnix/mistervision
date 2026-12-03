@@ -49,3 +49,18 @@ func drawBackgroundAspect(c *ui.Canvas, source image.Image, aspect float64) {
 	h := int(math.Ceil(float64(b.Dy()) * scale / par))
 	c.Blit(source, (c.Width-w)/2, (c.Height-h)/2, w, h)
 }
+
+// drawCRTBackdrop draws the 4:3 preview or list artwork at the full raster size.
+func drawCRTBackdrop(layer *ui.Canvas, art image.Image, height int, detail bool) {
+	if detail {
+		layer.Rect(0, 0, layer.Width, height, 0x181818)
+	}
+	layer.Blit(art, 0, 0, layer.Width, height)
+	for y := 0; y < height; y++ {
+		alpha := y * 255 / max(1, height-1)
+		if !detail {
+			alpha = 255 - 110*(255-alpha)/255
+		}
+		layer.Shade(0, y, layer.Width, 1, alpha)
+	}
+}

@@ -12,11 +12,14 @@ import (
 	"strings"
 
 	"mistervision/internal/settings"
+	"mistervision/internal/ui"
 )
 
 // Config selects native output at startup. Defaults preserve CRT rasters and
 // bound software rendering on other outputs. Interlaced uses the bundled core.
 type Config struct {
+	// SafeMargin reserves additional UI space inside the full video frame.
+	SafeMargin ui.Insets `json:"safe_margin"`
 	// Interlaced loads the supported standalone core for this application run.
 	Interlaced bool `json:"interlaced"`
 	// FullWidth240pVideo requests extra horizontal detail for recorded video on a 640×240 4:3 output. It defaults to true.
@@ -42,6 +45,10 @@ func Parse(source settings.Section) (Config, error) {
 	if (c.FramebufferMaxWidth != 0 && (c.FramebufferMaxWidth < 320 || c.FramebufferMaxWidth > 1920)) ||
 		(c.FramebufferMaxHeight != 0 && (c.FramebufferMaxHeight < 240 || c.FramebufferMaxHeight > 1080)) {
 		return Config{}, errors.New("display framebuffer limits must be 320–1920 pixels wide and 240–1080 pixels high")
+	}
+	m := c.SafeMargin
+	if m.Left < 0 || m.Left > 64 || m.Right < 0 || m.Right > 64 || m.Top < 0 || m.Top > 16 || m.Bottom < 0 || m.Bottom > 16 {
+		return Config{}, errors.New("display safe_margin must be 0–64 pixels per horizontal edge and 0–16 per vertical edge")
 	}
 	switch c.AspectRatio {
 	case "", "auto", "4:3", "16:9":

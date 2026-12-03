@@ -71,7 +71,7 @@ func TestBlitInViewportPreservesCenterAndExtendsClipping(t *testing.T) {
 	}
 	// A negative coordinate exercises rounding and clipping at the left edge.
 	viewport.Blit(im, -23, 103, 100, 20)
-	wide.BlitInViewport(viewport, im, -23, 103, 100, 20)
+	wide.BlitInViewport(viewport, image.Pt(80, 0), im, -23, 103, 100, 20)
 	for y := 0; y < 360; y++ {
 		for x := 0; x < 480; x++ {
 			for channel := 0; channel < 4; channel++ {

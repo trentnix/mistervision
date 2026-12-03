@@ -177,3 +177,20 @@ func TestProgressivePreservesCRTRasters(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeMarginSettings(t *testing.T) {
+	for _, raw := range []string{`{}`, `{"safe_margin":{}}`, `{"safe_margin":{"left":24}}`, `{"safe_margin":{"left":64,"right":64,"top":16,"bottom":16}}`} {
+		c, err := Parse(settings.Section{Data: []byte(raw)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw == `{"safe_margin":{"left":24}}` && (c.SafeMargin.Left != 24 || c.SafeMargin.Right != 0 || c.SafeMargin.Top != 0 || c.SafeMargin.Bottom != 0) {
+			t.Fatal(c.SafeMargin)
+		}
+	}
+	for _, raw := range []string{`{"left":-1}`, `{"right":65}`, `{"top":17}`, `{"bottom":-1}`, `{"left":"24"}`, `{"side":1}`, `24`} {
+		if _, err := Parse(settings.Section{Data: []byte(`{"safe_margin":` + raw + `}`)}); err == nil {
+			t.Fatalf("accepted %s", raw)
+		}
+	}
+}
