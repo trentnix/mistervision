@@ -63,7 +63,7 @@ See the [CRT setup and tested composite settings](docs/GO_DISPLAY.md#composite-a
 
 #### More detail at 240p
 
-If movies or episodes look pixelated on a 640×240 4:3 display, set `"full_width_240p_video": true` in the `display` section of `/media/fat/mistervision/settings.json` and restart MiSTerVision. This lets Jellyfin or Plex send up to 640×480, preserving more horizontal detail while MiSTer scales the picture to 240 lines. If playback stutters, set it back to `false` (the default). Live TV keeps its 320×240 limit.
+On a 640×240 4:3 display, MiSTerVision requests movies and episodes at up to 640×480 by default. MiSTer scales the picture to 240 lines while preserving horizontal detail. If playback stutters, set `"full_width_240p_video": false` in the `display` section of `/media/fat/mistervision/settings.json` and restart to use up to 320×240. Live TV always uses the lower limit on this display.
 
 #### Interlaced output
 

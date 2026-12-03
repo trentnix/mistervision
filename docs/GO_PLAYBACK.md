@@ -127,9 +127,9 @@ MPlayer decodes caption side data from the existing video decoder. The libmpv he
 
 MiSTerVision requests a transcode that fits the playback display. Both Jellyfin and Plex preserve the source aspect ratio within that size. Interlaced output requests progressive frames with the full output height, then MiSTer handles interlaced presentation. Zoom continues to crop and enlarge the same stream locally.
 
-The request uses the video framebuffer and physical display aspect ratio, independently of the HDMI signal or browsing raster. By default, a 640×240 4:3 CRT requests a square-pixel limit of 320×240. A 640×360 widescreen framebuffer requests 640×360. A 640×480 4:3 interlaced framebuffer requests 640×480. A 16:9 source fits those limits at approximately 320×180, 640×360, or 640×360 respectively. Servers may round encoder dimensions or retain smaller source dimensions.
+The playback framebuffer and physical display aspect determine the request. A 640×240 4:3 CRT requests recorded video at up to 640×480 square pixels by default, the same limit as 640×480 interlaced output. For 240p output, the player scales the decoded image to 240 lines. A 16:9 recording fits the 640×480 limit at approximately 640×360. A 640×360 widescreen framebuffer requests up to 640×360. Servers may round encoder dimensions or retain smaller source dimensions.
 
-With `display.full_width_240p_video` enabled on a 640×240 4:3 raster, recorded video requests up to 640×480 square pixels. The player scales the result to 240 lines. Live TV keeps its 320×240 limit. Both requests respect explicit server transcode caps.
+For a lower decoding load on a 640×240 4:3 CRT, set `display.full_width_240p_video` to `false` to limit recorded video to 320×240. Live TV always uses the 320×240 limit on this framebuffer. Explicit server transcode caps apply in both cases.
 
 Set optional caps under `server.transcode` in `settings.json` and restart. Explicit caps can reduce automatic dimensions but cannot enlarge them. The same fields apply to Jellyfin and Plex:
 

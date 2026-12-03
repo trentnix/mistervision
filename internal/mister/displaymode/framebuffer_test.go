@@ -119,11 +119,17 @@ func TestFramebufferFormatValidation(t *testing.T) {
 }
 
 func TestFullWidth240pVideoConfiguration(t *testing.T) {
+	if mode, err := Parse(settings.Section{}); err != nil || !mode.FullWidth240pVideo {
+		t.Fatalf("absent display section: got %+v, %v", mode, err)
+	}
 	for _, tc := range []struct {
 		json string
 		want bool
 	}{
-		{`{}`, false}, {`{"full_width_240p_video":false}`, false}, {`{"full_width_240p_video":true}`, true},
+		{`{}`, true},
+		{`{"interlaced":false}`, true},
+		{`{"full_width_240p_video":false}`, false},
+		{`{"full_width_240p_video":true}`, true},
 	} {
 		mode, err := Parse(settings.Section{Data: []byte(tc.json)})
 		if err != nil || mode.FullWidth240pVideo != tc.want {
