@@ -160,6 +160,17 @@ const (
 	repeatRampAfter = 6
 )
 
+// horizontalReleases reports key-up after the last mapped device lets go.
+func (n *navigation) horizontalReleases(held map[control.Action]bool) []control.Action {
+	var released []control.Action
+	for _, key := range [...]control.Action{control.Previous, control.Next} {
+		if _, active := n.repeats[key]; active && !held[key] {
+			released = append(released, key)
+		}
+	}
+	return released
+}
+
 func (n *navigation) update(held, pressed map[control.Action]bool, now time.Time) []control.Action {
 	if n.repeats == nil {
 		n.repeats = make(map[control.Action]navigationRepeat)
@@ -258,12 +269,12 @@ func Read(ctx context.Context, config Config, source MappingSource, log *diagnos
 		var nav navigation
 		scan := time.Now().Add(2 * time.Second)
 		var active control.Labels
-		send := func(key control.Action) bool {
+		send := func(key control.Action, released bool) bool {
 			if key == "" {
 				return true
 			}
 			select {
-			case out <- control.Event{Action: key, Labels: active}:
+			case out <- control.Event{Action: key, Labels: active, Released: released}:
 				return true
 			case <-ctx.Done():
 				return false
@@ -302,7 +313,7 @@ func Read(ctx context.Context, config Config, source MappingSource, log *diagnos
 						} else if direction(key) {
 							pressed[key] = true
 						} else if key != "" {
-							if !send(key) {
+							if !send(key, false) {
 								return
 							}
 						}
@@ -315,7 +326,7 @@ func Read(ctx context.Context, config Config, source MappingSource, log *diagnos
 						}
 						if key := d.about.update(aboutHeld, aboutPressed, now); key != "" {
 							active = d.legend
-							if !send(key) {
+							if !send(key, false) {
 								return
 							}
 						}
@@ -327,8 +338,13 @@ func Read(ctx context.Context, config Config, source MappingSource, log *diagnos
 						held[key] = true
 					}
 				}
+				for _, key := range nav.horizontalReleases(held) {
+					if !send(key, true) {
+						return
+					}
+				}
 				for _, key := range nav.update(held, pressed, now) {
-					if !send(key) {
+					if !send(key, false) {
 						return
 					}
 				}

@@ -89,10 +89,7 @@ func (c *Client) List(ctx context.Context, loc media.Location, start, limit int)
 	}
 	if section, ok := sectionID(loc.ParentID); ok {
 		path = "/library/sections/" + section + "/all"
-		q.Set("sort", "titleSort:asc")
-		if loc.Kind == "library-albums" {
-			q.Set("type", "9")
-		}
+		q = sectionItemsQuery(loc)
 	} else {
 		id := loc.ParentID
 		if loc.Kind == "seasons" {
@@ -104,6 +101,14 @@ func (c *Client) List(ctx context.Context, loc media.Location, start, limit int)
 		path = "/library/metadata/" + id + "/children"
 	}
 	return c.page(ctx, path, q, start, limit)
+}
+
+func sectionItemsQuery(loc media.Location) url.Values {
+	q := url.Values{"sort": {"titleSort:asc"}}
+	if loc.Kind == "library-albums" {
+		q.Set("type", "9")
+	}
+	return q
 }
 
 func (c *Client) page(ctx context.Context, path string, q url.Values, start, limit int) (media.Page, error) {

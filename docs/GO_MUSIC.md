@@ -16,6 +16,10 @@ Select/Tab opens **Playback** from the player or the playing album’s track lis
 
 Albums and playlists can load up to 10,000 entries for playback settings. Back cancels a pending lookup.
 
+## Jump by letter
+
+On MiSTer, tap Left or Right in the artist or album index to page through the list. Hold either direction for about two seconds to open **Jump to letter**. Keep holding to move through populated letters. Release to select the first item under the displayed letter.
+
 ## Whole-library shuffle
 
 On a music library’s artist or album index, SELECT/Tab starts shuffle. The selected server supplies batches of up to 64 random tracks. A new batch loads when needed. Tracks can repeat between batches, but immediate repetition is avoided when another track is available. The client retains at most two batches of history. Whole-library shuffle uses its own playback order and has no Playback menu. Reaching the end requests another batch.

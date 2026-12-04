@@ -28,6 +28,7 @@ type Scene struct {
 	NowPlayingID                string
 	NowPlayingRow               *int // Absolute occurrence when the source provides a row mapping.
 	MusicShortcut               string
+	MusicJumpLetter             string // An ellipsis means the letter index is still loading.
 	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.
 	PostPlay *PostPlayPresentation

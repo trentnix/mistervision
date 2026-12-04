@@ -206,3 +206,22 @@ func TestAboutHoldFollowsConfiguredBinding(t *testing.T) {
 		t.Fatal("long hold also opened About")
 	}
 }
+
+func TestHorizontalReleaseFollowsAggregateHold(t *testing.T) {
+	var nav navigation
+	now := time.Now()
+	key := control.Next
+	held := map[control.Action]bool{key: true}
+	nav.update(held, held, now)
+	if len(nav.horizontalReleases(held)) != 0 {
+		t.Fatal("still-held direction reported a release")
+	}
+	released := nav.horizontalReleases(nil)
+	if len(released) != 1 || released[0] != key {
+		t.Fatalf("direction did not report its release: %v", released)
+	}
+	nav.update(nil, nil, now.Add(time.Second))
+	if len(nav.horizontalReleases(nil)) != 0 {
+		t.Fatal("direction repeated a release")
+	}
+}

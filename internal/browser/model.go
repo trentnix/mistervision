@@ -230,21 +230,7 @@ func (m *Model) Key(key control.Action) *Request {
 		} else if !v.More() {
 			target = min(target, v.Start+len(v.Page.Items)-1)
 		}
-		if target < v.Start || target >= v.Start+len(v.Page.Items) {
-			v.Target = target
-			start := target / PageSize * PageSize
-			if v.fetching && v.PendingStart == start {
-				v.Loading = true
-				return nil
-			}
-			return m.Load(start)
-		}
-		v.Selected = max(0, target-v.Start)
-		v.Target = target
-		v.Loading = false
-		v.Error = ""
-		v.centerSelection(m.rowsFor(v))
-		return nil
+		return m.selectRow(target)
 	}
 	switch key {
 	case control.Open:
@@ -307,6 +293,25 @@ func (m *Model) Key(key control.Action) *Request {
 			return m.Load(0)
 		}
 	}
+	return nil
+}
+
+// selectRow selects an absolute row or requests its page while retaining the list.
+func (m *Model) selectRow(target int) *Request {
+	v := m.Current()
+	v.Target = target
+	if target < v.Start || target >= v.Start+len(v.Page.Items) {
+		start := target / PageSize * PageSize
+		if v.fetching && v.PendingStart == start {
+			v.Loading = true
+			return nil
+		}
+		return m.Load(start)
+	}
+	v.Selected = max(0, target-v.Start)
+	v.Loading = false
+	v.Error = ""
+	v.centerSelection(m.rowsFor(v))
 	return nil
 }
 

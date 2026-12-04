@@ -6,6 +6,8 @@ package control
 type Event struct {
 	Action Action
 	Labels Labels
+	// Released ends a horizontal direction held on a device that reports key-up.
+	Released bool
 }
 
 // Labels maps semantic actions to short physical input names. An empty map

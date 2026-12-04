@@ -28,6 +28,7 @@ func (s *browserSession) send(work context.Context, r workerResult) {
 // authenticate resets browser state and delegates connection work. The
 // connection manager rejects results from superseded attempts.
 func (s *browserSession) authenticate() {
+	s.musicJump.reset()
 	s.segments.close()
 	s.postPlay.close()
 	s.options.close()

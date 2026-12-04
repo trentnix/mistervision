@@ -36,16 +36,22 @@ func itemsQuery(user, parent, collection string, start, limit int) url.Values {
 	return q
 }
 
+func libraryItemsQuery(user string, loc Location, start, limit int) url.Values {
+	q := itemsQuery(user, loc.ParentID, loc.Collection, start, limit)
+	if loc.Kind == "library-albums" {
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "MusicAlbum")
+	}
+	return q
+}
+
 // List fetches and validates a page using the C client's endpoint-specific
 // queries. It normalizes channel, season, and episode types. Views and seasons
 // are returned as complete lists with totals derived from their item counts.
 func (c *Client) List(ctx context.Context, loc Location, start, limit int) (Page, error) {
 	path := "/Items"
-	q := itemsQuery(c.Session.UserID, loc.ParentID, loc.Collection, start, limit)
+	q := libraryItemsQuery(c.Session.UserID, loc, start, limit)
 	switch loc.Kind {
-	case "library-albums":
-		q.Set("Recursive", "true")
-		q.Set("IncludeItemTypes", "MusicAlbum")
 	case "album-tracks":
 		q.Set("IncludeItemTypes", "Audio")
 		q.Set("SortBy", "ParentIndexNumber,IndexNumber,SortName")

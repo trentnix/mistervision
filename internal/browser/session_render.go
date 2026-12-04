@@ -30,6 +30,10 @@ func (s *browserSession) draw() error {
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
 	scene.MusicShortcut = s.musicAction().label()
+	if s.canJumpMusic() {
+		scene.MusicJumpLetter = s.musicJump.letter()
+	}
+
 	scene.BackToAlbum = s.canReturnToAlbum()
 	if s.playbackQueue.albumList {
 		scene.MusicShortcut = ""

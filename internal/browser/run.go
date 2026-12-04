@@ -66,8 +66,7 @@ func Run(ctx context.Context, config Config, player playback.Config, output vide
 				}
 				return errors.New("input closed")
 			}
-			s.controls = key.Labels
-			redraw = s.handleKey(key.Action)
+			redraw = s.handleInput(key, time.Now())
 			if s.model.Quit {
 				return s.exitResult()
 			}
@@ -79,6 +78,7 @@ func Run(ctx context.Context, config Config, player playback.Config, output vide
 		if s.model.Quit || (!s.update.exitAt.IsZero() && !time.Now().Before(s.update.exitAt)) {
 			return s.exitResult()
 		}
+		s.prepareMusicJump()
 		s.stageNextAudio()
 		if redraw {
 			if err := s.draw(); err != nil {
