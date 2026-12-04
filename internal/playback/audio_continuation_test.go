@@ -101,6 +101,9 @@ done
 				t.Fatal(err)
 			}
 			client := jellyfin.NewClient(jellyfin.Config{Server: server.URL}, jellyfin.Session{Token: "private", UserID: "user"})
+			if mode == "unprepared" {
+				client.HTTP.Transport = delayedAudioStart{client.HTTP.Transport}
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 			defer cancel()
 			entries := make(chan AudioEntry, 1)
@@ -158,6 +161,23 @@ done
 			}
 		})
 	}
+}
+
+// delayedAudioStart keeps the initial report in flight while the decoder
+// exits after accepting a successor it cannot play.
+type delayedAudioStart struct{ http.RoundTripper }
+
+func (t delayedAudioStart) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Path == "/Sessions/Playing" {
+		timer := time.NewTimer(time.Second)
+		defer timer.Stop()
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-timer.C:
+		}
+	}
+	return t.RoundTripper.RoundTrip(r)
 }
 
 type changedMusicItem struct {
