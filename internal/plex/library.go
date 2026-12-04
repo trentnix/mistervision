@@ -90,6 +90,9 @@ func (c *Client) List(ctx context.Context, loc media.Location, start, limit int)
 	if section, ok := sectionID(loc.ParentID); ok {
 		path = "/library/sections/" + section + "/all"
 		q.Set("sort", "titleSort:asc")
+		if loc.Kind == "library-albums" {
+			q.Set("type", "9")
+		}
 	} else {
 		id := loc.ParentID
 		if loc.Kind == "seasons" {

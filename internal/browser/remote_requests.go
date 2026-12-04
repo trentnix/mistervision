@@ -46,7 +46,7 @@ func (r remoteItemsResult) apply(s *browserSession) bool {
 	if r.err != nil {
 		s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: titleRemotePlayback, Text: requestFailure(messageRemoteItemsFailed, r.err), Until: time.Now().Add(8 * time.Second)}}
 	} else {
-		s.applyRemoteItems(r.command, r.items)
+		s.applyQueueItems(r.command, r.items)
 	}
 	if len(q.requests) > 0 {
 		cmd := q.requests[0]

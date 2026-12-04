@@ -22,8 +22,8 @@ func (b *wideBackdrop) drawMusic(foreground *ui.Canvas, renderer *musicviz.Rende
 	scale := float64(rw) / float64(b.width)
 	mapX := func(x int) int { return int(math.Round(float64(w)/2 + (float64(x)-float64(w)/2)*scale)) }
 	mapY := func(y int) int { return int(math.Round(float64(h)/2 + (float64(y)-float64(h)/2)*scale)) }
-	box := frame.ArtworkBounds.Add(b.logicalOffset)
-	frame.ArtworkBounds = image.Rect(mapX(box.Min.X), mapY(box.Min.Y), mapX(box.Max.X), mapY(box.Max.Y))
+	box := frame.VisualBounds.Add(b.logicalOffset)
+	frame.VisualBounds = image.Rect(mapX(box.Min.X), mapY(box.Min.Y), mapX(box.Max.X), mapY(box.Max.Y))
 	renderer.Draw(b.music, library, index, frame)
 	b.canvas.CopyRows(b.music, 0, 0)
 	_, bh := b.canvas.RasterSize()

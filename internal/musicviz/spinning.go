@@ -62,7 +62,7 @@ func (s *spinning) Draw(c *ui.Canvas, f Frame, dt float64) {
 		}
 	}
 
-	box := f.ArtworkBounds
+	box := f.VisualBounds
 	if box.Empty() {
 		box = image.Rect(c.Width/4, c.Height/6, c.Width*3/4, c.Height*3/5)
 	}

@@ -958,6 +958,29 @@ class BrowseIntegrationTests(BrowserFixture):
         self.assertFalse(any(path == "/Sessions/Playing/Stopped" for path, _ in self.reports))
         self.assertIsNone(self.process.poll())
 
+    def test_play_album_browse_tracks_and_stop(self):
+        self.start_browser(Scenario(short_album=True))
+        self.key(b"\x1b[C\x1b[Cb")
+        self.wait_request("/Items", ParentId="view-music")
+        self.key(b"o")  # Switch directly to albums.
+        self.wait_event("browser.page", kind="library-albums", failed=False)
+        self.key(b"b")
+        self.wait_event("browser.page", kind="album-tracks", failed=False)
+        self.key(b"o")  # Play Album from the track list.
+        self.wait_request("/Audio/artist-000-album0-t01/stream")
+        self.wait_event("browser.playback-ready")
+        self.key(b"a\x1b[Bb")  # Return to the album and play its second track.
+        self.wait_request("/Audio/artist-000-album0-t02/stream")
+        self.wait_event("browser.playback-ready", generation=2)
+        self.key(b"aa")  # Leave the player, then the album.
+        deadline = time.monotonic() + 5
+        while not any(path == "/Sessions/Playing/Stopped" and body.get("ItemId") == "artist-000-album0-t02"
+                      for path, body in self.reports):
+            self.assertLess(time.monotonic(), deadline, "Back did not stop the track")
+            time.sleep(.02)
+        self.assertEqual(sum(urlparse(r).path.startswith("/Audio/") for r in self.requests), 2)
+        self.assertIsNone(self.process.poll())
+
     def test_music_plays_with_browser_frame_and_stops(self):
         self.start_browser()
         self.exercise_music_playback()
@@ -1004,7 +1027,7 @@ class BrowseIntegrationTests(BrowserFixture):
         while sum(urlparse(r).path == "/Audio/artist-000-album0-t02/stream" for r in self.requests) < 2:
             self.assertLess(time.monotonic(), deadline, "Left bracket did not change tracks immediately")
             time.sleep(0.02)
-        self.key(b"a")
+        self.key(b"aa")
         deadline = time.monotonic() + 5
         while not any(path == "/Sessions/Playing/Stopped" for path, _ in self.reports):
             self.assertLess(time.monotonic(), deadline, "music did not stop")

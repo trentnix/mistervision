@@ -1,45 +1,58 @@
 package browser
 
 import (
+	"context"
 	"errors"
 	"log/slog"
-	"mistervision/internal/diagnostics"
+	"slices"
 
+	"mistervision/internal/diagnostics"
+	"mistervision/internal/input/control"
 	"mistervision/internal/media"
+	"mistervision/internal/playback"
 )
 
-// changeMusicOption adopts a complete local album without restarting playback.
-// Paged albums and playlists resolve in a worker before changing queue ownership.
-func (s *browserSession) changeMusicOption() {
-	s.remoteRequests.cancelLocal()
+// ensureMusicQueue resolves the playing occurrence without restarting its decoder.
+func (s *browserSession) ensureMusicQueue() {
 	if s.playbackQueue.active {
-		s.applyMusicOption()
+		return
+	}
+	s.remoteRequests.cancelLocal()
+	if s.shuffle.library != "" {
+		s.playbackQueue.radio = s.shuffle.library
+		s.adoptLocalQueue()
 		return
 	}
 	parent, ok := s.model.Parent()
 	if !ok || parent.Start == 0 && !parent.More() {
 		s.adoptLocalQueue()
-		if s.playbackQueue.active {
-			s.applyMusicOption()
-		}
 		return
 	}
 	work, generation, connection := s.optionsRequest(messageQueueLoading)
 	client := s.client
 	itemID, row := s.options.itemID, parent.Start+parent.Selected
 	go func() {
-		items, err := client.AudioQueue(work, parent.Location)
+		var items []media.Item
+		var rows []int
+		var err error
+		if parent.Location.Kind == "playlist" {
+			items, rows, err = playlistQueue(work, client, parent.Location)
+			row = slices.Index(rows, row)
+		} else {
+			items, err = client.AudioQueue(work, parent.Location)
+		}
 		// Queue indices represent occurrences, so duplicate tracks retain the
 		// selected occurrence. Do not silently choose the first matching ID.
 		if err == nil && (row < 0 || row >= len(items) || items[row].ID != itemID) {
 			err = errors.New("selected track no longer matches the playback queue")
 		}
-		s.send(s.ctx, musicOptionsResult{generation: generation, connection: connection, items: items, row: row, err: err})
+		s.send(s.ctx, musicOptionsResult{generation: generation, connection: connection, items: items, rows: rows, row: row, err: err})
 	}()
 }
 
 type musicOptionsResult struct {
 	generation, connection, row int
+	rows                        []int
 	items                       []media.Item
 	err                         error
 }
@@ -57,6 +70,11 @@ func (r musicOptionsResult) apply(s *browserSession) bool {
 	s.options.cancel()
 	if r.err != nil {
 		s.options.message = requestFailure(messageQueueOptionsFailed, r.err)
+		if s.options.page == musicReturnToAlbum {
+			s.options.close()
+			s.model.Notice = requestFailure(messageQueueOptionsFailed, r.err)
+			s.handleMusicKey(control.Back)
+		}
 		if errors.Is(r.err, media.ErrUnauthorized) {
 			s.requireSignIn(r.err)
 		}
@@ -69,8 +87,53 @@ func (r musicOptionsResult) apply(s *browserSession) bool {
 	q.replace(r.items, r.row)
 	q.localRows = make(map[string]int, len(r.items))
 	for i, entry := range q.queue.Snapshot().Entries {
-		q.localRows[entry.Key] = i
+		row := i
+		if r.rows != nil {
+			row = r.rows[i]
+		}
+		q.localRows[entry.Key] = row
 	}
-	s.applyMusicOption()
+	s.options.message = ""
+	s.publishRemoteQueue()
+	if s.options.page == musicReturnToAlbum {
+		s.showPlayingAlbum()
+	}
 	return true
+}
+
+// queueRows keeps occurrence positions in the source list, including gaps left by photos.
+func queueRows(items []media.Item, playlist bool, start int) ([]media.Item, []int) {
+	var tracks []media.Item
+	var rows []int
+	for i, item := range items {
+		if item.Type == "Audio" || playlist && playback.Supported(item) && !media.IsLive(item) {
+			tracks = append(tracks, item)
+			rows = append(rows, start+i)
+		}
+	}
+	return tracks, rows
+}
+
+// playlistQueue resolves the same playable entries as ordinary playlist advancement.
+func playlistQueue(ctx context.Context, c itemLister, loc media.Location) ([]media.Item, []int, error) {
+	var items []media.Item
+	var rows []int
+	const limit = 200
+	for start := 0; ; {
+		page, err := c.List(ctx, loc, start, limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		n := len(page.Items)
+		if start+n > 10000 {
+			return nil, nil, errors.New("playlist exceeds queue limit")
+		}
+		entries, positions := queueRows(page.Items, true, start)
+		items = append(items, entries...)
+		rows = append(rows, positions...)
+		start += n
+		if n == 0 || page.TotalRecordCount != nil && start >= *page.TotalRecordCount || page.TotalRecordCount == nil && n < limit {
+			return items, rows, nil
+		}
+	}
 }

@@ -2,9 +2,11 @@ package browser
 
 import (
 	"context"
+	"encoding/json"
 	"image"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -77,5 +79,59 @@ func TestArtworkLoaderOnlyFetchesImagesAndSharesRequestLimit(t *testing.T) {
 	wg.Wait()
 	if calls.Load() != 6 || completed.Load() != 6 || peak.Load() > 3 {
 		t.Fatalf("calls=%d completed=%d concurrency=%d", calls.Load(), completed.Load(), peak.Load())
+	}
+}
+
+func TestPlaybackCoverFallbackOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		albumTag, artistTag string
+		available           string
+		want                []string
+	}{
+		{"album first", "a", "", "album", []string{"/Items/album/Images/Primary"}},
+		{"artist by id", "", "", "artist", []string{"/Items/album", "/Items/artist", "/Items/artist/Images/Primary"}},
+		{"tagged artist after broken album", "a", "p", "artist", []string{"/Items/album/Images/Primary", "/Items/artist/Images/Primary"}},
+		{"artist backdrop", "", "", "landscape", []string{"/Items/artist", "/Items/artist/Images/Backdrop/0"}},
+		{"missing art", "", "", "", []string{"/Items/album", "/Items/artist"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			data := artPNG(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests = append(requests, r.URL.Path)
+				parts := strings.Split(r.URL.Path, "/")
+				id := parts[2]
+				if len(parts) == 3 {
+					item := media.Item{ID: id}
+					if id == tc.available {
+						item.ImageTags = map[string]string{"Primary": "p"}
+					}
+					if id == "artist" && tc.available == "landscape" {
+						item.BackdropImageTags = []string{"b"}
+					}
+					json.NewEncoder(w).Encode(item)
+				} else if id == tc.available || tc.available == "landscape" && r.URL.Path == "/Items/artist/Images/Backdrop/0" {
+					w.Write(data)
+				} else {
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			client := jellyfin.NewClient(jellyfin.Config{Server: server.URL}, jellyfin.Session{})
+			loader := newSelectionLoader(client, 640, 240, selectionCaches{})
+			artist := media.MusicArtRef{ID: "artist", PrimaryTag: tc.artistTag}
+			track := media.Item{ID: "track", Type: "Audio", AlbumID: "album", AlbumPrimaryImageTag: tc.albumTag, AlbumArtists: []media.MusicArtRef{artist}, ArtistItems: []media.MusicArtRef{artist}}
+			var im image.Image
+			var err error
+			if tc.available == "landscape" {
+				im, err = loader.musicBackdrop(context.Background(), track)
+			} else {
+				im, err = loader.musicCover(context.Background(), track)
+			}
+			if err != nil || (im != nil) != (tc.available != "") || !slices.Equal(requests, tc.want) {
+				t.Fatalf("got image=%t, err=%v, requests=%v", im != nil, err, requests)
+			}
+		})
 	}
 }

@@ -49,7 +49,6 @@ func TestConfigAndAnimationAssets(t *testing.T) {
 
 func TestEffectsAndMeterPause(t *testing.T) {
 	config := Defaults()
-	config.Backgrounds = config.Backgrounds[:5]
 	for i := range config.Backgrounds {
 		p := &config.Backgrounds[i]
 		p.Speed = 1
@@ -88,7 +87,6 @@ func TestEffectsAndMeterPause(t *testing.T) {
 
 func BenchmarkBackgrounds(b *testing.B) {
 	config := Defaults()
-	config.Backgrounds = config.Backgrounds[:5]
 	l := &Library{Config: config}
 	c := ui.New(640, 240)
 	for i := range config.Backgrounds {
@@ -173,7 +171,7 @@ func TestPartialMusicSettingsKeepAvailableDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if library.Index(library.Config.Default) < 0 || len(library.Config.Backgrounds) < 6 {
+		if library.Config.Default != ArtistBackground || len(library.Config.Backgrounds) != 2 {
 			t.Fatal("lost built-in defaults")
 		}
 	}
@@ -199,7 +197,7 @@ func TestDescriptiveVisualSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if library.Config.Default != "Off" {
+		if library.Config.Default != "None" {
 			t.Fatalf("lost explicit visual settings: %+v", library.Config)
 		}
 	}
@@ -215,8 +213,34 @@ func TestMusicVisualFieldsRejectInvalidTypesAndHonorNull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if library.Config.Default != "Starfield" {
+	if library.Config.Default != ArtistBackground {
 		t.Fatal("explicit null did not select defaults")
+	}
+}
+
+func TestRetiredGlowSettings(t *testing.T) {
+	for _, tc := range []struct {
+		data, want string
+		count      int
+	}{
+		{`{"default_background":"Glow"}`, ArtistBackground, 2},
+		{`{"default_background":"Sleeve Glow"}`, ArtistBackground, 2},
+		{`{"default_background":"Pulse","backgrounds":[{"name":"Pulse","type":"sleeve-glow"},{"name":"Night","type":"none"}]}`, ArtistBackground, 1},
+		{`{"backgrounds":[{"name":"Glow","type":"sleeve-glow"}]}`, ArtistBackground, 2},
+		{`{"default_background":"Glow","backgrounds":[{"name":"Glow","type":"starfield"}]}`, "Glow", 1},
+	} {
+		lib, err := ParsePresets(settings.Section{Data: []byte(tc.data)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lib.Config.Default != tc.want || len(lib.Config.Backgrounds) != tc.count {
+			t.Fatalf("unexpected migrated config: %+v", lib.Config)
+		}
+		for _, p := range lib.Config.Backgrounds {
+			if p.Type == "sleeve-glow" {
+				t.Fatal("retired effect remained in cycle")
+			}
+		}
 	}
 }
 
@@ -262,6 +286,25 @@ func TestMeterTracksSamplesWithoutAdditionalDelay(t *testing.T) {
 		r.Draw(canvas, library, ArtworkBackground, frame)
 		if r.levels != [2]float64{} {
 			t.Fatal("meter trails silence", r.levels)
+		}
+	}
+}
+
+func TestExplicitLegacyDefaultWithoutCustomCycle(t *testing.T) {
+	l, err := ParsePresets(settings.Section{Data: []byte(`{"default_background":"Starfield"}`)})
+	if err != nil || l.Index("Starfield") < 0 || l.Config.Default != "Starfield" {
+		t.Fatal(l, err)
+	}
+}
+
+func TestRetiredTunnelSettings(t *testing.T) {
+	for _, data := range []string{`{"default_background":"Tunnel"}`, `{"default_background":"My preset","backgrounds":[{"name":"My preset","type":"tunnel"}]}`} {
+		l, err := ParsePresets(settings.Section{Data: []byte(data)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.Config.Backgrounds[l.Index(l.Config.Default)].Type != "eq-bars" {
+			t.Fatal("retired preset did not resolve to EQ Bars")
 		}
 	}
 }

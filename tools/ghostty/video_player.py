@@ -7,6 +7,7 @@ The FFI declarations follow libmpv's public client.h and render.h APIs.
 """
 
 import argparse
+from collections import deque
 import ctypes as C
 import ctypes.util
 import math
@@ -159,6 +160,65 @@ def set_picture(mpv, handle, mode, target=4 / 3):
     return mpv.send(handle, "set", "video-zoom", f"{math.log2(factor):.9f}") >= 0
 
 
+class MusicSamples:
+    """Read sparse mono PCM windows from a side branch of libmpv's audio filter."""
+
+    def __init__(self):
+        self.reader, self.writer = os.pipe()
+        self.windows = deque(maxlen=64)
+        self.lock = threading.Lock()
+        self.thread = threading.Thread(target=self._read, name="music-samples", daemon=True)
+        self.thread.start()
+
+    def filter(self):
+        # Keep the main stereo branch at its native rate. Sample one short window
+        # per 53 ms. DC offset over one sample is the signed sample itself.
+        stats = "astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none"
+        graph = ("asplit[main][tap];"
+                 "[tap]aresample=12000,aformat=channel_layouts=mono,asetnsamples=n=128:p=0,"
+                 "aselect='not(mod(n,5))',asetnsamples=n=1:p=0,"
+                 "astats=metadata=1:reset=1:measure_perchannel=DC_offset:measure_overall=none,"
+                 f"ametadata=mode=print:key=lavfi.astats.1.DC_offset:file=/proc/self/fd/{self.writer}:direct=1,"
+                 f"aresample=async=1000:first_pts=0[side];[main][side]amix=inputs=2:weights='1 0':normalize=0:duration=first,{stats}")
+        # Length quoting leaves FFmpeg link labels and commas intact for mpv.
+        return f"@music:lavfi=%{len(graph)}%{graph}".encode()
+
+    def _read(self):
+        window = bytearray()
+        start = 0.0
+        with os.fdopen(self.reader, "rb") as stream:
+            for line in stream:
+                if not window and line.startswith(b"frame:"):
+                    try:
+                        start = float(line.rsplit(b"pts_time:", 1)[1])
+                    except (ValueError, IndexError):
+                        continue
+                if line.startswith(b"lavfi.astats.1.DC_offset="):
+                    try:
+                        sample = round(float(line.split(b"=", 1)[1]) * 32767)
+                    except (ValueError, OverflowError):
+                        sample = 0
+                    window.extend(max(-32768, min(32767, sample)).to_bytes(2, "little", signed=True))
+                    if len(window) == 256:
+                        with self.lock:
+                            if self.windows and start < self.windows[-1][0]:
+                                self.windows.clear()
+                            self.windows.append((start, bytes(window)))
+                        window.clear()
+
+    def at(self, position):
+        # Decoding can run ahead of audio output. Choose the audible window.
+        with self.lock:
+            for start, window in reversed(self.windows):
+                if start <= position:
+                    return window if position - start < 0.15 else b""
+        return b""
+
+    def close(self):
+        os.close(self.writer)
+        self.thread.join()
+
+
 def play(output, width, height, audio="auto", audio_only=False, source="fd://3", controls=False, status=False, audio_levels=False, zoom_4_3=False, captions=False, display_aspect=4 / 3):
     mpv = MPV()
     handle = mpv.create()
@@ -168,6 +228,7 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
     errors = []
     frames = [0]
     worker = None
+    samples = None
 
     render_height = max(2, round(width / display_aspect))
 
@@ -226,7 +287,15 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
                     raise RuntimeError("cannot enable playback buffering")
         if audio_only and mpv.option(handle, b"vid", b"no") < 0:
             raise RuntimeError("cannot disable video")
-        meter_enabled = audio_only and audio_levels and mpv.option(handle, b"af", b"@music:lavfi=[astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none]") >= 0
+        meter_enabled = audio_only and audio_levels
+        if meter_enabled:
+            try:
+                if os.path.isdir("/proc/self/fd"):
+                    samples = MusicSamples()
+            except OSError:
+                pass
+            rms = b"@music:lavfi=[astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none]"
+            meter_enabled = mpv.option(handle, b"af", samples.filter() if samples else rms) >= 0
         if captions and not audio_only:
             for key, value in {"sub-create-cc-track": "yes", "sub-visibility": "no", "sid": "1"}.items():
                 if mpv.option(handle, key.encode(), value.encode()) < 0:
@@ -296,7 +365,12 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
             now = time.monotonic()
             if meter_enabled and now >= next_levels:
                 left, right = mpv.audio_levels(handle)
-                print(f"ANS_AUDIO_LEVELS={left:.6f},{right:.6f}", flush=True)
+                position = C.c_double()
+                pcm = b""
+                if samples and mpv.property(handle, b"time-pos", 5, C.byref(position)) >= 0:
+                    pcm = samples.at(position.value)
+                extra = "," + pcm.hex() if pcm else ""
+                print(f"ANS_AUDIO_LEVELS={left:.6f},{right:.6f}{extra}", flush=True)
                 next_levels = now + 0.05
             if now >= next_report:
                 if status:
@@ -322,6 +396,8 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
         if worker:
             worker.join()
         mpv.destroy(handle)
+        if samples:
+            samples.close()
         for sig, handler in previous.items():
             signal.signal(sig, handler)
 

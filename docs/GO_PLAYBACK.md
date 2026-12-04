@@ -39,7 +39,7 @@ MiSTer's MPlayer retains an 8 MiB read-ahead cache. Recorded video prefills 20% 
 | Video options / music repeat and shuffle | Select | Tab |
 | Music background / indicated video segment skip | X | O |
 
-[Input profiles](GO_INPUT.md) control hardware bindings and badge labels. Controls expire after three seconds. Pause/resume hides them. Menu toggles and track changes act once per press.
+[Input profiles](GO_INPUT.md) control hardware bindings and badge labels. Music and video controls stay visible for five seconds. Pausing or resuming hides the controls and shows the matching icon in the upper right for 1.5 seconds. The icon fades over the final 100 milliseconds. Menu toggles and track changes act once per press.
 
 Changing items with Next or Previous starts playback even if the previous item was paused. An explicit Pause after requesting the change is retained while the next item loads.
 

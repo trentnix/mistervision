@@ -22,7 +22,7 @@ type Config struct {
 }
 
 // Preset configures a compiled effect or a user-supplied image animation.
-// Type is none, starfield, rain, nebula, spinning, tunnel, sprites, or image.
+// Type selects a built-in renderer or a configured image sequence.
 type Preset struct {
 	Name       string   `json:"name"`
 	Type       string   `json:"type"`
@@ -43,13 +43,14 @@ type Preset struct {
 // Library is immutable after loading and can be shared with the renderer.
 type Library struct{ Config Config }
 
-// Defaults supplies the built-in cycle. Toasty uses the existing C sprite assets.
+// ArtistBackground selects the server-provided music backdrop as the default.
+const ArtistBackground = "Artist Background"
+
+// Defaults supplies the built-in effects in button-cycle order.
 func Defaults() Config {
-	return Config{Default: "Starfield", Backgrounds: []Preset{
-		{Name: "Now Spinning", Type: "spinning"}, {Name: "Starfield", Type: "starfield"},
-		{Name: "Rain", Type: "rain"}, {Name: "Nebula", Type: "nebula"},
-		{Name: "Tunnel", Type: "tunnel"}, {Name: "Toasty Squadron", Type: "sprites"},
-		{Name: "Off", Type: "none"},
+	return Config{Default: ArtistBackground, Backgrounds: []Preset{
+		{Name: "None", Type: "none"},
+		{Name: "EQ Bars", Type: "eq-bars"},
 	}}
 }
 
@@ -83,6 +84,22 @@ func parse(source settings.Section, decode bool) (*Library, error) {
 	}
 	if overrides.Default != nil {
 		config.Default = *overrides.Default
+		if config.Default == "Off" && overrides.Backgrounds == nil {
+			config.Default = "None"
+		}
+		if config.Default == "Tunnel" && overrides.Backgrounds == nil {
+			config.Default = "EQ Bars"
+		}
+		// Older settings can select a named stock effect without defining a cycle.
+		if overrides.Backgrounds == nil {
+			if config.Default == "Sleeve Glow" || config.Default == "Glow" {
+				config.Default = ArtistBackground
+			}
+			legacy := map[string]string{"Now Spinning": "spinning", "Starfield": "starfield", "Rain": "rain", "Nebula": "nebula", "Toasty Squadron": "sprites"}
+			if kind, ok := legacy[config.Default]; ok {
+				config.Backgrounds = append(config.Backgrounds, Preset{Name: config.Default, Type: kind})
+			}
+		}
 	}
 
 	explicitBackgrounds := overrides.Backgrounds != nil
@@ -129,7 +146,16 @@ func parse(source settings.Section, decode bool) (*Library, error) {
 			p.color = uint32(n)
 		}
 		switch p.Type {
-		case "none", "starfield", "rain", "nebula", "spinning", "tunnel":
+		case "tunnel":
+			// Preserve explicit presets and their saved names after retiring the effect.
+			p.Type = "eq-bars"
+		case "sleeve-glow":
+			// Retire the pulsing effect from saved cycles, including custom names.
+			if p.Name == library.Config.Default {
+				library.Config.Default = ArtistBackground
+			}
+			continue
+		case "eq-bars", "none", "starfield", "rain", "nebula", "spinning":
 		case "sprites", "image":
 			files := p.Files
 			if p.Type == "sprites" && len(files) == 0 {
@@ -177,7 +203,11 @@ func parse(source settings.Section, decode bool) (*Library, error) {
 		}
 		library.Config.Backgrounds = append(library.Config.Backgrounds, p)
 	}
-	if library.Index(config.Default) < 0 {
+	if len(library.Config.Backgrounds) == 0 {
+		// A saved cycle containing only Glow still needs usable fallback effects.
+		library.Config.Backgrounds = Defaults().Backgrounds
+	}
+	if library.Config.Default != ArtistBackground && library.Index(library.Config.Default) < 0 {
 		return nil, fmt.Errorf("default music background is not in cycle")
 	}
 	return library, nil
@@ -192,3 +222,6 @@ func (l *Library) Index(name string) int {
 	}
 	return -1
 }
+
+// NeedsCover reports whether an effect requires an album cover to draw.
+func (p Preset) NeedsCover() bool { return p.Type == "spinning" }

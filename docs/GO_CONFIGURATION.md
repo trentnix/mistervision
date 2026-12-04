@@ -132,7 +132,7 @@ Omitted fields use defaults. Preserve other sections when editing. Explicit empt
 | `background` | Carousel mosaics and item artwork. | Restore normal artwork with a notice. |
 | [`display`](GO_DISPLAY.md) | `interlaced: false`, `aspect_ratio: "auto"`, `full_width_240p_video: true`, `framebuffer_max_width: 640`, `framebuffer_max_height: 480`. Framebuffer limits apply to non-CRT outputs. All four `safe_margin` edges default to zero. | Invalid settings stop startup. |
 | [`input`](GO_INPUT.md) | Built-in device bindings. | Invalid settings stop startup. |
-| [`music_visuals`](GO_MUSIC.md) | Artwork when available, otherwise Starfield. Manual background choices last until exit. No separate audio meters. | Invalid settings disable backgrounds. Missing custom assets leave music playable. |
+| [`music_visuals`](GO_MUSIC.md) | Backdrop with album art. A single image appears centered. Missing artwork falls back to EQ Bars. Manual background choices last until exit. No separate audio meters. | Invalid settings disable backgrounds. Missing custom assets leave music playable. |
 | [`diagnostics`](GO_DIAGNOSTICS.md) | Off. Legacy `DEBUGLOG` applies only without `server`. `debug.log`, 1 MiB per file. | Disable logging and report the failure. |
 
 Title, carousel option, and sound failures recover independently. An invalid entire `ui` object restores the title, enables nonempty collections and playlists, and disables sounds.

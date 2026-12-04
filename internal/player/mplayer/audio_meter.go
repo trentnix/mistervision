@@ -24,7 +24,7 @@ func newAudioMeter() *audioMeter {
 	return &audioMeter{path: file.Name()}
 }
 
-// Levels reads stereo RMS amplitudes from the export file. Missing or invalid
+// Levels reads stereo RMS and frequency-band energy. Missing or invalid
 // data returns zero. Mono samples are repeated in both channels.
 func (m *audioMeter) Levels() player.AudioLevels { return audioExport(m.path) }
 
@@ -68,7 +68,19 @@ func audioExport(path string) player.AudioLevels {
 			v := float64(int16(binary.LittleEndian.Uint16(data[offset:offset+2]))) / 32768
 			sum += v * v
 		}
-		levels[ch] = math.Sqrt(sum / float64(samples))
+		levels.Stereo[ch] = math.Sqrt(sum / float64(samples))
 	}
+	// Use the stronger channel so out-of-phase stereo cannot cancel the trace.
+	channel := 0
+	if levels.Stereo[1] > levels.Stereo[0] {
+		channel = 1
+	}
+	var window [512]float64
+	count := min(samples, len(window))
+	for i := range count {
+		offset := headerSize + 2*(channel*samples+i)
+		window[i] = float64(int16(binary.LittleEndian.Uint16(data[offset:]))) / 32768
+	}
+	levels.AnalyzeMono(window[:count], 48000)
 	return levels
 }

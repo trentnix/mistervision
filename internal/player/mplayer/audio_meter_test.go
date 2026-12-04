@@ -28,7 +28,7 @@ func TestAudioExportStereoAndMalformed(t *testing.T) {
 	}
 	os.WriteFile(path, data, 0600)
 	levels := audioExport(path)
-	if math.Abs(levels[0]-.5) > .001 || math.Abs(levels[1]-.25) > .001 {
+	if math.Abs(levels.Stereo[0]-.5) > .001 || math.Abs(levels.Stereo[1]-.25) > .001 {
 		t.Fatalf("bad RMS: %v", levels)
 	}
 	os.WriteFile(path, data[:10], 0600)

@@ -49,6 +49,7 @@ type Model struct {
 	ListMode, ExitConfirm, Quit bool
 	Notice                      string
 	musicQueue                  bool
+	albumView                   bool
 	photoControlsUntil          time.Time
 }
 
@@ -262,6 +263,10 @@ func (m *Model) Key(key control.Action) *Request {
 		case v.Location.Kind == "views":
 			next.Location.Collection = item.CollectionType
 			switch item.CollectionType {
+			case "music":
+				if m.albumView {
+					next.Location.Kind = "library-albums"
+				}
 			case "livetv", "playlists":
 				next.Location.Kind = item.CollectionType
 			case "boxsets":
@@ -283,6 +288,7 @@ func (m *Model) Key(key control.Action) *Request {
 		case item.Type == "MusicArtist":
 			next.Location.Kind = "albums"
 		case item.Type == "MusicAlbum":
+			next.Location.Kind = "album-tracks"
 			next.Title = v.Title + " / " + item.Name
 		case item.IsFolder || item.Type == "Folder" || item.Type == "PhotoAlbum" || item.Type == "MusicArtist" || item.Type == "MusicAlbum" || item.Type == "BoxSet" || item.Type == "Playlist":
 		default:

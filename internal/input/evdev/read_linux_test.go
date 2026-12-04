@@ -17,6 +17,7 @@ func TestDefaultButtonMapping(t *testing.T) {
 	}{
 		{"Microsoft Xbox Controller", 314, control.Select},
 		{"Microsoft Xbox Controller", 307, control.Options},
+		{"Microsoft Xbox Controller", 308, control.MusicBrowse},
 		{"Microsoft Xbox Controller", 305, control.Open},
 		{"Microsoft Xbox Controller", 304, control.Back},
 		{"Keyboard", 15, control.Select},

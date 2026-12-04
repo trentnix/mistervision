@@ -92,3 +92,29 @@ func TestRandomTracksScopesAndBoundsBatch(t *testing.T) {
 		t.Fatal(items, err)
 	}
 }
+
+func TestMusicAlbumIndexAndDiscOrder(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch q.Get("ParentId") {
+		case "library":
+			if q.Get("IncludeItemTypes") != "MusicAlbum" || q.Get("Recursive") != "true" || q.Get("StartIndex") != "64" {
+				t.Error(q)
+			}
+		case "album":
+			if q.Get("IncludeItemTypes") != "Audio" || q.Get("SortBy") != "ParentIndexNumber,IndexNumber,SortName" {
+				t.Error(q)
+			}
+		default:
+			t.Error("unscoped music query", q)
+		}
+		json.NewEncoder(w).Encode(Page{Items: []Item{}})
+	}))
+	defer server.Close()
+	c := NewClient(Config{Server: server.URL}, Session{UserID: "user"})
+	for _, loc := range []Location{{Kind: "library-albums", ParentID: "library", Collection: "music"}, {Kind: "album-tracks", ParentID: "album", Collection: "music"}} {
+		if _, err := c.List(t.Context(), loc, 64, 64); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

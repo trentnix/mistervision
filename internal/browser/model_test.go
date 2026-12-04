@@ -195,7 +195,7 @@ func TestArtistNavigationRequestsAlbumsThenTracks(t *testing.T) {
 	}
 	m.Apply(*albums, media.Page{Items: []media.Item{{ID: "album", Name: "Album", Type: "MusicAlbum", IsFolder: true}}}, nil)
 	tracks := m.Key(control.Open)
-	if tracks == nil || tracks.Location.Kind != "items" || tracks.Location.ParentID != "album" {
+	if tracks == nil || tracks.Location.Kind != "album-tracks" || tracks.Location.ParentID != "album" {
 		t.Fatalf("album navigation: %+v", tracks)
 	}
 	m.Key(control.Back)

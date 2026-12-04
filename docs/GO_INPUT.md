@@ -139,6 +139,7 @@ Without a saved MiSTer map, gamepads use the left stick for navigation by defaul
 | `about` | Toggle About while browsing. Hold for two seconds on Linux input devices to confirm exit from any screen. Default: Start or F1. |
 | `select` | Switch the home view, restart resumable video from details, open video options, start library shuffle, or open music repeat/shuffle settings. |
 | `options` | Cycle music backgrounds, mark a movie/episode watched or unwatched on its preview, or skip the indicated segment during video playback. Default: controller X or keyboard O. |
+| `music-browse` | Switch between artists and albums at the music library root. Play the album from its track list. The default controller button is Y. Keyboards and controllers without a music-browse binding use the options button. |
 | `retry` | Retry or refresh the current request. |
 | `quit` | Exit the application. |
 
@@ -148,4 +149,4 @@ Held navigation starts repeating after 350 ms, uses six 110 ms intervals, then a
 
 [`control.Action`](../internal/input/control/action.go) defines and validates semantic actions. The input readers own physical mapping and repeat timing. Renderers receive resolved labels and perform no device or configuration I/O.
 
-Default controller hints call the center buttons **Select** and **Start** (Xbox View and Menu). Explicit `button_labels` overrides still apply. Browsing and setup footers show navigation first, followed by actions, with Back or Exit last.
+Default controller hints call the center buttons **Select** and **Start** (Xbox View and Menu). Explicit `button_labels` overrides still apply. Carousel and library list footers show available actions, with Back or Exit last. Setup screens also show directional hints where needed.

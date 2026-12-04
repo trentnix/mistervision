@@ -25,6 +25,12 @@ type MediaSource struct {
 	MediaStreams []MediaStream
 }
 
+// MusicArtRef identifies a related item that can supply the cover for a playing track.
+type MusicArtRef struct {
+	ID         string `json:"Id"`
+	PrimaryTag string `json:"-"`
+}
+
 // Item contains metadata shared by library, detail, and playback endpoints.
 // Available fields depend on the query. Durations and positions use shared
 // ticks of 100 nanoseconds. Images are identified by tags and fetched separately.
@@ -37,7 +43,10 @@ type Item struct {
 	Name, Type, CollectionType, SeriesID, Overview string
 	SeriesName                                     string
 	Artists                                        []string
-	Album                                          string
+	Album, AlbumArtist                             string
+	AlbumID                                        string `json:"AlbumId"`
+	AlbumPrimaryImageTag                           string
+	AlbumArtists, ArtistItems                      []MusicArtRef
 	IndexNumber, ParentIndexNumber                 *int
 	// ContinueAction is local presentation metadata, never sent to a server.
 	ContinueAction                 string `json:"-"`
@@ -68,11 +77,10 @@ type Page struct {
 	TotalRecordCount *int
 }
 
-// Location identifies a browsing query. Kind selects views, items, seasons,
-// episodes, albums, livetv, collections, playlists, collection, or playlist. The plural
-// collection/playlist kinds list containers. The singular kinds list their members
-// in server order. Albums lists an artist’s releases. ParentID identifies the
-// container, season, or artist. SeriesID is
-// required for season and episode queries. Collection identifies the library category.
+// Location identifies a browsing query. ParentID scopes the library or folder.
+// For music, "library-albums" lists every album in a library, "albums" lists
+// one artist’s releases, and "album-tracks" follows disc and track order.
+// SeriesID scopes seasons and episodes. Plural collection and playlist kinds
+// list containers, while their singular forms list members in server order.
 // The browser owns the synthetic "continue" location and never sends it to List.
 type Location struct{ Kind, ParentID, Collection, SeriesID string }

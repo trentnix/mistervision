@@ -189,6 +189,11 @@ func (m metadata) item() media.Item {
 	switch m.Type {
 	case "track":
 		item.Album = m.ParentTitle
+		item.AlbumID = string(m.ParentID)
+		item.AlbumPrimaryImageTag = m.ParentThumb
+		if m.GrandparentID != "" {
+			item.AlbumArtists = []media.MusicArtRef{{ID: string(m.GrandparentID), PrimaryTag: m.GrandparentThumb}}
+		}
 		if m.GrandparentTitle != "" {
 			item.Artists = []string{m.GrandparentTitle}
 		}

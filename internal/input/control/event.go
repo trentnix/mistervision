@@ -24,7 +24,7 @@ func (l Labels) Name(action Action) string {
 
 var controllerLabels = Labels{
 	Up: "Up", Down: "Down", Previous: "Left", Next: "Right",
-	About: "Start", Open: "B", Back: "A", Select: "Select", Options: "X", Retry: "R", Quit: "Q",
+	About: "Start", Open: "B", Back: "A", Select: "Select", Options: "X", MusicBrowse: "Y", Retry: "R", Quit: "Q",
 	TrackPrevious: "LB", TrackNext: "RB",
 }
 

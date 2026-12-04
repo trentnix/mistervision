@@ -19,23 +19,7 @@ func (p *screenPainter) music() {
 	v := &p.scene.Content
 	s := p.scene
 
-	actions := playbackHints(s.Controls, s.Playback.Paused)
-	if s.Music != nil {
-		actions = append(actions, hint(s.Controls, control.Options, "Background"))
-	}
-	if s.OptionsAvailable {
-		actions = append(actions, hint(s.Controls, control.Select, "Options"))
-	}
-	rows := controlRows(w, []controlHint{
-		hint(s.Controls, control.TrackPrevious, "Previous"), hint(s.Controls, control.TrackNext, "Next"),
-		hint(s.Controls, control.Previous, "-10s"), hint(s.Controls, control.Next, "+10s"),
-	}, actions)
-	// Use the bottom safe area when controls are hidden. Reserve their space
-	// only while the listener has opened the controls overlay.
 	progressY := bottom - 3
-	if s.Playback.ControlsVisible {
-		progressY = controlsTop(bottom, rows) - 10
-	}
 	info := p.musicInfo()
 	timing := p.listText(runtime(s.Playback.PositionTicks)+" / "+runtime(v.Detail.RunTimeTicks), w-48, 16, 0xffffff, true)
 	titleY := progressY - 10 - timing.Bounds().Dy() - musicInfoGap
@@ -46,16 +30,34 @@ func (p *screenPainter) music() {
 	titleY += 6
 	// Only transient background feedback needs a header strip.
 	labelY := sy + 10
+	labelBottom := labelY + 12
 	headerBottom := 0
 	if s.MusicLabel || s.MusicMessage != "" {
-		headerBottom = labelY + 12
+		headerBottom = labelBottom
 		if s.MusicMessage != "" {
 			headerBottom += 12
 		}
 	}
-	spinning := false
+	foreground := art.Primary
 	if s.Music != nil && p.visualizer != nil {
-		s.MusicFrame.ArtworkBounds = image.Rect(24, sy+28, w-24, max(sy+29, artworkBottom))
+		visualTop, visualBottom := sy+28, artworkBottom
+		if s.MusicIndex >= 0 {
+			switch s.Music.Config.Backgrounds[s.MusicIndex].Type {
+			case "none":
+				if foreground == nil {
+					foreground = art.Backdrop
+				}
+			case "eq-bars":
+				foreground = nil
+				// Keep the segment grid in its initial position when the label disappears.
+				visualTop = max(h/8-h/20, labelBottom)
+				// Give the bars more travel while keeping the baseline clear of the caption.
+				visualBottom = min(min(h*3/5, artworkBottom)+h/10, titleY-4)
+			case "spinning":
+				foreground = nil
+			}
+		}
+		s.MusicFrame.VisualBounds = image.Rect(24, visualTop, w-24, max(visualTop+1, visualBottom))
 		rw, rh := c.RasterSize()
 		if p.background != nil {
 			p.background.drawMusic(c, p.visualizer, s.Music, s.MusicIndex, s.MusicFrame, art.Backdrop, headerBottom)
@@ -69,7 +71,6 @@ func (p *screenPainter) music() {
 		} else {
 			p.visualizer.Draw(c, s.Music, s.MusicIndex, s.MusicFrame)
 		}
-		spinning = s.MusicIndex >= 0 && s.Music.Config.Backgrounds[s.MusicIndex].Type == "spinning"
 		if s.MusicIndex == musicviz.ArtworkBackground && art.Backdrop != nil && p.background == nil {
 			p.cache.customBackground(c, art.Backdrop)
 		}
@@ -87,8 +88,8 @@ func (p *screenPainter) music() {
 	if s.MusicMessage != "" {
 		c.Text(24, labelY+12, truncate(s.MusicMessage, w-48, 1), dimColor, w-24)
 	}
-	if !spinning {
-		c.Image(art.Primary, 24, sy+28, w-48, max(1, artworkBottom-(sy+28)))
+	if foreground != nil {
+		c.Image(foreground, 24, sy+28, w-48, max(1, artworkBottom-(sy+28)))
 	}
 	y := titleY
 	for _, line := range info {
@@ -103,13 +104,34 @@ func (p *screenPainter) music() {
 		c.Rect(24, progressY, int(min(s.Playback.PositionTicks, v.Detail.RunTimeTicks)*int64(w-48)/v.Detail.RunTimeTicks), 3, titleColor)
 	}
 	if s.Playback.ControlsVisible {
-		top := controlsTop(bottom, rows) - 3
-		c.Shade(0, top, w, h-top, 210)
-		drawControls(c, bottom, rows)
+		p.musicControls()
 	}
+	drawTransportIndicator(c, s.Playback.Transport, s.Playback.TransportOpacity, 0)
 	if s.Notice != "" {
 		drawNotice(c, "", s.Notice, -1, 6)
 	}
+}
+
+// musicControls draws the button mappings over the completed playback frame.
+func (p *screenPainter) musicControls() {
+	s, c := p.scene, p.canvas
+	actions := playbackHints(s.Controls, s.Playback.Paused)
+	if s.BackToAlbum {
+		actions[1] = hint(s.Controls, control.Back, "Album")
+	}
+	if s.Music != nil {
+		actions = append(actions, hint(s.Controls, control.Options, "Background"))
+	}
+	if s.OptionsAvailable {
+		actions = append(actions, hint(s.Controls, control.Select, "Playback"))
+	}
+	rows := controlRows(p.width, []controlHint{
+		hint(s.Controls, control.TrackPrevious, "Previous"), hint(s.Controls, control.TrackNext, "Next"),
+		hint(s.Controls, control.Previous, "-10s"), hint(s.Controls, control.Next, "+10s"),
+	}, actions)
+	top := controlsTop(p.bottom, rows) - 3
+	c.Shade(0, top, p.width, p.height-top, 210)
+	drawControls(c, p.bottom, rows)
 }
 
 // musicBackdropLabel identifies the server artwork without exposing a preset name.

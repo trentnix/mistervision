@@ -61,7 +61,7 @@ func TestCleanMusicPauseAndControlTimeout(t *testing.T) {
 	if state.RevealControls(now.Add(time.Second)) {
 		t.Fatal("second navigation consumed")
 	}
-	now = now.Add(4 * time.Second)
+	now = now.Add(6 * time.Second)
 	if state.ControlsVisible(now) {
 		t.Fatal("controls did not expire")
 	}
@@ -144,7 +144,7 @@ func TestVideoControlsRestoreCleanFrame(t *testing.T) {
 		if bytes.Equal(source, draw()) {
 			t.Fatal("Up did not reveal controls")
 		}
-		now = now.Add(3 * time.Second)
+		now = now.Add(5 * time.Second)
 		if !bytes.Equal(source, draw()) {
 			t.Fatal("expired menu damaged the paused frame")
 		}

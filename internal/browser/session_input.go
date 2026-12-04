@@ -41,10 +41,10 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 		return s.handlePostPlayKey(key)
 	}
 	photo := s.model.Current().Detail != nil && s.model.Current().Detail.Type == "Photo"
-	playing := s.controller.running || s.model.MusicQueueActive()
+	playing := !s.playbackQueue.albumList && (s.model.MusicQueueActive() || s.controller.running && (!s.controller.stoppedByUser || s.model.Current().Detail != nil))
 	repeated := key.IsRepeat()
 	key = key.Base()
-	if repeated && (key == control.Options || key == control.Select || s.options.visible) {
+	if repeated && (key == control.MusicBrowse || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
 		return false
 	}
 	if s.watched.busy {
@@ -53,7 +53,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	if s.options.visible {
 		return s.handleOptionsKey(key)
 	}
-	music := s.model.Current().Detail != nil && s.model.Current().Detail.Type == "Audio" && playing
+	music := s.playbackQueue.albumList || s.model.Current().Detail != nil && s.model.Current().Detail.Type == "Audio" && playing
 	if (music && key == control.Select || !music && key == control.Options) && s.optionsAvailable() {
 		if music {
 			s.openOptions()
@@ -82,7 +82,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 		return s.handleAboutKey(key)
 	}
 	if key == control.About {
-		if playing || photo || s.media.pending {
+		if playing || photo || s.media.pending || s.playbackQueue.albumList {
 			return false
 		}
 		s.watched.close()
@@ -94,7 +94,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	}
 	if key == control.Open && !s.controller.picker.visible && (playing || s.localPlaybackPending()) {
 		s.controller.state.HideControls()
-		return s.setPaused(!s.wantsPause())
+		return s.setPaused(!s.wantsPause(), now)
 	}
 	if playing && !s.controller.picker.visible {
 		switch key {
@@ -125,10 +125,11 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 			s.cycleMusicBackground()
 			return true
 		}
+		if key == control.Back && music && s.returnToAlbum() {
+			return true
+		}
 		if key == control.Back && s.playbackQueue.active && !s.controller.picker.visible {
-			s.remoteRequests.cancelAll()
-			s.playbackQueue.switching = false
-			s.controller.stopByUser()
+			s.stopMusicOrVideoQueue()
 			return true
 		}
 		if s.model.MusicQueueActive() {
@@ -230,6 +231,22 @@ func (s *browserSession) handlePhotoKey(key control.Action) {
 
 func (s *browserSession) handleBrowseKey(key control.Action) bool {
 	s.watched.close()
+	if s.playbackQueue.albumList {
+		switch key {
+		case control.Back:
+			s.stopMusicOrVideoQueue()
+			if s.playbackQueue.active {
+				s.endQueue()
+			}
+		case control.Open:
+			return s.playAlbumRow()
+		case control.MusicBrowse, control.Options:
+			return false
+		}
+	}
+	if s.handleMusicLibraryKey(key) {
+		return true
+	}
 	if key == control.Select && canShuffle(*s.model.Current()) {
 		s.startShuffle()
 		return true

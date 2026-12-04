@@ -14,12 +14,13 @@ const ArtworkBackground = -1
 // Frame supplies output-independent animation input. Levels are linear stereo
 // amplitudes in [0,1]. Artwork is immutable and borrowed during Draw.
 type Frame struct {
-	Now           time.Time
-	Levels        [2]float64
-	Paused        bool
-	Stopped       bool // Clears audio levels and freezes the effect between playback sessions.
-	Artwork       image.Image
-	ArtworkBounds image.Rectangle
+	Now          time.Time
+	Levels       [2]float64
+	Bands        [21]float64
+	Paused       bool
+	Stopped      bool // Clears audio levels and freezes the effect between playback sessions.
+	Artwork      image.Image
+	VisualBounds image.Rectangle
 }
 
 // Effect draws a background into a borrowed canvas. Each implementation owns
@@ -70,19 +71,22 @@ func (r *Renderer) Draw(c *ui.Canvas, l *Library, index int, f Frame) {
 		r.levels[i] = v
 	}
 	f.Levels = r.levels
+	if f.Paused || f.Stopped {
+		f.Bands = [21]float64{}
+	}
 	r.effect.Draw(c, f, dt*p.Speed)
 }
 
 func newEffect(p Preset) Effect {
 	switch p.Type {
+	case "eq-bars":
+		return equalizer{}
 	case "starfield":
 		return &starfield{preset: p}
 	case "rain":
 		return &rain{preset: p}
 	case "nebula":
 		return &nebula{preset: p}
-	case "tunnel":
-		return &tunnel{preset: p}
 	case "spinning":
 		return &spinning{preset: p}
 	case "sprites":

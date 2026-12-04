@@ -83,14 +83,3 @@ func (r localQueueResult) apply(s *browserSession) bool {
 	s.publishRemoteQueue()
 	return false
 }
-
-// audioItems preserves the order of playable tracks in an already loaded page.
-func audioItems(items []media.Item) []media.Item {
-	var tracks []media.Item
-	for _, item := range items {
-		if item.Type == "Audio" {
-			tracks = append(tracks, item)
-		}
-	}
-	return tracks
-}

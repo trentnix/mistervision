@@ -31,7 +31,7 @@ func TestDecodersParseOnlyTheirOwnFeedback(t *testing.T) {
 			if tc.wantsANS {
 				want = []player.Feedback{
 					{Kind: player.FeedbackPosition, Position: 1.25},
-					{Kind: player.FeedbackLevels, Levels: player.AudioLevels{.5, .1}},
+					{Kind: player.FeedbackLevels, Levels: player.AudioLevels{Stereo: [2]float64{.5, .1}}},
 					{Kind: player.FeedbackVideoStarted},
 					{Kind: player.FeedbackBuffering, Buffering: false},
 					{Kind: player.FeedbackPicture, Picture: player.PictureResult{Request: 7, Mode: player.PictureZoom43}},

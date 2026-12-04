@@ -17,6 +17,7 @@ type itemOptions struct {
 	selected, generation int
 	itemID, message      string
 	cancel               context.CancelFunc
+	page                 musicMenuPage
 }
 
 func (o *itemOptions) close() {
@@ -27,18 +28,19 @@ func (o *itemOptions) close() {
 }
 
 // optionsAvailable excludes setup, active video, and incomplete track handoffs.
-// Whole-library shuffle keeps its streaming batch behavior rather than silently
-// turning the current batch into a finite album queue.
 func (s *browserSession) optionsAvailable() bool {
 	if s.about.Visible || s.setup.Kind != rendering.SetupHidden || s.model.ExitConfirm || s.media.pending || s.media.queued != nil || s.playbackQueue.switching || s.remoteRequests.resolving {
 		return false
+	}
+	if s.playbackQueue.albumList {
+		return s.controller.running && !s.controller.stoppedByUser && s.hasPlaybackSettings()
 	}
 	item := s.model.Current().Detail
 	if item == nil {
 		return false
 	}
 	if s.controller.running {
-		return item.Type == "Audio" && !s.controller.stoppedByUser && s.shuffle.library == ""
+		return item.Type == "Audio" && !s.controller.stoppedByUser && s.hasPlaybackSettings()
 	}
 	if s.model.MusicQueueActive() || item.Type != "Movie" && item.Type != "Episode" {
 		return false
@@ -54,14 +56,27 @@ func (s *browserSession) optionsAvailable() bool {
 func (s *browserSession) openOptions() {
 	s.options.close()
 	s.options.visible = true
-	s.options.itemID = s.model.Current().Detail.ID
+	s.options.page = musicPlayerMenu
+	s.options.itemID = s.controller.item.ID
 	s.controller.state.HideControls()
+	s.ensureMusicQueue()
+}
+
+// Whole-library shuffle draws rolling batches and has no fixed order to repeat.
+func (s *browserSession) hasPlaybackSettings() bool {
+	return s.shuffle.library == "" && s.playbackQueue.radio == ""
 }
 
 func (s *browserSession) optionsPresentation() *rendering.OptionsMenu {
 	o := &s.options
 	if !o.visible {
 		return nil
+	}
+	if o.page == musicAlbumLookup {
+		return nil
+	}
+	if o.message != "" {
+		return &rendering.OptionsMenu{Title: "Playback", Message: o.message, Busy: o.busy, Action: "Retry"}
 	}
 	repeat, shuffle := "Off", "Off"
 	if s.playbackQueue.active {
@@ -75,10 +90,11 @@ func (s *browserSession) optionsPresentation() *rendering.OptionsMenu {
 			shuffle = "On"
 		}
 	}
-	return &rendering.OptionsMenu{
-		Title: "Music options", Selected: o.selected, Busy: o.busy, Message: o.message,
-		Rows: []string{"Repeat: " + repeat, "Shuffle: " + shuffle},
-	}
+	return &rendering.OptionsMenu{Title: "Playback", Selected: o.selected, Rows: []string{repeatMusic, shuffleMusic}, Trailing: []string{repeat, shuffle}, Action: "Change"}
+}
+
+func (o *itemOptions) playbackMenu() bool {
+	return o.visible && o.page == musicPlayerMenu
 }
 
 func (s *browserSession) handleOptionsKey(key control.Action) bool {
@@ -93,12 +109,20 @@ func (s *browserSession) handleOptionsKey(key control.Action) bool {
 	switch key {
 	case control.Back, control.Select:
 		o.close()
+	case control.TrackPrevious, control.TrackNext:
+		if o.playbackMenu() && s.playbackQueue.active && !s.playbackQueue.switching {
+			return s.handleMusicKey(key)
+		}
 	case control.Up:
-		o.selected = 0
+		o.selected = max(0, o.selected-1)
 	case control.Down:
-		o.selected = 1
+		o.selected = max(0, min(1, o.selected+1))
 	case control.Open:
-		s.changeMusicOption()
+		if o.playbackMenu() && !s.playbackQueue.active {
+			s.ensureMusicQueue()
+		} else {
+			s.applyMusicOption()
+		}
 	}
 	return true
 }
@@ -114,7 +138,8 @@ func (s *browserSession) optionsRequest(message string) (context.Context, int, i
 
 func (s *browserSession) applyMusicOption() {
 	q := &s.playbackQueue.queue
-	if s.options.selected == 0 {
+	switch s.options.selected {
+	case 0: // Repeat
 		mode := remote.RepeatAll
 		switch q.Repeat() {
 		case remote.RepeatAll:
@@ -123,7 +148,7 @@ func (s *browserSession) applyMusicOption() {
 			mode = remote.RepeatNone
 		}
 		q.SetRepeat(mode)
-	} else {
+	case 1: // Shuffle
 		q.SetShuffle(!q.Shuffled())
 	}
 	s.options.message = ""

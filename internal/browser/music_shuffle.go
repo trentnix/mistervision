@@ -15,7 +15,7 @@ type shuffleQueue struct {
 }
 
 func canShuffle(v View) bool {
-	return v.Detail == nil && v.Location.Collection == "music" && v.Item() != nil && v.Item().Type == "MusicArtist"
+	return v.Detail == nil && v.Location.Collection == "music" && v.Item() != nil && (v.Item().Type == "MusicArtist" || v.Location.Kind == "library-albums")
 }
 
 func (s *browserSession) startShuffle() {
@@ -51,6 +51,13 @@ func (s *browserSession) handleShuffle(r shuffleResult) bool {
 	s.media.pending = false
 	s.model.Notice = ""
 	if r.err != nil || len(r.page.Items) == 0 {
+		if s.playbackQueue.active && s.playbackQueue.radio != "" {
+			if !s.controller.running {
+				s.endQueue()
+			}
+			s.model.Notice = messageShuffleMoreFailed
+			return true
+		}
 		if !s.controller.running {
 			if s.model.MusicQueueActive() {
 				s.model.ReturnToParent()
@@ -63,6 +70,23 @@ func (s *browserSession) handleShuffle(r shuffleResult) bool {
 		} else {
 			s.model.Notice = messageShuffleStartFailed
 		}
+		return true
+	}
+	if q := &s.playbackQueue; q.active && q.radio != "" {
+		current := q.queue.Current().ID
+		items := r.page.Items
+		if len(items) > 1 && items[0].ID == current {
+			items[0], items[1] = items[1], items[0]
+		}
+		next := min(64, q.queue.Len())
+		history := make([]media.Item, 0, next+len(items))
+		for i := q.queue.Len() - next; i < q.queue.Len(); i++ {
+			history = append(history, q.items[q.queue.EntryAt(i).ID])
+		}
+		q.replace(append(history, items...), next)
+		s.shuffle = shuffleQueue{}
+		q.paused = false
+		s.switchQueueItem()
 		return true
 	}
 	// Keep one previous batch. Avoid an immediate repeat at a batch boundary.

@@ -86,7 +86,7 @@ func (p *screenPainter) carousel() [][]controlHint {
 		}
 	}
 	labels := p.scene.Controls
-	hints := []controlHint{pairedHint(labels, control.Previous, control.Next, "Browse")}
+	var hints []controlHint
 	if v.Item() != nil {
 		hints = append(hints, hint(labels, control.Open, "Select"))
 	}

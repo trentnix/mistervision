@@ -50,6 +50,26 @@ func (q *Queue) Append(ids []string, next bool) {
 	}
 }
 
+// EntryAt returns the occurrence at a playback-order index.
+func (q *Queue) EntryAt(index int) Entry {
+	if index < 0 || index >= len(q.entries) {
+		return Entry{}
+	}
+	return q.entries[index]
+}
+
+// Index identifies the current occurrence in playback order.
+func (q *Queue) Index() int { return q.index }
+
+// Select jumps to an occurrence in the current playback order.
+func (q *Queue) Select(index int) bool {
+	if index < 0 || index >= len(q.entries) {
+		return false
+	}
+	q.index = index
+	return true
+}
+
 // Current returns the selected occurrence, or an empty entry for an empty queue.
 func (q *Queue) Current() Entry {
 	if len(q.entries) == 0 {

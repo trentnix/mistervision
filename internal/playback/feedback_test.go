@@ -17,7 +17,7 @@ func TestFullFeedbackQueuesDoNotBlockAndKeepLatestState(t *testing.T) {
 		fmt.Fprintf(w, "ANS_TIME_POSITION=%d\nANS_AUDIO_LEVELS=0.5,0.1\nANS_BUFFERING=true\nANS_VIDEO_STARTED=true\nANS_PICTURE_MODE=%d,1\nANS_CAPTION_TEXT=4869\n", i, i)
 	}
 	fmt.Fprint(w, "ANS_PICTURE_MODE=101,-1\nANS_CAPTION_TEXT=\n")
-	if <-p.positions != 1 || <-p.levels != (AudioLevels{.5, .1}) || !<-p.buffering || len(p.videoStarted) != 1 {
+	if <-p.positions != 1 || <-p.levels != (AudioLevels{Stereo: [2]float64{.5, .1}}) || !<-p.buffering || len(p.videoStarted) != 1 {
 		t.Fatal("measurement queue policy changed")
 	}
 	reply := <-p.pictures

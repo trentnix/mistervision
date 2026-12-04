@@ -80,10 +80,6 @@ type PictureSetter interface {
 	SetPicture(Control, PictureMode, int) error
 }
 
-// AudioLevels is a stereo RMS amplitude snapshot normalized to [0,1].
-// Missing samples and silence produce zero. It carries no rendering policy.
-type AudioLevels [2]float64
-
 // Meter supplies optional sampled audio feedback. The caller must Close it after
 // the decoder exits, or on any failure before launch. Nil means no sampled meter.
 type Meter interface {

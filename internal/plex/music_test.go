@@ -168,3 +168,23 @@ func TestArtistAlbumsIncludeAllReleasesAcrossPages(t *testing.T) {
 		t.Fatal("invalid artist ID accepted")
 	}
 }
+
+func TestBrowseAlbumsInOneSection(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/library/sections/7/all" || r.URL.Query().Get("type") != "9" || r.URL.Query().Get("X-Plex-Container-Start") != "64" {
+			t.Errorf("wrong album query %s", r.URL)
+		}
+		fmt.Fprint(w, `{"MediaContainer":{"totalSize":65,"Metadata":[{"ratingKey":"9","type":"album","title":"EP"}]}}`)
+	})
+	page, err := c.List(t.Context(), media.Location{Kind: "library-albums", Collection: "music", ParentID: "library:7"}, 64, 64)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Type != "MusicAlbum" {
+		t.Fatal(page, err)
+	}
+}
+
+func TestTrackCarriesAlbumAndArtistArtwork(t *testing.T) {
+	track := metadata{Type: "track", ParentID: "album", ParentThumb: "/album/cover", GrandparentID: "artist", GrandparentThumb: "/artist/portrait"}.item()
+	if track.AlbumID != "album" || track.AlbumPrimaryImageTag != "/album/cover" || len(track.AlbumArtists) != 1 || track.AlbumArtists[0].ID != "artist" || track.AlbumArtists[0].PrimaryTag != "/artist/portrait" {
+		t.Fatalf("lost music artwork: %+v", track)
+	}
+}

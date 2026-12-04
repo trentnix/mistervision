@@ -5,6 +5,7 @@ import (
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
+	"mistervision/internal/rendering"
 )
 
 // playbackState belongs exclusively to PlaybackController. Decoder events and
@@ -28,15 +29,26 @@ type playbackState struct {
 	Buffering      bool
 	BufferingKnown bool // The decoder has supplied an explicit buffering status.
 
+	transport      rendering.TransportIndicator
+	transportUntil time.Time
+
 	ControlsUntil time.Time // Menu timeout outside a seek.
 	SeekControls  bool      // Keep the open menu through seek preparation and startup.
 }
 
-// RevealControls extends the three-second menu window and reports whether it
-// was hidden. The duration follows bb31e83 and src/pause_ui.c.
+// showTransport acknowledges a user action independently of decoder pauses during a seek.
+func (m *playbackState) showTransport(paused bool, now time.Time) {
+	m.transport = rendering.TransportPlay
+	if paused {
+		m.transport = rendering.TransportPause
+	}
+	m.transportUntil = now.Add(1500 * time.Millisecond)
+}
+
+// RevealControls restarts the playback controls timer and reports whether the menu was hidden.
 func (m *playbackState) RevealControls(now time.Time) bool {
 	hidden := !m.ControlsVisible(now)
-	m.ControlsUntil = now.Add(3 * time.Second)
+	m.ControlsUntil = now.Add(5 * time.Second)
 	return hidden
 }
 

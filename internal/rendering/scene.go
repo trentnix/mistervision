@@ -23,8 +23,12 @@ type Scene struct {
 	Background image.Image
 
 	// OptionsAvailable exposes a contextual action without changing playback controls.
-	OptionsAvailable bool
-	Options          *OptionsMenu
+	OptionsAvailable            bool
+	BackToAlbum, AlbumListening bool
+	NowPlayingID                string
+	NowPlayingRow               *int // Absolute occurrence when the source provides a row mapping.
+	MusicShortcut               string
+	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.
 	PostPlay *PostPlayPresentation
 	// WatchedMessage gives inline saving, completion, or failure feedback on the preview.

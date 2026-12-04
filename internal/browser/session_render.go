@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"mistervision/internal/musicviz"
+	"mistervision/internal/playback"
 	"mistervision/internal/rendering"
 )
 
@@ -12,7 +13,7 @@ import (
 func (s *browserSession) draw() error {
 	now := time.Now()
 	s.refreshGuide(now)
-	scene := sceneFromModel(s.model, s.controller.Snapshot(now), s.setup, s.selection.current, s.selection.err, now)
+	scene := sceneFromModel(s.model, s.controller.Snapshot(now), s.setup, s.selection.visible(), s.selection.err, now)
 	if item := scene.Content.Item(); scene.Root && item != nil && item.ID == continueID {
 		scene.LibraryLoading = !s.home.loaded
 	}
@@ -28,6 +29,29 @@ func (s *browserSession) draw() error {
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
+	scene.MusicShortcut = s.musicShortcut()
+	scene.BackToAlbum = s.canReturnToAlbum()
+	if s.playbackQueue.albumList {
+		scene.MusicShortcut = ""
+		scene.AlbumListening = true
+		current := s.playbackQueue.queue.Current()
+		if !s.playbackQueue.switching && s.controller.running {
+			scene.NowPlayingID = current.ID
+			if row, ok := s.playbackQueue.localRows[current.Key]; ok {
+				scene.NowPlayingRow = &row
+			}
+		}
+	}
+	if s.options.page == musicAlbumLookup {
+		scene.Notice = s.options.message
+	}
+	if s.inMusicLibrary() && len(s.model.Stack) == 2 && !scene.Audio {
+		if s.model.Current().Location.Kind == "library-albums" {
+			scene.Content.Title += " / Albums"
+		} else {
+			scene.Content.Title += " / Artists"
+		}
+	}
 	if s.postPlay.visible {
 		scene.PostPlay = s.postPlayPresentation()
 		scene.OptionsAvailable = false
@@ -42,8 +66,8 @@ func (s *browserSession) draw() error {
 	scene.Controls = s.controls
 	scene.Playback.QueueNavigation = s.playlistPlayback() || (s.playbackQueue.active && s.playbackQueue.queue.Len() > 1)
 	scene.Music = s.music.library
-	scene.MusicIndex = s.music.backgroundIndex(scene.Artwork.Backdrop != nil, scene.Artwork.Primary != nil, s.selection.backdropPending)
-	scene.Shuffle = s.shuffle.library != "" || (s.playbackQueue.active && s.playbackQueue.queue.Shuffled())
+	scene.MusicIndex = s.music.backgroundIndex(scene.Artwork.Backdrop != nil, scene.Artwork.Primary != nil, s.selection.coverPending || s.selection.backdropPending)
+	scene.Shuffle = s.shuffle.library != "" || s.playbackQueue.radio != "" || (s.playbackQueue.active && s.playbackQueue.queue.Shuffled())
 	scene.MusicMessage = s.music.error
 	if s.music.library != nil && !s.music.library.Ready(s.music.index) && s.music.loading {
 		scene.MusicMessage = "Loading background..."
@@ -52,11 +76,11 @@ func (s *browserSession) draw() error {
 		scene.MusicMessage = ""
 	}
 	scene.MusicLabel = now.Before(s.music.labelUntil)
-	levels := [2]float64(s.music.levels)
+	signal := s.music.levels
 	if now.Sub(s.music.levelTime) > 250*time.Millisecond || !s.controller.running {
-		levels = [2]float64{}
+		signal = playback.AudioLevels{}
 	}
-	scene.MusicFrame = musicviz.Frame{Now: now, Levels: levels, Paused: scene.Playback.Paused, Stopped: !scene.Playback.Active, Artwork: scene.Artwork.Primary}
+	scene.MusicFrame = musicviz.Frame{Now: now, Levels: signal.Stereo, Bands: signal.Bands, Paused: scene.Playback.Paused, Stopped: !scene.Playback.Active, Artwork: scene.Artwork.Primary}
 	interval := s.output.FrameInterval(scene.Video)
 	if interval != s.frameInterval {
 		s.frameInterval = interval

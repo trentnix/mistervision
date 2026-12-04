@@ -3,6 +3,7 @@ package rendering
 import (
 	"fmt"
 	"image"
+	"math"
 
 	"mistervision/internal/musicviz"
 	"mistervision/internal/ui"
@@ -160,4 +161,17 @@ func (p *screenPainter) footerMessage() string {
 		return "Loading..."
 	}
 	return p.scene.SelectionError
+}
+
+// drawRoundedOverlay shades a playback panel with translucent black. Separate corner
+// radii compensate for the stretched logical pixels on low-resolution CRTs.
+func drawRoundedOverlay(c *ui.Canvas, x, y, w, h int) {
+	rx, ry := min(8, w/2), min(max(1, c.Height/60), h/2)
+	c.Shade(x, y+ry, w, h-2*ry, 210)
+	for row := 0; row < ry; row++ {
+		dy := (float64(ry-row) - 0.5) / float64(ry)
+		inset := int(math.Round(float64(rx) * (1 - math.Sqrt(1-dy*dy))))
+		c.Shade(x+inset, y+row, w-2*inset, 1, 210)
+		c.Shade(x+inset, y+h-1-row, w-2*inset, 1, 210)
+	}
 }

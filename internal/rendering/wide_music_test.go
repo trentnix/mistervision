@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"mistervision/internal/input/control"
 	"mistervision/internal/media"
 	"mistervision/internal/musicviz"
 	"mistervision/internal/ui"
@@ -135,6 +136,29 @@ func TestMusicArtworkBackground(t *testing.T) {
 				t.Fatal("missing music artwork at edge")
 			}
 		}
+		quiet := bytes.Clone(f.UI)
+		s.MusicFrame.Levels = [2]float64{1, 1}
+		for i := range s.MusicFrame.Bands {
+			s.MusicFrame.Bands[i] = 1
+		}
+		if !bytes.Equal(quiet, r.Render(640, 288, s).UI) {
+			t.Fatalf("music levels changed the artist background at aspect %g", aspect)
+		}
+		s.MusicIndex = library.Index("None")
+		f = r.Render(640, 288, s)
+		framed := redArtworkBounds(f.UI, f.UIWidth, f.UIHeight)
+		if framed.Empty() || framed.Min.X == 0 || framed.Max.X == f.UIWidth {
+			t.Fatalf("None did not frame the fallback backdrop: %v", framed)
+		}
+		cover := image.NewRGBA(image.Rect(0, 0, 8, 8))
+		for i := 3; i < len(cover.Pix); i += 4 {
+			cover.Pix[i] = 255
+		}
+		s.Artwork.Primary = cover
+		f = r.Render(640, 288, s)
+		if !redArtworkBounds(f.UI, f.UIWidth, f.UIHeight).Empty() {
+			t.Fatal("None drew the backdrop over the available cover")
+		}
 		s.Artwork.Backdrop = nil
 		f = r.Render(640, 288, s)
 		if f.UI[(120*f.UIWidth)*4+2] != 0 {
@@ -222,6 +246,104 @@ func TestMusicInfoFitsBothCRTLayouts(t *testing.T) {
 		p.scene.Content.Detail.Album = ""
 		if got := len(p.musicInfo()); got != 1 {
 			t.Fatalf("empty metadata left blank rows: %d", got)
+		}
+	}
+}
+
+// Verify the composed frames because widescreen crops the visual separately from the caption.
+func TestMusicEQClearsCaptionAndUsesAvailableHeight(t *testing.T) {
+	library, err := musicviz.Load(filepath.Join(t.TempDir(), "missing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		w, h, logical int
+		aspect        float64
+	}{{640, 240, 240, 4. / 3}, {640, 480, 240, 4. / 3}, {960, 720, 288, 16. / 9}} {
+		for _, controls := range []bool{false, true} {
+			r := NewRendererForRaster(tc.w, tc.h)
+			r.SetDisplayAspect(tc.aspect)
+			s := Scene{Audio: true, Music: library, MusicIndex: library.Index("EQ Bars"), Content: Content{Detail: &media.Item{Type: "Audio", Name: "Track", Artists: []string{"Artist"}, Album: "Album"}}, Playback: PlaybackPresentation{Active: true, Audio: true, ControlsVisible: controls}}
+			s.MusicFrame.Bands[10] = .65
+			f := r.Render(640, tc.logical, s)
+			// The center band must keep its complete shape when the temporary
+			// background label appears or expires. The label sits at the left.
+			column := func(pixels []byte) []byte {
+				var center []byte
+				for y := range f.UIHeight {
+					at := (y*f.UIWidth + f.UIWidth/2) * 4
+					center = append(center, pixels[at:at+3]...)
+				}
+				return center
+			}
+			unlabeled := column(f.UI)
+			s.MusicLabel = true
+			labeled := r.Render(640, tc.logical, s)
+			if !bytes.Equal(unlabeled, column(labeled.UI)) {
+				t.Fatalf("%dx%d controls=%t: label changed EQ column", f.UIWidth, f.UIHeight, controls)
+			}
+			s.MusicLabel = false
+			f = r.Render(640, tc.logical, s)
+			bottom, peak, caption := -1, f.UIHeight, f.UIHeight
+			for y := range f.UIHeight {
+				for x := range f.UIWidth {
+					i := (y*f.UIWidth + x) * 4
+					rgb := uint32(f.UI[i+2])<<16 | uint32(f.UI[i+1])<<8 | uint32(f.UI[i])
+					switch rgb {
+					case 0x357246:
+						bottom = max(bottom, y)
+					case 0xf35540:
+						peak = min(peak, y)
+					case 0xffffff:
+						caption = min(caption, y)
+					}
+				}
+			}
+			if bottom < f.UIHeight*2/5 || bottom >= caption || caption == f.UIHeight || bottom-peak < f.UIHeight/3 {
+				t.Fatalf("%dx%d controls=%t: peak=%d baseline=%d caption=%d", f.UIWidth, f.UIHeight, controls, peak, bottom, caption)
+			}
+		}
+	}
+}
+
+func TestMusicControlsOverlayPreservesVisualization(t *testing.T) {
+	library := &musicviz.Library{Config: musicviz.Defaults()}
+	cover := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for i := range cover.Pix {
+		cover.Pix[i] = 255
+	}
+	for _, size := range []struct {
+		w, h, logical int
+		aspect        float64
+	}{
+		{640, 240, 240, 4.0 / 3}, {640, 480, 240, 4.0 / 3}, {960, 720, 288, 16.0 / 9},
+	} {
+		for _, preset := range []string{"EQ Bars", "None"} {
+			t.Run(fmt.Sprintf("%dx%d/%s", size.w, size.h, preset), func(t *testing.T) {
+				r := NewRendererForRaster(size.w, size.h)
+				r.SetDisplayAspect(size.aspect)
+				s := Scene{Audio: true, Music: library, MusicIndex: library.Index(preset),
+					Controls: control.KeyboardLabels(), OptionsAvailable: true,
+					Content: Content{Detail: &media.Item{Type: "Audio", Name: "Track", Album: "Album", Artists: []string{"Artist"}}},
+					Artwork: Artwork{Primary: cover}}
+				s.MusicFrame.Bands[10] = 0.5
+				frame := r.Render(640, size.logical, s)
+				base := bytes.Clone(frame.UI)
+				s.Playback.ControlsVisible = true
+				overlay := r.Render(640, size.logical, s)
+				// The upper two thirds include the artwork and the active EQ column.
+				cut := frame.UIHeight * 2 / 3 * frame.UIWidth * 4
+				if !bytes.Equal(base[:cut], overlay.UI[:cut]) {
+					t.Fatal("controls moved or resized the visualization")
+				}
+				if bytes.Equal(base[cut:], overlay.UI[cut:]) {
+					t.Fatal("controls did not appear")
+				}
+				s.Playback.ControlsVisible = false
+				if !bytes.Equal(base, r.Render(640, size.logical, s).UI) {
+					t.Fatal("dismissing controls did not restore the original frame")
+				}
+			})
 		}
 	}
 }

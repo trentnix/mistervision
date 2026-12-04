@@ -46,8 +46,8 @@ func TestMenuBindingsAndAxisEdges(t *testing.T) {
 	if p.AxisLabels[2].Positive != "R" {
 		t.Fatal("axis code was mistaken for an LT label", p.AxisLabels)
 	}
-	if _, ok := p.Buttons[308]; ok {
-		t.Fatal("unassigned Y gained a binding")
+	if p.Buttons[308] != control.MusicBrowse {
+		t.Fatal("saved Y did not map to music browsing")
 	}
 	if err := (evdev.Config{Profiles: []evdev.Profile{{Match: "*", Replace: p.Replace, Buttons: p.Buttons, Axes: p.Axes, AxisLabels: p.AxisLabels}}}).Validate(); err != nil {
 		t.Fatal(err)

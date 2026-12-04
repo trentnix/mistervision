@@ -144,7 +144,7 @@ Use the D-pad or left analog stick to navigate. Hold Start for two seconds to op
 
 During video or music playback, Up/Down shows or hides controls. Left/Right seeks. Holding either direction repeats at a steady rate. Shoulder buttons change music tracks or queued videos. Triggers have no default action and can be configured.
 
-During music playback, Select/Tab opens repeat/shuffle settings and X/O changes the background. On movie and episode previews, X/O marks the item watched or unwatched. During video playback, X/O skips an intro, credits, or another segment when the server supplies markers and a skip prompt is visible. See [segment skipping](docs/GO_PLAYBACK.md#segment-skipping).
+At the music library root, Y/O switches between artists and albums. Inside an album, Y/O plays it from the beginning. During album playback, Back shows the track list and marks the current song **Now Playing**. Back again leaves the album and stops playback. Select/Tab opens repeat and shuffle settings. X/O cycles the visual backgrounds. See [music controls and backgrounds](docs/GO_MUSIC.md). On movie and episode previews, X/O marks the item watched or unwatched. During video playback, X/O skips an intro, credits, or another segment when the server supplies markers and a skip prompt is visible. See [segment skipping](docs/GO_PLAYBACK.md#segment-skipping).
 
 After an episode finishes, choose Play next episode or Back to episodes. The prompt works with Plex and Jellyfin and waits for your choice. See [next episode](docs/GO_PLAYBACK.md#next-episode).
 
@@ -189,7 +189,7 @@ Connection and application settings live in **`settings.json`**, normally `/medi
 | `background` | Generated carousel mosaics and item artwork on lists. `image` selects one custom background. | [Background](docs/GO_CONFIGURATION.md#browsing-background) |
 | `display` | `interlaced: false`, `aspect_ratio: "auto"`, framebuffer ceiling 640×480. Keep these defaults for initial use. | [Display](docs/GO_DISPLAY.md) |
 | `input` | Built-in controller mappings and button labels. Profiles override matching devices. | [Input](docs/GO_INPUT.md) |
-| `music_visuals` | Music playback appearance only. Artwork first, then `default_background: "Starfield"` when no backdrop is available. Manual choices persist until exit. Missing optional Toasty sprites are omitted. | [Music visuals](docs/GO_MUSIC.md) |
+| `music_visuals` | Music playback appearance only. The default pairs a backdrop with album art. With one image, the player shows it centered. With no artwork, it starts on EQ Bars. Manual choices persist until exit. | [Music visuals](docs/GO_MUSIC.md) |
 | `diagnostics` | Off. Legacy `DEBUGLOG` applies only without a `server` section. Path: `debug.log`. Limit: 1 MiB per file. | [Diagnostics](docs/GO_DIAGNOSTICS.md) |
 
 Existing installations can retain legacy settings or [migrate them into one file](docs/GO_CONFIGURATION.md#migration). Migration preserves the original files. Invalid connection settings stop startup, while recoverable UI settings use the defaults documented in the [configuration guide](docs/GO_CONFIGURATION.md#application-settings).
@@ -272,7 +272,7 @@ These captures show the v1.7.0 interface. Browsing and playback previews use rea
 | ![Hackers preview with artwork, summary, and playback controls](docs/images/screenshots/movie-preview-16x9.png) | ![Next episode preview with Play next episode and Back to episodes](docs/images/screenshots/next-episode-16x9.png) |
 | **Watched status** | **Episode list** |
 | ![Movie list with inline watched status and resume position](docs/images/screenshots/watched-movies-16x9.png) | ![Robotech episodes with consistent title and duration spacing](docs/images/screenshots/robotech-episodes-16x9.png) |
-| **Music playback** | **Music options** |
+| **Music playback** | **Playback controls** |
 | ![Boards of Canada playback with artist artwork and track information](docs/images/screenshots/music-playing-16x9.png) | ![Music repeat and shuffle options](docs/images/screenshots/music-options-16x9.png) |
 
 The interface supports 4:3 CRT and widescreen HDMI output. Navigation hints and the clock keep the bitmap font. See [browsing behavior](docs/GO_BROWSING.md) for library counts, Continue Watching, and Live TV guide information.

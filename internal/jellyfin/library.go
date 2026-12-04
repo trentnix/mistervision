@@ -43,6 +43,12 @@ func (c *Client) List(ctx context.Context, loc Location, start, limit int) (Page
 	path := "/Items"
 	q := itemsQuery(c.Session.UserID, loc.ParentID, loc.Collection, start, limit)
 	switch loc.Kind {
+	case "library-albums":
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "MusicAlbum")
+	case "album-tracks":
+		q.Set("IncludeItemTypes", "Audio")
+		q.Set("SortBy", "ParentIndexNumber,IndexNumber,SortName")
 	case "views":
 		path = "/UserViews"
 		q = url.Values{"userId": {c.Session.UserID}}

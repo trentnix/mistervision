@@ -2,6 +2,7 @@ package rendering
 
 import (
 	"bytes"
+	"image"
 	"testing"
 	"time"
 
@@ -103,13 +104,13 @@ func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 			labels                    control.Labels
 			want                      []controlHint
 		}{
-			{name: "keyboard carousel", root: true, labels: control.KeyboardLabels(), want: []controlHint{{"Left/Right", "Browse"}, {"Enter", "Select"}, {"Tab", "List"}, {"F1", "About"}, {"Esc", "Exit"}}},
+			{name: "keyboard carousel", root: true, labels: control.KeyboardLabels(), want: []controlHint{{"Enter", "Select"}, {"Tab", "List"}, {"F1", "About"}, {"Esc", "Exit"}}},
 			{name: "controller library", want: []controlHint{{"B", "Select"}, {"A", "Back"}}},
 			{name: "root list", root: true, list: true, want: []controlHint{{"B", "Select"}, {"Select", "Carousel"}, {"A", "Exit"}}},
 			{name: "music shuffle", collection: "music", labels: control.KeyboardLabels(), want: []controlHint{{"Enter", "Select"}, {"Tab", "Shuffle all"}, {"Esc", "Back"}}},
 			{name: "empty library", empty: true, want: []controlHint{{"A", "Back"}}},
 			{name: "custom retry", failed: true, labels: control.Labels{"open": "Cross", "back": "Circle", "retry": "Triangle"}, want: []controlHint{{"Cross", "Select"}, {"Triangle", "Retry"}, {"Circle", "Back"}}},
-			{name: "unbound actions", root: true, labels: control.Labels{"next": "Right", "back": "Esc"}, want: []controlHint{{"Right", "Browse"}, {"Esc", "Exit"}}},
+			{name: "unbound actions", root: true, labels: control.Labels{"next": "Right", "back": "Esc"}, want: []controlHint{{"Esc", "Exit"}}},
 			{name: "wrapped custom labels", collection: "music", failed: true, labels: control.Labels{"open": "First button", "select": "Other button", "retry": "Retry button", "back": "Final button"}, want: []controlHint{{"First button", "Select"}, {"Other button", "Shuffle all"}, {"Retry button", "Retry"}, {"Final button", "Back"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -235,5 +236,108 @@ func BenchmarkVideoCaption(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		r.Render(640, 240, s)
+	}
+}
+
+func TestTransportIndicatorOnMusicAndVideo(t *testing.T) {
+	for _, audio := range []bool{true, false} {
+		r := NewRenderer()
+		s := Scene{Audio: audio, Video: !audio, Content: Content{Detail: &media.Item{Name: "Track"}}}
+		render := func(icon TransportIndicator) []byte {
+			s.Playback.Transport = icon
+			s.Playback.TransportOpacity = 255
+			frame := r.Render(640, 240, s)
+			if s.Video {
+				return bytes.Clone(frame.Overlay)
+			}
+			return bytes.Clone(frame.UI)
+		}
+		base := render(TransportHidden)
+		pause, play := render(TransportPause), render(TransportPlay)
+		if bytes.Equal(pause, play) {
+			t.Fatal("pause and play must have distinct glyphs")
+		}
+		for _, shown := range [][]byte{pause, play} {
+			if bytes.Equal(shown, base) {
+				t.Fatal("missing indicator")
+			}
+			for y := range 240 {
+				for x := range 640 {
+					if x >= 550 && x < 610 && y >= 12 && y < 45 {
+						continue
+					}
+					at := (y*640 + x) * 4
+					if !bytes.Equal(shown[at:at+4], base[at:at+4]) {
+						t.Fatalf("changed pixel outside badge at %d,%d", x, y)
+					}
+				}
+			}
+		}
+		if !bytes.Equal(base, render(TransportHidden)) {
+			t.Fatal("expired indicator left pixels behind")
+		}
+	}
+}
+
+func TestTransportGlyphCenteredOnTranslucentTile(t *testing.T) {
+	for _, icon := range []TransportIndicator{TransportPlay, TransportPause} {
+		c := ui.NewOverlay(320, 240)
+		drawTransportIndicator(c, icon, 255, 0)
+		var tile, glyph image.Rectangle
+		for y := range c.Height {
+			for x := range c.Width {
+				i := (y*c.Width + x) * 4
+				pixel := image.Rect(x, y, x+1, y+1)
+				switch c.Pixels[i+3] {
+				case 0:
+					continue
+				case 255:
+					if c.Pixels[i+2] != 0xf7 {
+						t.Fatalf("unexpected opaque border at %v", pixel.Min)
+					}
+					glyph = glyph.Union(pixel)
+				case 210:
+					if c.Pixels[i]|c.Pixels[i+1]|c.Pixels[i+2] != 0 {
+						t.Fatal("tile must shade the background black")
+					}
+				default:
+					t.Fatal("unexpected tile opacity")
+				}
+				tile = tile.Union(pixel)
+			}
+		}
+		if glyph.Empty() || glyph.Min.Sub(tile.Min) != tile.Max.Sub(glyph.Max) {
+			t.Fatalf("indicator %d: unequal padding around %v in %v", icon, glyph, tile)
+		}
+	}
+}
+
+func TestTransportFadesTileAndGlyphTogether(t *testing.T) {
+	for _, c := range []*ui.Canvas{ui.NewOverlay(320, 240), ui.New(320, 240), ui.NewRaster(320, 240, 640, 480)} {
+		// A white backdrop makes any dark fringe under the white glyph visible.
+		c.Rect(0, 0, 320, 240, 0xffffff)
+		original := bytes.Clone(c.Pixels)
+		drawTransportIndicator(c, TransportPause, 255, 0)
+		full := bytes.Clone(c.Pixels)
+		for _, opacity := range []uint8{192, 128, 64, 0} {
+			copy(c.Pixels, original)
+			drawTransportIndicator(c, TransportPause, opacity, 0)
+			for i, v := range c.Pixels {
+				want := (int(original[i])*(255-int(opacity)) + int(full[i])*int(opacity) + 127) / 255
+				if int(v) != want {
+					t.Fatalf("opacity %d: byte %d = %d, want %d", opacity, i, v, want)
+				}
+			}
+		}
+	}
+	c := ui.NewOverlay(320, 240)
+	drawTransportIndicator(c, TransportPlay, 128, 0)
+	for _, p := range []struct {
+		x, y int
+		want byte
+	}{{280, 26, 105}, {287, 27, 128}} {
+		if got := c.Pixels[(p.y*320+p.x)*4+3]; got != p.want {
+			t.Fatalf("half-faded overlay alpha at %d,%d = %d, want %d", p.x, p.y, got, p.want)
+		}
 	}
 }

@@ -99,7 +99,9 @@ func action(name string, kind, code uint16, value int32) control.Action {
 	case 315, 59:
 		return control.About // BTN_START (Xbox Menu), F1
 	case 314, 15:
-		return control.Select // BTN_SELECT (Xbox View/Back), Tab. Y is unmapped.
+		return control.Select // BTN_SELECT (Xbox View/Back), Tab.
+	case 308:
+		return control.MusicBrowse // Xbox Y
 	case 307, 24:
 		return control.Options // Xbox X, O
 	case 19:

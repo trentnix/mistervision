@@ -148,17 +148,17 @@ func TestSegmentPromptTimeoutAndManualReveal(t *testing.T) {
 	if c.Snapshot(now.Add(2*time.Second)).SkipLabel == "" {
 		t.Fatal("second reveal failed")
 	}
-	if c.Snapshot(now.Add(5*time.Second)).SkipLabel != "" {
+	if c.Snapshot(now.Add(7*time.Second)).SkipLabel != "" {
 		t.Fatal("controls timeout left prompt visible")
 	}
-	c.updatePosition(600000000, now.Add(6*time.Second))
-	c.Key(control.ToggleControls, now.Add(6*time.Second))
-	if c.Snapshot(now.Add(6*time.Second)).SkipLabel != "" {
+	c.updatePosition(600000000, now.Add(8*time.Second))
+	c.Key(control.ToggleControls, now.Add(8*time.Second))
+	if c.Snapshot(now.Add(8*time.Second)).SkipLabel != "" {
 		t.Fatal("controls revived expired segment")
 	}
 	c.state.HideControls()
-	c.updatePosition(100000000, now.Add(7*time.Second))
-	if c.Snapshot(now.Add(7*time.Second)).SkipLabel == "" {
+	c.updatePosition(100000000, now.Add(9*time.Second))
+	if c.Snapshot(now.Add(9*time.Second)).SkipLabel == "" {
 		t.Fatal("seeking back did not show new invitation")
 	}
 }

@@ -521,7 +521,7 @@ func TestPlaybackTrackButtonsChangeQueueOnce(t *testing.T) {
 	for _, kind := range []string{"Movie", "Episode", "Audio"} {
 		t.Run(kind, func(t *testing.T) {
 			s := testSession(t)
-			s.applyRemoteItems(remote.Command{PlayMode: "now", StartIndex: 1}, []media.Item{
+			s.applyQueueItems(remote.Command{PlayMode: "now", StartIndex: 1}, []media.Item{
 				{ID: "first", Type: kind}, {ID: "middle", Type: kind}, {ID: "last", Type: kind},
 			})
 			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
@@ -600,6 +600,50 @@ func TestPlaybackDirectionsSeekInsteadOfChangingItems(t *testing.T) {
 			if s.media.pending || s.controller.Snapshot(time.Now()).ControlsVisible || s.model.Current().Detail.ID != "current" {
 				t.Fatal("direction changed item or toggled controls")
 			}
+		})
+	}
+}
+
+func TestPauseAndResumeIndicator(t *testing.T) {
+	for _, kind := range []string{"Audio", "Movie"} {
+		t.Run(kind, func(t *testing.T) {
+			s := testSession(t)
+			s.model.Stack = append(s.model.Stack, View{Detail: &media.Item{Type: kind}})
+			s.controller.item.Type = kind
+			if kind == "Audio" {
+				s.model.StartMusicQueue()
+			}
+			start := time.Unix(100, 0)
+			check := func(at time.Time, want rendering.TransportIndicator) {
+				t.Helper()
+				if got := s.controller.Snapshot(at).Transport; got != want {
+					t.Fatalf("at %v: indicator %v, want %v", at.Sub(start), got, want)
+				}
+			}
+			check(start, rendering.TransportHidden)
+			s.dispatchKeyAt(control.Open, start)
+			check(start, rendering.TransportPause)
+			for _, step := range []struct {
+				age     time.Duration
+				opacity uint8
+			}{
+				{0, 255}, {1400 * time.Millisecond, 255}, {1450 * time.Millisecond, 128}, {1475 * time.Millisecond, 64}, {1500 * time.Millisecond, 0},
+			} {
+				if got := s.controller.Snapshot(start.Add(step.age)).TransportOpacity; got != step.opacity {
+					t.Fatalf("after %v opacity=%d, want %d", step.age, got, step.opacity)
+				}
+			}
+			check(start.Add(1500*time.Millisecond), rendering.TransportHidden)
+			resume := start.Add(2 * time.Second)
+			s.dispatchKeyAt(control.Open, resume)
+			check(resume, rendering.TransportPlay)
+			again := resume.Add(1450 * time.Millisecond)
+			s.dispatchKeyAt(control.Open, again)
+			if s.controller.Snapshot(again).TransportOpacity != 255 {
+				t.Fatal("new pause did not reset the fade")
+			}
+			check(resume.Add(1500*time.Millisecond), rendering.TransportPause)
+			check(again.Add(1500*time.Millisecond), rendering.TransportHidden)
 		})
 	}
 }

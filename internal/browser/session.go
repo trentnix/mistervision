@@ -96,6 +96,9 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 	s.music.library = config.MusicVisuals
 	if s.music.library != nil {
 		s.music.index = s.music.library.Index(s.music.library.Config.Default)
+		if s.music.index < 0 {
+			s.music.index = s.music.fallbackPreset(false)
+		}
 		s.loadMusicAssets()
 	}
 	s.ticker = time.NewTicker(s.frameInterval)

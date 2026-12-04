@@ -158,6 +158,7 @@ func (s *browserSession) handleAuth(r authResult) bool {
 			s.startupNotices = append(s.startupNotices, messageRecoveredSignIn)
 		}
 		s.model = New()
+		s.restoreMusicView()
 		s.restoreNavigation()
 		s.setVisibleRows()
 		s.selection.key = ""

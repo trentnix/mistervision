@@ -91,6 +91,12 @@ func (c *PlaybackController) Snapshot(now time.Time) rendering.PlaybackPresentat
 	presentation := c.state.presentation(&c.item, now)
 	presentation.Active = c.running
 	presentation.Audio = c.item.Type == "Audio"
+	if c.running && !c.stoppedByUser && now.Before(c.state.transportUntil) {
+		presentation.Transport = c.state.transport
+		const fade = 100 * time.Millisecond
+		remaining := min(fade, c.state.transportUntil.Sub(now))
+		presentation.TransportOpacity = uint8((remaining*255 + fade/2) / fade)
+	}
 	presentation.Notice = c.notice
 	c.trackPresentation(&presentation, now)
 	if segment, ok := c.segmentAt(now); ok {
@@ -129,7 +135,9 @@ func (c *PlaybackController) Key(key control.Action, now time.Time) {
 		c.stopByUser()
 	case control.Open:
 		c.state.HideControls()
-		c.SetPaused(!c.wantsPause())
+		paused := !c.wantsPause()
+		c.SetPaused(paused)
+		c.state.showTransport(paused, now)
 	case control.ToggleControls:
 		c.state.ToggleControls(now)
 		// Once requested manually, the skip prompt follows the controls.

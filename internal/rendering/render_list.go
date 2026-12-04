@@ -3,6 +3,7 @@ package rendering
 import (
 	"image"
 	"math"
+	"strings"
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
@@ -29,10 +30,22 @@ func (p *screenPainter) list() [][]controlHint {
 	if v.Item() != nil {
 		hints = append(hints, hint(s.Controls, control.Open, "Select"))
 	}
-	if v.CanShuffle {
+	if s.MusicShortcut != "" {
+		key := control.MusicBrowse
+		if s.Controls.Name(key) == "" {
+			key = control.Options
+		}
+		hints = append(hints, hint(s.Controls, key, s.MusicShortcut))
+	}
+	if s.AlbumListening {
+		hints = append(hints, hint(s.Controls, control.Select, "Playback"))
+	} else if v.CanShuffle {
 		hints = append(hints, hint(s.Controls, control.Select, "Shuffle all"))
 	}
 	back := "Back"
+	if s.AlbumListening {
+		back = "Stop & back"
+	}
 	if s.Root {
 		hints = append(hints, hint(s.Controls, control.Select, "Carousel"))
 		back = "Exit"
@@ -84,9 +97,21 @@ func (p *screenPainter) list() [][]controlHint {
 	for index := max(0, int(math.Floor(scroll))); index < min(len(v.Page.Items), int(math.Ceil(scroll))+rows); index++ {
 		item := v.Page.Items[index]
 		y := int(math.Round((float64(index) - scroll) * float64(rowHeight)))
-		title, line := p.listRowText(item, width, index == v.Selected, live)
+		rowWidth := width
+		var marker *ui.RasterImage
+		if item.ID != "" && item.ID == s.NowPlayingID && (s.NowPlayingRow == nil || *s.NowPlayingRow == v.Start+index) {
+			marker = p.textImage("Now Playing", width, 16, 1, titleColor, true)
+			if marker != nil {
+				rowWidth -= marker.Bounds().Dx() + 8
+			}
+		}
+		title, line := p.listRowText(item, rowWidth, index == v.Selected, live)
 		geometry := p.placeListText(line != nil, rowHeight)
 
+		if marker != nil {
+			box := marker.Bounds()
+			list.Blit(marker, 24+width-box.Dx(), y+geometry.titleY, box.Dx(), box.Dy())
+		}
 		if title != nil {
 			list.Blit(title, 24, y+geometry.titleY, title.Bounds().Dx(), title.Bounds().Dy())
 		}
@@ -134,6 +159,18 @@ func (p *screenPainter) listRowText(item media.Item, width int, selected, live b
 	}
 	title := p.textImage(itemTitle(item), width, 18, 1, color, true)
 	s, col := subtitle(item)
+	if p.scene.Content.Identity[0] == "library-albums" && item.Type == "MusicAlbum" {
+		artist := item.AlbumArtist
+		if artist == "" {
+			artist = strings.Join(item.Artists, ", ")
+		}
+		if artist != "" {
+			if s != "" {
+				artist += " · " + s
+			}
+			s = artist
+		}
+	}
 	if p.scene.Root {
 		s = ""
 		if item.LibraryCount != nil {

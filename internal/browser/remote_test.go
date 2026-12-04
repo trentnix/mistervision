@@ -35,7 +35,7 @@ func TestRemoteCommandsIgnoreMenusAndPreserveLabels(t *testing.T) {
 func TestRemoteQueueSwitchesOnceAndAdvancesOnCompletion(t *testing.T) {
 	s := testSession(t)
 	items := []media.Item{{ID: "a", Type: "Audio", Name: "A"}, {ID: "b", Type: "Audio", Name: "B"}, {ID: "c", Type: "Audio", Name: "C"}}
-	s.applyRemoteItems(remote.Command{PlayMode: "now", StartIndex: 1}, items)
+	s.applyQueueItems(remote.Command{PlayMode: "now", StartIndex: 1}, items)
 	if !s.playbackQueue.switching {
 		t.Fatal("replacement skipped cleanup")
 	}
@@ -67,7 +67,7 @@ func TestRemoteQueueSwitchesOnceAndAdvancesOnCompletion(t *testing.T) {
 
 func TestRapidNextAccumulatesAndStopCancelsReplacement(t *testing.T) {
 	s := testSession(t)
-	s.applyRemoteItems(remote.Command{PlayMode: "now"}, []media.Item{{ID: "a", Type: "Audio"}, {ID: "b", Type: "Audio"}, {ID: "c", Type: "Audio"}})
+	s.applyQueueItems(remote.Command{PlayMode: "now"}, []media.Item{{ID: "a", Type: "Audio"}, {ID: "b", Type: "Audio"}, {ID: "c", Type: "Audio"}})
 	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
 	s.handleRemote(remote.Command{Kind: remote.Next})
 	s.handleRemote(remote.Command{Kind: remote.Next})
@@ -157,10 +157,10 @@ func TestLocalLiveQueueReturnsToChannelList(t *testing.T) {
 func TestQueueReorderKeepsCurrentDecoder(t *testing.T) {
 	s := testSession(t)
 	items := []media.Item{{ID: "a", Type: "Audio"}, {ID: "b", Type: "Audio"}}
-	s.applyRemoteItems(remote.Command{PlayMode: "now"}, items)
+	s.applyQueueItems(remote.Command{PlayMode: "now"}, items)
 	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
 	active := s.controller.active.id
-	s.applyRemoteItems(remote.Command{PlayMode: "now", StartIndex: 1}, []media.Item{items[1], items[0]})
+	s.applyQueueItems(remote.Command{PlayMode: "now", StartIndex: 1}, []media.Item{items[1], items[0]})
 	if s.controller.active.id != active || s.playbackQueue.switching || s.controller.stoppedByUser {
 		t.Fatal("queue reorder restarted the decoder")
 	}
@@ -260,7 +260,7 @@ func TestRemotePauseDuringQueueHandoffUsesNextTrackIntent(t *testing.T) {
 				s := testSession(t)
 				setControllerPaused(t, s.controller, oldPaused, time.Now())
 				old := s.controller.active
-				s.applyRemoteItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "next", Type: "Audio"}})
+				s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "next", Type: "Audio"}})
 				if !s.playbackQueue.switching {
 					t.Fatal("test did not enter queue handoff")
 				}
