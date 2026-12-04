@@ -49,11 +49,21 @@ func Run(ctx context.Context, c media.Playback, config Config, request Request) 
 	trace.prepared(session)
 	mediaCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	session.meter = meter
 	session.reporter = newProgressReporter(ctx, session.stream.Reports, session.liveTV)
+	var continuation *audioContinuation
+	var handoffFailed bool
 	cleanupOwned = true
 	defer func() {
-		failed := session.finish(resultErr != nil, request.AsyncCleanup, request.Callbacks.CleanupDone)
+		cleanupDone := request.Callbacks.CleanupDone
+		if continuation != nil {
+			cleanupDone = func() {
+				continuation.wait()
+				if request.Callbacks.CleanupDone != nil {
+					request.Callbacks.CleanupDone()
+				}
+			}
+		}
+		failed := session.finish(resultErr != nil || handoffFailed, request.AsyncCleanup, cleanupDone)
 		if resultErr == nil && ctx.Err() == nil && failed {
 			resultErr = ErrProgress
 		}
@@ -95,5 +105,17 @@ func Run(ctx context.Context, c media.Playback, config Config, request Request) 
 	trace.phase("playing")
 	process.feed()
 	defer func() { cancel(); process.close() }()
-	return session.monitor(ctx, cancel, process, request)
+	if player, ok := decoder.(playerapi.AudioContinuation); ok && session.item.Type == "Audio" && request.NextAudio != nil {
+		continuation = newAudioContinuation(mediaCtx, c, config, player, request.NextAudio)
+		defer continuation.close()
+	}
+	session, resultErr = session.monitor(ctx, cancel, process, request, meter, continuation)
+	if ctx.Err() == nil && continuation != nil && continuation.needsFallback(session) {
+		// The browser is still on the preceding occurrence. Ordinary
+		// completion starts its current successor in a fresh decoder.
+		handoffFailed = true
+		trace.record("playback.audio-handoff-fallback")
+		return nil
+	}
+	return resultErr
 }

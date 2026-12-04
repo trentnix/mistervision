@@ -123,7 +123,7 @@ func TestRemoteMessageUsesSharedOverlay(t *testing.T) {
 
 func TestCanceledRemoteResultDoesNotStartPlayback(t *testing.T) {
 	s := testSession(t)
-	s.remoteRequests.cancelAll()
+	s.cancelQueueRequests()
 	if (remoteItemsResult{generation: 0, items: []media.Item{{ID: "stale", Type: "Audio"}}}).apply(s) {
 		t.Fatal("stale result accepted")
 	}
@@ -201,14 +201,14 @@ func TestCatalogCancellationPreservesPlaybackAndRejectsLocalResult(t *testing.T)
 	defer cancelRemote()
 	defer cancelLocal()
 	s.remoteRequests.cancel = cancelRemote
-	s.remoteRequests.localCancel = cancelLocal
+	s.localQueue.cancel = cancelLocal
 	s.remoteRequests.resolving = true
 	s.remoteRequests.requests = []remote.Command{{Kind: remote.Play, PlayMode: remote.PlayNext}}
-	s.remoteRequests.cancelAll()
+	s.cancelQueueRequests()
 	if remoteCtx.Err() == nil || localCtx.Err() == nil || s.remoteRequests.resolving || len(s.remoteRequests.requests) != 0 {
 		t.Fatal("catalog work survived cancellation")
 	}
-	result := localQueueResult{generation: 0, itemID: "current", items: []media.Item{s.controller.item}}
+	result := localQueueResult{generation: 0, itemID: "current", queue: localMusicQueue{items: []media.Item{s.controller.item}}}
 	result.apply(s)
 	if s.playbackQueue.active || !s.controller.running || s.controller.stoppedByUser {
 		t.Fatal("stale local result changed playback or installed a queue")

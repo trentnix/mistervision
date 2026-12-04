@@ -16,17 +16,12 @@ const (
 	maxPendingRemoteRequests = 32
 )
 
-// remoteRequests owns catalog work independently of the active playback queue.
-// Remote additions resolve serially to preserve their order. Local album lookup
-// has a separate generation so canceled results cannot replace a newer queue.
-// Only the browser event loop changes these fields.
+// remoteRequests resolves remote additions in order without changing the active queue.
 type remoteRequests struct {
-	localCancel     context.CancelFunc
-	localGeneration int
-	cancel          context.CancelFunc
-	generation      int
-	resolving       bool
-	requests        []remote.Command
+	cancel     context.CancelFunc
+	generation int
+	resolving  bool
+	requests   []remote.Command
 }
 
 type remoteItemsResult struct {
@@ -57,13 +52,14 @@ func (r remoteItemsResult) apply(s *browserSession) bool {
 	return true
 }
 
-// cancelAll invalidates catalog results without stopping the current decoder.
-func (q *remoteRequests) cancelAll() {
+// cancelQueueRequests invalidates queue lookups without stopping the decoder.
+func (s *browserSession) cancelQueueRequests() {
+	s.localQueue.cancelPending()
+	q := &s.remoteRequests
 	if q.cancel != nil {
 		q.cancel()
 	}
 	q.cancel = nil
-	q.cancelLocal()
 	q.generation++
 	q.resolving = false
 	q.requests = nil
@@ -72,7 +68,7 @@ func (q *remoteRequests) cancelAll() {
 func (s *browserSession) requestRemotePlay(cmd remote.Command) {
 	q := &s.remoteRequests
 	if cmd.PlayMode == remote.PlayNow || cmd.PlayMode == remote.PlayShuffle || cmd.PlayMode == remote.PlayMix {
-		s.remoteRequests.cancelAll()
+		s.cancelQueueRequests()
 	}
 	if q.resolving {
 		if len(q.requests) < maxPendingRemoteRequests {
@@ -110,13 +106,4 @@ func (s *browserSession) resolveRemotePlay(cmd remote.Command) {
 		}
 		s.send(s.ctx, remoteItemsResult{generation, cmd, items, err})
 	}()
-}
-
-// cancelLocal invalidates a background album lookup before playback changes.
-func (q *remoteRequests) cancelLocal() {
-	if q.localCancel != nil {
-		q.localCancel()
-	}
-	q.localCancel = nil
-	q.localGeneration++
 }

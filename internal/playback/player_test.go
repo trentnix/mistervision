@@ -24,21 +24,21 @@ import (
 )
 
 func TestProgressParser(t *testing.T) {
-	p := &playerProcess{positions: make(chan float64, 10)}
+	p := &playerProcess{progress: make(chan playerapi.Feedback, 10)}
 	w := nativeplayer.Decoder{}.Feedback(p.publishFeedback)
 	w.Write([]byte("secret URL never returned\nANS_TIME_POS"))
 	w.Write([]byte("ITION=1.25\nANS_TIME_POSITION=2.50\rnan A-V: 0\r -1 A-V: 0\r"))
 	for _, want := range []float64{1.25, 2.5} {
 		select {
-		case got := <-p.positions:
-			if got != want {
+		case got := <-p.progress:
+			if got.Position != want {
 				t.Fatal(got)
 			}
 		default:
 			t.Fatal("missing position")
 		}
 	}
-	if len(p.positions) != 0 {
+	if len(p.progress) != 0 {
 		t.Fatal("invalid position accepted")
 	}
 }
@@ -436,24 +436,24 @@ func TestControllableAudioReportsPauseAndResume(t *testing.T) {
 }
 
 func TestBufferingProtocol(t *testing.T) {
-	p := &playerProcess{positions: make(chan float64, 10), buffering: make(chan bool, 10)}
+	p := &playerProcess{progress: make(chan playerapi.Feedback, 10), buffering: make(chan bool, 10)}
 	w := nativeplayer.Decoder{}.Feedback(p.publishFeedback)
 	w.Write([]byte("ANS_BUFFER"))
 	w.Write([]byte("ING=true\nANS_BUFFERING=invalid\nANS_TIME_POSITION=2\nANS_BUFFERING=false\n"))
 	if len(p.buffering) != 2 || !<-p.buffering || <-p.buffering {
 		t.Fatal("invalid buffering transitions")
 	}
-	if len(p.positions) != 1 || <-p.positions != 2 {
+	if len(p.progress) != 1 || (<-p.progress).Position != 2 {
 		t.Fatal("position feedback lost")
 	}
 }
 
 func TestVideoStartedProtocol(t *testing.T) {
-	p := &playerProcess{positions: make(chan float64, 1), videoStarted: make(chan struct{}, 1)}
+	p := &playerProcess{progress: make(chan playerapi.Feedback, 4), videoStarted: make(chan struct{}, 1)}
 	w := nativeplayer.Decoder{}.Feedback(p.publishFeedback)
 	w.Write([]byte("ANS_VIDEO_STARTED=false\nANS_VIDEO_STA"))
 	w.Write([]byte("RTED=true\nANS_VIDEO_STARTED=true\n"))
-	if len(p.videoStarted) != 1 || len(p.positions) != 0 {
+	if len(p.videoStarted) != 1 || len(p.progress) != 0 {
 		t.Fatal("first-frame feedback was lost or invented a playback position")
 	}
 }

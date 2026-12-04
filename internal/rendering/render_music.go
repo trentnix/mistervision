@@ -21,13 +21,22 @@ func (p *screenPainter) music() {
 
 	progressY := bottom - 3
 	info := p.musicInfo()
-	timing := p.listText(runtime(s.Playback.PositionTicks)+" / "+runtime(v.Detail.RunTimeTicks), w-48, 16, 0xffffff, true)
-	titleY := progressY - 10 - timing.Bounds().Dy() - musicInfoGap
-	for _, line := range info {
-		titleY -= line.Bounds().Dy() + musicInfoGap
+	duration := s.Playback.DurationTicks
+	if duration <= 0 {
+		duration = v.Detail.RunTimeTicks
 	}
-	artworkBottom := titleY - musicArtworkGap
-	titleY += 6
+	timingText := runtime(s.Playback.PositionTicks)
+	if duration > 0 {
+		timingText += " / " + runtime(duration)
+	}
+	timing := p.musicLabel(timingText)
+	// Use the font's fixed rows and full glyph rasters. Descenders and
+	// missing metadata must not move the song title or the artwork.
+	band := p.listText("Ag", 64, musicInfoSize, 0xffffff, true).Bounds()
+	rowPitch := band.Dy() + musicInfoGap
+	timingY := progressY - 8 - band.Max.Y
+	infoY := timingY - len(info)*rowPitch
+	artworkBottom := infoY + band.Min.Y - 6 - musicArtworkGap
 	// Only transient background feedback needs a header strip.
 	labelY := sy + 10
 	labelBottom := labelY + 12
@@ -52,7 +61,7 @@ func (p *screenPainter) music() {
 				// Keep the segment grid in its initial position when the label disappears.
 				visualTop = max(h/8-h/20, labelBottom)
 				// Give the bars more travel while keeping the baseline clear of the caption.
-				visualBottom = min(min(h*3/5, artworkBottom)+h/10, titleY-4)
+				visualBottom = min(min(h*3/5, artworkBottom)+h/10, infoY+band.Min.Y-4)
 			case "spinning":
 				foreground = nil
 			}
@@ -91,17 +100,17 @@ func (p *screenPainter) music() {
 	if foreground != nil {
 		c.Image(foreground, 24, sy+28, w-48, max(1, artworkBottom-(sy+28)))
 	}
-	y := titleY
-	for _, line := range info {
-		box := line.Bounds()
-		c.Blit(line, 24, y, box.Dx(), box.Dy())
-		y += box.Dy() + musicInfoGap
+	for row, line := range info {
+		if line != nil {
+			box := line.Bounds()
+			c.Blit(line, 24, infoY+row*rowPitch, box.Dx(), box.Dy())
+		}
 	}
 	box := timing.Bounds()
-	c.Blit(timing, w-24-box.Dx(), y, box.Dx(), box.Dy())
+	c.Blit(timing, w-24-box.Dx(), timingY, box.Dx(), box.Dy())
 	c.Rect(24, progressY, w-48, 3, 0x303030)
-	if v.Detail.RunTimeTicks > 0 {
-		c.Rect(24, progressY, int(min(s.Playback.PositionTicks, v.Detail.RunTimeTicks)*int64(w-48)/v.Detail.RunTimeTicks), 3, titleColor)
+	if duration > 0 {
+		c.Rect(24, progressY, int(min(s.Playback.PositionTicks, duration)*int64(w-48)/duration), 3, titleColor)
 	}
 	if s.Playback.ControlsVisible {
 		p.musicControls()
@@ -146,23 +155,22 @@ func musicBackdropLabel(artists []string, album string) string {
 }
 
 const (
+	musicInfoSize   = 16
 	musicInfoGap    = 4
 	musicArtworkGap = 34
 )
 
-// musicInfo lays out each metadata field separately using the shared list font.
-// Empty artist and album fields do not reserve rows. Timing is drawn separately.
-func (p *screenPainter) musicInfo() []*ui.RasterImage {
+// musicInfo keeps a fixed row for the artist, song, and album. A missing
+// field has no label and does not change the other rows' positions.
+func (p *screenPainter) musicInfo() [3]*ui.RasterImage {
 	item := p.scene.Content.Detail
-	var lines []*ui.RasterImage
-	for _, text := range []string{
-		strings.Join(item.Artists, ", "),
-		`"` + item.Name + `"`,
-		item.Album,
-	} {
-		if line := p.listText(text, p.width-48, 16, 0xffffff, true); line != nil {
-			lines = append(lines, line)
-		}
+	return [3]*ui.RasterImage{
+		p.musicLabel(strings.Join(item.Artists, ", ")),
+		p.musicLabel(`"` + item.Name + `"`),
+		p.musicLabel(item.Album),
 	}
-	return lines
+}
+
+func (p *screenPainter) musicLabel(text string) *ui.RasterImage {
+	return p.headingText(text, p.width-48, musicInfoSize, 1, 0xffffff)
 }

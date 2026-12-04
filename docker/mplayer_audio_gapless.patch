@@ -1,0 +1,757 @@
+--- a/Makefile
++++ b/Makefile
+@@ -601,6 +601,7 @@
+                mixer.c                  \
+                mp_fifo.c                \
+                mplayer.c                \
++               mistervision_audio.c     \
+                parser-mpcmd.c           \
+                pnm_loader.c             \
+                input/input.c            \
+--- a/command.c
++++ b/command.c
+@@ -71,6 +71,7 @@
+ #include "pnm_loader.h"
+ 
+ #include "mp_core.h"
++#include "mistervision_audio.h"
+ #include "mp_fifo.h"
+ #include "libavutil/avstring.h"
+ #include "edl.h"
+@@ -2898,6 +2899,17 @@
+             }
+             break;
+ 
++        case MP_CMD_MISTERVISION_AUDIO_PREPARE:
++            if (mpctx->mistervision_gapless && sh_audio && !sh_video)
++                mistervision_audio_prepare(cmd->args[0].v.s);
++            break;
++
++        case MP_CMD_MISTERVISION_AUDIO_NEXT:
++            if (sh_audio && !sh_video && slave_mode &&
++                !strcmp(cmd->args[0].v.s, "enable"))
++                mpctx->mistervision_gapless = 1;
++            break;
++
+         case MP_CMD_LOADFILE:{
+                 play_tree_t *e = play_tree_new();
+                 play_tree_add_file(e, cmd->args[0].v.s);
+--- a/input/input.c
++++ b/input/input.c
+@@ -173,6 +173,8 @@
+   { MP_CMD_SCREENSHOT, "screenshot", 0, { {MP_CMD_ARG_INT,{0}}, {-1,{0}} } },
+   { MP_CMD_PANSCAN, "panscan",1,  { {MP_CMD_ARG_FLOAT,{0}}, {MP_CMD_ARG_INT,{0}}, {-1,{0}} } },
+   { MP_CMD_SWITCH_VSYNC, "switch_vsync", 0, { {MP_CMD_ARG_INT,{0}}, {-1,{0}} } },
++  { MP_CMD_MISTERVISION_AUDIO_PREPARE, "mistervision_audio_prep", 1, { {MP_CMD_ARG_STRING,{0}}, {-1,{0}} } },
++  { MP_CMD_MISTERVISION_AUDIO_NEXT, "mistervision_audio_next", 1, { {MP_CMD_ARG_STRING,{0}}, {-1,{0}} } },
+   { MP_CMD_LOADFILE, "loadfile", 1, { {MP_CMD_ARG_STRING, {0}}, {MP_CMD_ARG_INT,{0}}, {-1,{0}} } },
+   { MP_CMD_LOADLIST, "loadlist", 1, { {MP_CMD_ARG_STRING, {0}}, {MP_CMD_ARG_INT,{0}}, {-1,{0}} } },
+   { MP_CMD_RUN, "run", 1, { {MP_CMD_ARG_STRING,{0}}, {-1,{0}} } },
+--- a/input/input.h
++++ b/input/input.h
+@@ -51,6 +51,8 @@
+   MP_CMD_PANSCAN,
+   MP_CMD_MUTE,
+   MP_CMD_LOADFILE,
++  MP_CMD_MISTERVISION_AUDIO_PREPARE,
++  MP_CMD_MISTERVISION_AUDIO_NEXT,
+   MP_CMD_LOADLIST,
+   MP_CMD_VF_CHANGE_RECTANGLE,
+   MP_CMD_GAMMA,
+--- a/libaf/af_export.c
++++ b/libaf/af_export.c
+@@ -56,6 +56,7 @@
+   int 	wi;  		// Write index
+   int	fd;           	// File descriptor to shared memory area
+   char* filename;      	// File to export data
++  size_t mapsize;
+   uint8_t *mmap_area;  	// MMap shared area
+ } af_export_t;
+ 
+@@ -72,16 +73,20 @@
+   case AF_CONTROL_REINIT:{
+     int i=0;
+     int mapsize;
++    uint32_t rate;
+ 
+     // Free previous buffers
+     free(s->buf[0]);
+ 
+     // unmap previous area
+-    if(s->mmap_area)
+-      munmap(s->mmap_area, SIZE_HEADER + (af->data->bps*s->sz*af->data->nch));
+-    // close previous file descriptor
+-    if(s->fd)
++    if (s->mmap_area) {
++      munmap(s->mmap_area, s->mapsize);
++      s->mmap_area = NULL;
++    }
++    if (s->fd >= 0) {
+       close(s->fd);
++      s->fd = -1;
++    }
+ 
+     // Accept only int16_t as input format (which sucks)
+     af->data->rate   = ((af_data_t*)arg)->rate;
+@@ -110,24 +115,26 @@
+     }
+ 
+     // header + buffer
+-    mapsize = (SIZE_HEADER + (af->data->bps * s->sz * af->data->nch));
+-
+-    // grow file to needed size
+-    for(i = 0; i < mapsize; i++){
+-      char null = 0;
+-      write(s->fd, (void*) &null, 1);
+-    }
+-
+-    // mmap size
+-    s->mmap_area = mmap(0, mapsize, PROT_READ|PROT_WRITE,MAP_SHARED, s->fd, 0);
+-    if(s->mmap_area == NULL)
+-      mp_msg(MSGT_AFILTER, MSGL_FATAL, "[export] Could not mmap file %s\n", s->filename);
++    mapsize = SIZE_HEADER + af->data->bps * s->sz * af->data->nch + sizeof(rate);
++
++    if (ftruncate(s->fd, mapsize) < 0)
++      return AF_ERROR;
++    s->mmap_area = mmap(0, mapsize, PROT_READ|PROT_WRITE, MAP_SHARED, s->fd, 0);
++    if (s->mmap_area == MAP_FAILED) {
++      s->mmap_area = NULL;
++      mp_msg(MSGT_AFILTER, MSGL_ERR, "[export] Could not mmap file %s\n", s->filename);
++      return AF_ERROR;
++    }
++    s->mapsize = mapsize;
+     mp_msg(MSGT_AFILTER, MSGL_INFO, "[export] Memory mapped to file: %s (%p)\n",
+ 	   s->filename, s->mmap_area);
+ 
+     // Initialize header
+     *((int*)s->mmap_area) = af->data->nch;
+     *((int*)s->mmap_area + 1) = s->sz * af->data->bps * af->data->nch;
++    /* Append the sample rate without changing the existing export layout. */
++    rate = af->data->rate;
++    memcpy(s->mmap_area + mapsize - sizeof(rate), &rate, sizeof(rate));
+     msync(s->mmap_area, mapsize, MS_ASYNC);
+ 
+     // Use test_output to return FALSE if necessary
+@@ -186,7 +193,7 @@
+ 
+     // Free mmaped area
+     if(s->mmap_area)
+-      munmap(s->mmap_area, sizeof(af_export_t));
++      munmap(s->mmap_area, s->mapsize);
+ 
+     if(s->fd > -1)
+       close(s->fd);
+@@ -258,6 +265,7 @@
+   if((af->data == NULL) || (af->setup == NULL))
+     return AF_ERROR;
+ 
++  ((af_export_t *)af->setup)->fd = -1;
+   ((af_export_t *)af->setup)->filename = get_path(SHARED_FILE);
+ 
+   return AF_OK;
+--- a/libmpcodecs/ad_ffmpeg.c
++++ b/libmpcodecs/ad_ffmpeg.c
+@@ -353,7 +353,22 @@
+ 	    sh_audio->pts = pts;
+ 	    sh_audio->pts_bytes = 0;
+ 	}
++        if (sh_audio->ds->current && start == sh_audio->ds->current->buffer) {
++            const demux_packet_t *packet = sh_audio->ds->current;
++            const unsigned char *skip = packet->mv_skip_samples;
++            if (packet->mv_aac_samples > 0 && sh_audio->samplerate > 0) {
++                AVCodecContext *avc = sh_audio->context;
++                avc->pkt_timebase = (AVRational){1, sh_audio->samplerate};
++                pkt.duration = packet->mv_aac_samples;
++            }
++            if (memcmp(skip, (unsigned char[10]){0}, 10)) {
++                uint8_t *side = av_packet_new_side_data(&pkt, AV_PKT_DATA_SKIP_SAMPLES, 10);
++                if (side)
++                    memcpy(side, skip, 10);
++            }
++        }
+ 	y=avcodec_send_packet(sh_audio->context, &pkt);
++        av_packet_free_side_data(&pkt);
+ 	if(y<0){ mp_msg(MSGT_DECAUDIO,MSGL_V,"lavc_audio: error\n");break; }
+ 	continue;
+ 	}
+@@ -365,6 +380,11 @@
+ 	if(!sh_audio->parser && y<x)
+ 	    sh_audio->ds->buffer_pos+=y-x;  // put back data (HACK!)
+ #endif
++        /* A clipped AAC packet in MP4 can decode to a full frame. Respect
++         * the duration passed above so the encoder's tail does not play. */
++        if (frame->pkt_duration > 0 && frame->pkt_duration < frame->nb_samples &&
++            ((AVCodecContext *)sh_audio->context)->pkt_timebase.den == frame->sample_rate)
++            frame->nb_samples = frame->pkt_duration;
+         len2 = copy_samples(sh_audio->context, frame, buf, maxlen);
+         if (len2 < 0)
+             return len2;
+--- a/libmpcodecs/dec_audio.c
++++ b/libmpcodecs/dec_audio.c
+@@ -248,6 +248,18 @@
+ 	return 1;
+     }
+     return 0;
++}
++
++int mistervision_init_audio_codec(sh_audio_t *audio)
++{
++    stringset_t selected;
++    int status;
++    int initialized = 0;
++    stringset_init(&selected);
++    for (status = CODECS_STATUS__MAX; status >= CODECS_STATUS__MIN && !initialized; --status)
++        initialized = init_audio(audio, NULL, "ffmpeg", status, &selected);
++    stringset_free(&selected);
++    return initialized;
+ }
+ 
+ int init_best_audio_codec(sh_audio_t *sh_audio, char **audio_codec_list,
+--- a/libmpcodecs/dec_audio.h
++++ b/libmpcodecs/dec_audio.h
+@@ -29,6 +29,7 @@
+ 
+ // dec_audio.c:
+ void afm_help(void);
++int mistervision_init_audio_codec(sh_audio_t *audio);
+ int init_best_audio_codec(sh_audio_t *sh_audio, char** audio_codec_list, char** audio_fm_list);
+ int mp_decode_audio(sh_audio_t *sh_audio, int minlen);
+ void resync_audio_stream(sh_audio_t *sh_audio);
+--- a/libmpdemux/demux_lavf.c
++++ b/libmpdemux/demux_lavf.c
+@@ -45,6 +45,7 @@
+ #include "libavutil/replaygain.h"
+ 
+ #include "mp_taglists.h"
++#include "mistervision_audio.h"
+ 
+ #define INITIAL_PROBE_SIZE STREAM_BUFFER_MIN
+ #define SMALL_MAX_PROBE_SIZE (32 * 1024)
+@@ -671,6 +672,58 @@
+     return demuxer;
+ }
+ 
++static void free_audio_job(stream_t *stream)
++{
++    free(stream->priv);
++}
++
++demuxer_t *mistervision_audio_demux(AVFormatContext *input, const char *url)
++{
++    stream_t *stream;
++    demuxer_t *demuxer;
++    lavf_priv_t *priv;
++    unsigned i;
++    int audio = -1;
++    for (i = 0; i < input->nb_streams; ++i) {
++        AVStream *candidate = input->streams[i];
++        if (candidate->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
++            if (audio < 0 || ((candidate->disposition & AV_DISPOSITION_DEFAULT) &&
++                !(input->streams[audio]->disposition & AV_DISPOSITION_DEFAULT)))
++                audio = i;
++        } else if (candidate->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
++                   !(candidate->disposition & AV_DISPOSITION_ATTACHED_PIC))
++            return NULL;
++    }
++    if (audio < 0 || audio >= MAX_A_STREAMS)
++        return NULL;
++
++    /* FFmpeg owns I/O and performs byte seeks for this preopened input. */
++    stream = new_stream(-1, STREAMTYPE_STREAM);
++    priv = calloc(1, sizeof(*priv));
++    if (!stream || !priv) {
++        free(stream);
++        free(priv);
++        return NULL;
++    }
++    stream->close = free_audio_job;
++    demuxer = new_demuxer(stream, DEMUXER_TYPE_LAVF, audio, -2, -2, (char *)url);
++    demuxer->file_format = DEMUXER_TYPE_LAVF;
++    demuxer->seekable = input->pb && input->pb->seekable;
++    demuxer->priv = priv;
++    priv->avif = input->iformat;
++    priv->avfc = input;
++    priv->r_gain = INT32_MIN;
++    priv->nb_streams_last = input->nb_streams;
++    for (i = 0; i < input->nb_streams; ++i) {
++        if (i == audio)
++            handle_stream(demuxer, input, i);
++        else
++            input->streams[i]->discard = AVDISCARD_ALL;
++    }
++    demuxer->audio->sh = demuxer->a_streams[audio];
++    return demuxer;
++}
++
+ static int demux_lavf_fill_buffer(demuxer_t *demux, demux_stream_t *dsds){
+     lavf_priv_t *priv= demux->priv;
+     AVPacket pkt;
+@@ -723,8 +776,35 @@
+         return 1;
+     }
+ 
+-        mp_packet_merge_side_data(&pkt);
+-        dp=new_demux_packet(pkt.size);
++    /* Carry FFmpeg's encoder-delay and padding metadata with audio packets. */
++    unsigned char skip_samples[10] = {0};
++    int aac_samples = 0;
++    if (ds == demux->audio && demux->video->id == -2) {
++        size_t size = 0;
++        const uint8_t *skip = av_packet_get_side_data(&pkt, AV_PKT_DATA_SKIP_SAMPLES, &size);
++        AVStream *stream = priv->avfc->streams[id];
++        if (stream->codecpar->codec_id == AV_CODEC_ID_AAC &&
++            stream->codecpar->sample_rate > 0 && pkt.duration > 0 &&
++            !strncmp(priv->avfc->iformat->name, "mov,", 4)) {
++            int64_t samples = av_rescale_q(pkt.duration, stream->time_base,
++                                         (AVRational){1, stream->codecpar->sample_rate});
++            if (samples > 0 && samples <= 8192)
++                aac_samples = samples;
++        }
++        if (skip && size == sizeof(skip_samples)) {
++            memcpy(skip_samples, skip, sizeof(skip_samples));
++            av_packet_free_side_data(&pkt);
++        }
++    }
++    mp_packet_merge_side_data(&pkt);
++    dp = new_demux_packet(pkt.size);
++    if (!dp) {
++        av_packet_unref(&pkt);
++        return 0;
++    }
++    memcpy(dp->mv_skip_samples, skip_samples, sizeof(skip_samples));
++    dp->mv_aac_samples = aac_samples;
++    if (pkt.size > 0)
+         memcpy(dp->buffer, pkt.data, pkt.size);
+ 
+     if(pkt.pts != AV_NOPTS_VALUE){
+--- a/libmpdemux/demuxer.h
++++ b/libmpdemux/demuxer.h
+@@ -120,6 +120,8 @@
+ // Holds one packet/frame/whatever
+ typedef struct demux_packet {
+   int len;
++  unsigned char mv_skip_samples[10];
++  int mv_aac_samples;
+   double pts;
+   double endpts;
+   double stream_pts;
+@@ -285,6 +287,8 @@
+ static inline demux_packet_t* new_demux_packet(int len){
+   demux_packet_t* dp=(demux_packet_t*)malloc(sizeof(demux_packet_t));
+   dp->len=len;
++  memset(dp->mv_skip_samples, 0, sizeof(dp->mv_skip_samples));
++  dp->mv_aac_samples = 0;
+   dp->next=NULL;
+   dp->pts=MP_NOPTS_VALUE;
+   dp->endpts=MP_NOPTS_VALUE;
+--- /dev/null
++++ b/mistervision_audio.c
+@@ -0,0 +1,196 @@
++#include "config.h"
++#include "mistervision_audio.h"
++
++#include <stdatomic.h>
++#include <stdlib.h>
++#include <string.h>
++#include <pthread.h>
++#include <signal.h>
++
++#include "av_helpers.h"
++#include "libavformat/avformat.h"
++#include "libmpcodecs/dec_audio.h"
++#include "libmpdemux/demuxer.h"
++#include "libmpdemux/stheader.h"
++#include "mp_msg.h"
++#include "osdep/timer.h"
++
++struct audio_job {
++    unsigned generation;
++    unsigned started;
++};
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t work = PTHREAD_COND_INITIALIZER;
++static atomic_uint generation;
++static char *pending_url;
++static char *ready_url;
++static demuxer_t *ready;
++static int worker_started;
++
++static void release(demuxer_t *demuxer)
++{
++    if (demuxer) {
++        stream_t *stream = demuxer->stream;
++        uninit_audio(demuxer->audio->sh);
++        free_demuxer(demuxer);
++        free_stream(stream);
++    }
++}
++
++int mistervision_audio_url(const char *url)
++{
++    return url && !strncmp(url, "http://127.0.0.1:", 17);
++}
++
++static int interrupted(void *opaque)
++{
++    struct audio_job *job = opaque;
++    return job->generation &&
++           (job->generation != atomic_load(&generation) ||
++            GetTimer() - job->started >= 4000000);
++}
++
++static demuxer_t *prepare(const char *url, unsigned version)
++{
++    struct audio_job *job = calloc(1, sizeof(*job));
++    AVFormatContext *input = avformat_alloc_context();
++    AVDictionary *options = NULL;
++    demuxer_t *demuxer = NULL;
++    sh_audio_t *audio;
++
++    if (!job || !input)
++        goto done;
++    job->generation = version;
++    job->started = GetTimer();
++    input->interrupt_callback = (AVIOInterruptCB){interrupted, job};
++    av_dict_set(&options, "protocol_whitelist", "http,tcp", 0);
++    av_dict_set(&options, "rw_timeout", "5000000", 0);
++    /* Only ordinary audio containers. Playlist sources use the normal player. */
++    av_dict_set(&options, "format_whitelist",
++                "mp3,aac,flac,ogg,wav,aiff,mov,mp4,m4a,3gp,3g2,mj2,asf,matroska,webm,ape,wv,tta",
++                0);
++    if (avformat_open_input(&input, url, NULL, &options) < 0 ||
++        avformat_find_stream_info(input, NULL) < 0 || interrupted(job))
++        goto done;
++    demuxer = mistervision_audio_demux(input, url);
++    if (!demuxer)
++        goto done;
++    input = NULL;
++    /* The format context and its protocol copy share the callback argument. */
++    demuxer->stream->priv = job;
++    job = NULL;
++    audio = demuxer->audio->sh;
++    if (!mistervision_init_audio_codec(audio) || !audio->a_buffer_len) {
++        release(demuxer);
++        demuxer = NULL;
++    } else {
++        /* Once prepared, reads use FFmpeg's regular I/O timeout. */
++        ((struct audio_job *)demuxer->stream->priv)->generation = 0;
++    }
++
++done:
++    av_dict_free(&options);
++    avformat_close_input(&input);
++    free(job);
++    return demuxer;
++}
++
++static void *prepare_next(void *unused)
++{
++    (void)unused;
++    mp_msg_suppress_thread();
++    for (;;) {
++        char *url;
++        unsigned version;
++        demuxer_t *result;
++
++        pthread_mutex_lock(&lock);
++        while (!pending_url)
++            pthread_cond_wait(&work, &lock);
++        url = pending_url;
++        version = atomic_load(&generation);
++        pending_url = NULL;
++        pthread_mutex_unlock(&lock);
++
++        result = prepare(url, version);
++        pthread_mutex_lock(&lock);
++        if (result && version == atomic_load(&generation)) {
++            ready = result;
++            ready_url = url;
++            result = NULL;
++            url = NULL;
++        }
++        pthread_mutex_unlock(&lock);
++        release(result);
++        free(url);
++    }
++    return NULL;
++}
++
++void mistervision_audio_prepare(const char *url)
++{
++    char *copy;
++    demuxer_t *previous;
++    if (!mistervision_audio_url(url))
++        return;
++    if (!worker_started) {
++        pthread_t worker;
++        sigset_t signals, previous_mask;
++        int error;
++
++        /* MPlayer's process-level signal handler belongs to the playback thread. */
++        sigemptyset(&signals);
++        sigaddset(&signals, SIGINT);
++        sigaddset(&signals, SIGTERM);
++        sigaddset(&signals, SIGHUP);
++        sigaddset(&signals, SIGQUIT);
++        sigaddset(&signals, SIGPIPE);
++        /* Initialize the shared FFmpeg logging callback on the playback thread. */
++        init_avformat();
++        init_avcodec();
++        if (pthread_sigmask(SIG_BLOCK, &signals, &previous_mask))
++            return;
++        error = pthread_create(&worker, NULL, prepare_next, NULL);
++        pthread_sigmask(SIG_SETMASK, &previous_mask, NULL);
++        if (error)
++            return;
++        pthread_detach(worker);
++        worker_started = 1;
++    }
++    copy = strdup(url);
++    if (!copy)
++        return;
++
++    pthread_mutex_lock(&lock);
++    previous = ready;
++    ready = NULL;
++    free(ready_url);
++    ready_url = NULL;
++    free(pending_url);
++    pending_url = copy;
++    atomic_fetch_add(&generation, 1);
++    pthread_cond_signal(&work);
++    pthread_mutex_unlock(&lock);
++    release(previous);
++}
++
++demuxer_t *mistervision_audio_take(const char *url)
++{
++    demuxer_t *result;
++    int matches;
++    pthread_mutex_lock(&lock);
++    result = ready;
++    matches = result && url && !strcmp(url, ready_url);
++    ready = NULL;
++    free(ready_url);
++    ready_url = NULL;
++    free(pending_url);
++    pending_url = NULL;
++    atomic_fetch_add(&generation, 1);
++    pthread_mutex_unlock(&lock);
++    if (matches)
++        return result;
++    release(result);
++    return NULL;
++}
+--- /dev/null
++++ b/mistervision_audio.h
+@@ -0,0 +1,14 @@
++#ifndef MPLAYER_MISTERVISION_AUDIO_H
++#define MPLAYER_MISTERVISION_AUDIO_H
++
++struct AVFormatContext;
++struct demuxer;
++
++int mistervision_audio_url(const char *url);
++void mistervision_audio_prepare(const char *url);
++struct demuxer *mistervision_audio_take(const char *url);
++
++/* Takes ownership of the open FFmpeg input on success. */
++struct demuxer *mistervision_audio_demux(struct AVFormatContext *input, const char *url);
++
++#endif
+--- a/mp_core.h
++++ b/mp_core.h
+@@ -69,6 +69,7 @@
+ };
+ 
+ typedef struct MPContext {
++    int mistervision_gapless;
+     int osd_show_percentage;
+     int osd_function;
+     const ao_functions_t *audio_out;
+--- a/mp_msg.c
++++ b/mp_msg.c
+@@ -109,8 +109,17 @@
+ #endif
+ }
+ 
++static __thread int suppress_messages;
++
++void mp_msg_suppress_thread(void)
++{
++    suppress_messages = 1;
++}
++
+ int mp_msg_test(int mod, int lev)
+ {
++    if (suppress_messages)
++        return 0;
+     return lev <= (mp_msg_levels[mod] == -2 ? mp_msg_level_all + verbose : mp_msg_levels[mod]);
+ }
+ 
+--- a/mp_msg.h
++++ b/mp_msg.h
+@@ -139,6 +139,8 @@
+ 
+ void mp_msg_init(void);
+ void mp_msg_uninit(void);
++/* Suppress messages on a speculative audio preparation thread. */
++void mp_msg_suppress_thread(void);
+ int mp_msg_test(int mod, int lev);
+ 
+ #include "config.h"
+--- a/mplayer.c
++++ b/mplayer.c
+@@ -106,6 +106,7 @@
+ #include "metadata.h"
+ #include "mixer.h"
+ #include "mp_core.h"
++#include "mistervision_audio.h"
+ #include "mp_fifo.h"
+ #include "mp_msg.h"
+ #include "mp_strings.h"
+@@ -1327,7 +1328,7 @@
+         mpctx->mixer.afilter = NULL;
+         return 0;
+     }
+-    if (af_control_any_rev(sh_audio->afilter,
++    if (sh_audio->afilter && af_control_any_rev(sh_audio->afilter,
+                            AF_CONTROL_PLAYBACK_SPEED | AF_CONTROL_SET,
+                            &playback_speed)) {
+         new_srate = sh_audio->samplerate;
+@@ -2785,10 +2786,49 @@
+ /* This preprocessor directive is a hack to generate a mplayer-nomain.o object
+  * file for some tools to link against. */
+ #ifndef DISABLE_MAIN
++/* The app responds with an already prepared local source or "end". Keep
++ * this wait bounded so a disconnected controller cannot stall audio teardown. */
++static char *mistervision_next_audio(void)
++{
++    mp_cmd_t *cmd;
++    char *source = NULL;
++    mp_cmd_t *deferred[16];
++    int count = 0, i;
++    unsigned int start = GetTimer();
++    mp_msg(MSGT_GLOBAL, MSGL_INFO, "ANS_AUDIO_NEXT=1\n");
++    fflush(stdout);
++    do {
++        cmd = mp_input_get_cmd(5, 0, 0);
++        if (cmd) {
++            if (cmd->id == MP_CMD_MISTERVISION_AUDIO_NEXT) {
++                const char *arg = cmd->args[0].v.s;
++                if (mistervision_audio_url(arg))
++                    source = strdup(arg);
++                mp_cmd_free(cmd);
++                break;
++            }
++            if (cmd->id == MP_CMD_QUIT)
++                run_command(mpctx, cmd);
++            if (count < sizeof(deferred) / sizeof(deferred[0]))
++                deferred[count++] = cmd;
++            else
++                mp_cmd_free(cmd);
++        }
++    } while (GetTimer() - start < 100000);
++    for (i = 0; i < count; ++i) {
++        if (!source || !mp_input_queue_cmd(deferred[i]))
++            mp_cmd_free(deferred[i]);
++    }
++    return source;
++}
++
+ int main(int argc, char *argv[])
+ {
+     int opt_exit = 0; // Flag indicating whether MPlayer should exit without playing anything.
+     int profile_config_loaded;
++    int mv_audio_eof;
++    char *mv_audio_source = NULL;
++    demuxer_t *mv_prepared_audio = NULL;
+     int i;
+ 
+     common_preinit(&argc, &argv);
+@@ -3083,6 +3123,8 @@
+ // ******************* Now, let's see the per-file stuff ********************
+ 
+ play_next_file:
++
++    mv_audio_eof = 0;
+ 
+     // init global sub numbers
+     mpctx->global_sub_size = 0;
+@@ -3244,6 +3286,15 @@
+     }
+     mpctx->sh_audio = NULL;
+     mpctx->sh_video = NULL;
++
++    if (mv_prepared_audio) {
++        mpctx->demuxer = mv_prepared_audio;
++        mv_prepared_audio = NULL;
++        mpctx->stream = mpctx->demuxer->stream;
++        mpctx->file_format = mpctx->demuxer->file_format;
++        initialized_flags |= INITIALIZED_STREAM | INITIALIZED_ACODEC;
++        goto demuxer_ready;
++    }
+ 
+     current_module = "open_stream";
+     mpctx->stream  = open_stream(filename, 0, &mpctx->file_format);
+@@ -3437,6 +3488,7 @@
+         }
+     }
+ 
++demuxer_ready:
+     if (!mpctx->demuxer)
+         goto goto_next_file;
+     if (dvd_chapter > 1) {
+@@ -3776,8 +3828,10 @@
+             if (mpctx->sh_audio)
+                 if (!fill_audio_out_buffers())
+                     // at eof, all audio at least written to ao
+-                    if (!mpctx->sh_video)
++                    if (!mpctx->sh_video) {
++                        mv_audio_eof = 1;
+                         mpctx->eof = PT_NEXT_ENTRY;
++                    }
+ 
+             if (!mpctx->sh_video) {
+                 // handle audio-only case:
+@@ -4024,6 +4078,10 @@
+ 
+             if (rel_seek_secs || abs_seek_pos) {
+                 if (seek(mpctx, rel_seek_secs, abs_seek_pos) >= 0) {
++                    if (mpctx->mistervision_gapless && mv_audio_eof) {
++                        mv_audio_eof = 0;
++                        mpctx->eof = 0;
++                    }
+                     // Set OSD:
+                     if (!loop_seek) {
+                         if (!edl_decision)
+@@ -4114,6 +4172,28 @@
+                    (total_time_usage > 0.5) ? (total_frame_cnt / total_time_usage) : 0);
+     }
+ 
++    if (mpctx->mistervision_gapless && mv_audio_eof && mpctx->eof == PT_NEXT_ENTRY &&
++        mpctx->sh_audio && !mpctx->sh_video && mpctx->osd_function != OSD_PAUSE) {
++        char *next = mistervision_next_audio();
++        mv_prepared_audio = mistervision_audio_take(next);
++        if (mv_prepared_audio) {
++            mp_msg(MSGT_GLOBAL, MSGL_INFO, "ANS_AUDIO_CHANGED=1\n");
++            fflush(stdout);
++            // Leave PCM in the device while the next demuxer and codec initialize.
++            uninit_player(INITIALIZED_ALL - (INITIALIZED_INPUT | INITIALIZED_AO));
++            free(mv_audio_source);
++            filename = mv_audio_source = next;
++            mpctx->eof = 0;
++            goto play_next_file;
++        }
++        free(next);
++    }
++    if (mv_audio_source) {
++        free(mv_audio_source);
++        filename = NULL;
++        exit_player_with_rc(mv_audio_eof ? EXIT_EOF : EXIT_ERROR, !mv_audio_eof);
++    }
++
+     // time to uninit all, except global stuff:
+     uninit_player(INITIALIZED_ALL - (INITIALIZED_GUI + INITIALIZED_INPUT + (fixed_vo ? INITIALIZED_VO : 0)));
+ 

@@ -2,6 +2,10 @@
 
 Selecting a track within an album starts album playback and advances in order, including across pages. Shoulder buttons or brackets change tracks immediately. Left/Right or J/L seek ten seconds. Up/Down toggles controls. Open pauses or resumes and briefly shows the matching icon in the upper right, and Back returns to the album while the song keeps playing. See [playback controls](GO_PLAYBACK.md#playback-controls).
 
+## Gapless playback on MiSTer
+
+Natural playback can continue between album tracks and prepared music queue entries without closing the audio device. While the current track plays, MPlayer opens one upcoming track through the selected server and decodes its first samples. On MiSTer, music uses the FPGA audio queue to time the track display and keep the delay on stop short. Repeat and shuffle update the upcoming track, while manual track changes use the normal player handoff. If the next stream is late or fails to start during the handoff, the queue opens the next track in a fresh player. Gaps encoded into the source audio remain audible.
+
 ## Browsing an album during playback
 
 At the music library root, press Y on the controller or O on the keyboard to switch between artists and albums. MiSTerVision remembers the view across launches. Inside an album, the same button plays the whole album from the first track in disc and track order. Follow the on-screen hint if your controller uses a different mapping.

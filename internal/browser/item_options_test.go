@@ -101,7 +101,7 @@ func TestMusicOptionsIgnoreCanceledQueueResult(t *testing.T) {
 	if !s.options.busy {
 		t.Fatal("expected paged lookup")
 	}
-	r := musicOptionsResult{generation: s.options.generation, connection: s.connection.generation, items: []media.Item{{ID: "first", Type: "Audio"}}}
+	r := musicOptionsResult{generation: s.options.generation, connection: s.connection.generation, queue: localMusicQueue{items: []media.Item{{ID: "first", Type: "Audio"}}}}
 	s.dispatchKey(control.Back)
 	if r.apply(s) || s.playbackQueue.active {
 		t.Fatal("closed menu adopted stale queue")

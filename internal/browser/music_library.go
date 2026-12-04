@@ -1,15 +1,11 @@
 package browser
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"time"
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
-	"mistervision/internal/remote"
-	"mistervision/internal/rendering"
 	"mistervision/internal/serverstate"
 )
 
@@ -33,40 +29,60 @@ const (
 	playAlbum    = "Play Album"
 )
 
-// musicShortcut names the direct action for the current library depth. At the
-// root the action always switches views, even when an album row is selected.
-func (s *browserSession) musicShortcut() string {
-	if !s.inMusicLibrary() || s.model.Current().Detail != nil {
+type musicLibraryAction uint8
+
+const (
+	noMusicAction musicLibraryAction = iota
+	browseAlbums
+	browseArtists
+	playCurrentAlbum
+)
+
+func (a musicLibraryAction) label() string {
+	switch a {
+	case browseAlbums:
+		return byAlbums
+	case browseArtists:
+		return byArtists
+	case playCurrentAlbum:
+		return playAlbum
+	default:
 		return ""
 	}
+}
+
+// musicAction selects the shortcut by view. At the library root it always
+// changes views, even when an album row is selected.
+func (s *browserSession) musicAction() musicLibraryAction {
 	v := s.model.Current()
+	if !s.inMusicLibrary() || v.Detail != nil {
+		return noMusicAction
+	}
 	if len(s.model.Stack) == 2 {
 		if v.Location.Kind == "library-albums" {
-			return byArtists
+			return browseArtists
 		}
-		return byAlbums
+		return browseAlbums
 	}
 	if item := v.Item(); item != nil && (item.Type == "MusicAlbum" || v.Location.Kind == "album-tracks") {
-		return playAlbum
+		return playCurrentAlbum
 	}
-	return ""
+	return noMusicAction
 }
 
 func (s *browserSession) handleMusicLibraryKey(key control.Action) bool {
-	if !s.inMusicLibrary() || s.model.Current().Detail != nil {
+	if key != control.MusicBrowse && (key != control.Options || s.controls.Name(control.MusicBrowse) != "") {
 		return false
 	}
-	if key == control.MusicBrowse || (key == control.Options && s.controls.Name(control.MusicBrowse) == "") {
-		switch action := s.musicShortcut(); action {
-		case byArtists, byAlbums:
-			s.switchMusicView(action == byAlbums)
-			return true
-		case playAlbum:
-			s.loadAlbum()
-			return true
-		}
+	switch action := s.musicAction(); action {
+	case browseArtists, browseAlbums:
+		s.switchMusicView(action == browseAlbums)
+	case playCurrentAlbum:
+		s.loadAlbum()
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // returnToAlbum keeps local album playback running behind its original list.
@@ -189,47 +205,29 @@ func (s *browserSession) loadAlbum() {
 	s.options.close()
 	s.options.visible = true
 	s.options.page = musicAlbumLookup
-	ctx, gen, conn := s.optionsRequest(messageQueueLoading)
-	client := s.client
-	go func() {
-		items, err := client.AudioQueue(ctx, loc)
-		if err == nil && len(items) == 0 {
-			err = errors.New("empty album")
-		}
-		s.send(s.ctx, albumTracksResult{gen, conn, items, err})
-	}()
+	s.requestMusicQueue(loc, 0)
 }
 
-type albumTracksResult struct {
-	generation, connection int
-	items                  []media.Item
-	err                    error
-}
-
-func (r albumTracksResult) apply(s *browserSession) bool {
-	o := &s.options
-	if o.page != musicAlbumLookup || !o.visible || o.generation != r.generation || r.connection != s.connection.generation {
-		return false
-	}
-	if r.err != nil {
-		o.close()
-		s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: playAlbum, Text: requestFailure(messageQueueOptionsFailed, r.err), Until: time.Now().Add(6 * time.Second)}}
-		if errors.Is(r.err, media.ErrUnauthorized) {
-			s.requireSignIn(r.err)
+// startAlbum opens the resolved album at its first occurrence.
+func (s *browserSession) startAlbum(queue localMusicQueue) {
+	v := s.model.Current()
+	if v.Location.Kind != "album-tracks" {
+		album := v.Item()
+		if album == nil || album.Type != "MusicAlbum" {
+			return
 		}
-		return true
+		total := len(queue.items)
+		s.model.Stack = append(s.model.Stack, View{
+			Title:    v.Title + " / " + album.Name,
+			Location: media.Location{Kind: "album-tracks", ParentID: album.ID, Collection: "music"},
+			Page:     media.Page{Items: queue.items, TotalRecordCount: &total},
+		})
 	}
-	o.close()
-	// Play Album can start on the album index. Retain its track list beneath the player.
-	if v := s.model.Current(); v.Location.Kind != "album-tracks" {
-		if album := v.Item(); album != nil && album.Type == "MusicAlbum" {
-			total := len(r.items)
-			s.model.Stack = append(s.model.Stack, View{Title: v.Title + " / " + album.Name, Location: media.Location{Kind: "album-tracks", ParentID: album.ID, Collection: "music"}, Page: media.Page{Items: r.items, TotalRecordCount: &total}})
-		}
-	}
-	var start int64
-	s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow, Position: &start}, r.items)
-	return true
+	s.openQueueView()
+	q := &s.playbackQueue
+	q.replaceLocal(queue, 0)
+	q.radio, q.paused = "", false
+	s.startSelectedQueueItem(nil)
 }
 
 func (s *browserSession) restoreMusicView() {

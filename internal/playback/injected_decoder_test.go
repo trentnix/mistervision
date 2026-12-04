@@ -57,7 +57,7 @@ func TestInjectedDecoderLaunchesAndOwnsFeedback(t *testing.T) {
 	if err := <-process.done; err != nil {
 		t.Fatal(err)
 	}
-	if len(process.positions) != 1 || <-process.positions != 12.5 {
+	if len(process.progress) != 1 || (<-process.progress).Position != 12.5 {
 		t.Fatal("playback did not consume the injected decoder's feedback")
 	}
 }

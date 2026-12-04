@@ -12,6 +12,8 @@ Music playback offers repeat and shuffle. The album list marks the playing track
 
 Both providers support discovery, saved connections, user switching, Continue Watching, movie and episode playback, resume, seeking, audio and subtitle selection, picture modes, music, photos, collections, and playlists. Plex Home includes avatars, PINs, and sign-out. Plex tuner Live TV includes captions and alternate audio when available. Album and playlist playback can advance through entries. Playlist support does not include an editor.
 
+The development build adds [gapless music playback on MiSTer](GO_MUSIC.md#gapless-playback-on-mister) for prepared tracks from either provider. Desktop playback uses the existing track transitions.
+
 Both providers now supply current and next Live TV programs through the shared channel-list guide. Valid cached listings appear immediately on return while the server refreshes them. Channel logos and friendly Plex guide names appear when available. See [Live TV listings](GO_BROWSING.md#live-tv-listings).
 
 The interface supports progressive and interlaced CRT output, HDMI framebuffer scaling, automatic or explicit display aspect, and full-width widescreen backgrounds. v1.6.0 extends the carousel across widescreen displays and improves music presentation and background persistence. Music no longer shows separate audio meters. Single-season shows open directly to episodes, and season lists show episode counts when supplied. These are implemented behaviors, not remaining gaps.
@@ -85,7 +87,7 @@ Plex documents [library controls](https://support.plex.tv/articles/200392126-usi
 | --- | --- | --- |
 | [Plex remote control (#21)](https://github.com/trentnix/mistervision/issues/21) | Receiver prototype is blocked by stale Plex Web timelines through the PMS proxy. Plex music queues and broader controller compatibility remain unfinished. | [Investigation](https://github.com/trentnix/mistervision/blob/feat/plex-companion-prototype/docs/GO_REMOTE.md#plex-video-control) |
 | Live TV timeshifting | No supported pause buffer, rewind, or catch-up playback. | [Live TV](https://support.plex.tv/articles/115007689648-watching-live-tv/) |
-| Plexamp music features | No gapless track handoff, loudness leveling, Sweet Fades, lyrics display, or sonic/radio discovery. Album playback, whole-library shuffle, visuals, and existing smart playlists already work. | [Plexamp](https://www.plex.tv/plexamp/), [music features](https://support.plex.tv/articles/202526943-plex-free-vs-paid/) |
+| Plexamp music features | Remaining Plexamp features include loudness leveling, Sweet Fades, lyrics display, and sonic/radio discovery. Album playback, whole-library shuffle, visuals, and existing smart playlists already work. | [Plexamp](https://www.plex.tv/plexamp/), [music features](https://support.plex.tv/articles/202526943-plex-free-vs-paid/) |
 | Relay fallback | Reachable local and remote server addresses work. Plex's indirect relay transport does not. | [Relay](https://support.plex.tv/articles/216766168-accessing-a-server-through-relay/) |
 | Watchlist and cloud Lists | No Universal Watchlist or Plex cloud Lists. Those are distinct from supported server playlists and collections. | [Watchlist](https://support.plex.tv/articles/universal-watchlist/), [Lists](https://support.plex.tv/articles/lists/) |
 | Plex online services | No Discover streaming-service integration, Plex free streaming catalog, online Live TV, rentals, or purchases. | [Watchlist and Discover](https://support.plex.tv/articles/universal-watchlist/), [Plex services](https://support.plex.tv/articles/202526943-plex-free-vs-paid/) |
@@ -122,7 +124,7 @@ Plex guide information has been tested with the maintainer’s server on MiSTer.
 
 Plex remote control stays parked until the forum response or new evidence provides a supported route. Before merging, normal-browser pause, seek, resume, timeline updates, session ownership, and cleanup must pass without injected headers or private browser preferences. Reliable video control is a prerequisite for broader Plex remote queues and media types.
 
-Source-version selection, multi-file movies, trailers/extras, photo controls, manual server entry, and Relay support have no assigned priority. Gapless music needs a separate decoder-handoff design and performance review for either provider. Jellyfin SyncPlay needs multi-device timing tests.
+Source-version selection, multi-file movies, trailers/extras, photo controls, manual server entry, and Relay support have no assigned priority. Jellyfin SyncPlay needs multi-device timing tests.
 
 Offline downloads, Plex cloud services, social features, server administration, native HD decoding and HDR, and Plexamp's radio and sonic features have no implementation commitment. In-app screenshots and exact copies of the C music visualizers remain out of scope.
 

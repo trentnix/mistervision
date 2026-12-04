@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"mistervision/internal/media"
 	"mistervision/internal/musicviz"
 	"mistervision/internal/ui"
+	"mistervision/internal/videoout"
 )
 
 func TestWideMusicEffectsAndGeometry(t *testing.T) {
@@ -237,16 +239,71 @@ func TestMusicInfoFitsBothCRTLayouts(t *testing.T) {
 		}
 		want := []string{"Boards of Canada", `"Roygbiv"`, "Music Has the Right to Children"}
 		for i, text := range want {
-			label := p.listText(text, 592, 16, 0xffffff, true)
+			label := p.headingText(text, 592, 16, 1, 0xffffff)
 			if !bytes.Equal(lines[i].Pix, label.Pix) {
 				t.Fatalf("metadata order or style differs for %q", text)
 			}
 		}
 		p.scene.Content.Detail.Artists = nil
 		p.scene.Content.Detail.Album = ""
-		if got := len(p.musicInfo()); got != 1 {
-			t.Fatalf("empty metadata left blank rows: %d", got)
+		if got := p.musicInfo(); got[0] != nil || got[1] == nil || got[2] != nil {
+			t.Fatal("only the title should have a label when artist and album are missing")
 		}
+	}
+}
+
+func TestMusicTitleBaselineAndDecoderDuration(t *testing.T) {
+	for _, geometry := range []struct {
+		w, h, logical int
+		aspect        float64
+	}{{640, 240, 240, 4. / 3}, {640, 480, 240, 4. / 3}, {960, 720, 288, 16. / 9}} {
+		t.Run(fmt.Sprintf("%dx%d", geometry.w, geometry.h), func(t *testing.T) {
+			r := NewRendererForRaster(geometry.w, geometry.h)
+			r.SetDisplayAspect(geometry.aspect)
+			item := &media.Item{Type: "Audio", Name: "Closer"}
+			s := Scene{Audio: true, Content: Content{Detail: item}, Playback: PlaybackPresentation{Active: true, Audio: true, PositionTicks: 300000000}}
+			// The opening quote has the same glyph and horizontal location in
+			// each label. Its occupied rows must also remain the same.
+			quoteRows := func(f videoout.Frame) []int {
+				var rows []int
+				left := (f.UIWidth-geometry.w)/2 + 27*geometry.w/640
+				right := left + max(2, 3*geometry.w/640)
+				for y := range f.UIHeight {
+					for x := left; x < right; x++ {
+						at := (y*f.UIWidth + x) * 4
+						if f.UI[at] > 150 && f.UI[at+1] > 150 && f.UI[at+2] > 150 {
+							rows = append(rows, y)
+							break
+						}
+					}
+				}
+				return rows
+			}
+			before := r.Render(640, geometry.logical, s)
+			values := quoteRows(before)
+			if len(values) == 0 {
+				t.Fatal("title quote not visible")
+			}
+			baseline := bytes.Clone(before.UI)
+			s.Playback.DurationTicks = 600000000
+			item.Name = "The Warning"
+			after := r.Render(640, geometry.logical, s)
+			if got := quoteRows(after); !slices.Equal(got, values) {
+				t.Fatalf("title quote moved: %v to %v", values, got)
+			}
+			// Only an effective duration can color the bottom progress bar.
+			x := (after.UIWidth-geometry.w)/2 + geometry.w/4
+			filled := false
+			for y := after.UIHeight * 4 / 5; y < after.UIHeight; y++ {
+				at := (y*after.UIWidth + x) * 4
+				if bytes.Equal(baseline[at:at+3], []byte{0x30, 0x30, 0x30}) && !bytes.Equal(after.UI[at:at+3], baseline[at:at+3]) {
+					filled = true
+				}
+			}
+			if !filled {
+				t.Fatal("decoder duration did not fill the progress bar")
+			}
+		})
 	}
 }
 

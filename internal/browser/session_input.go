@@ -166,7 +166,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 		return s.handleSetupKey(key)
 	}
 	if key == control.Back && s.remoteRequests.resolving {
-		s.remoteRequests.cancelAll()
+		s.cancelQueueRequests()
 	}
 	return s.handleBrowseKey(key)
 }
@@ -243,6 +243,10 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 		case control.MusicBrowse, control.Options:
 			return false
 		}
+	}
+	if key == control.Open && s.controller.running && s.controller.stoppedByUser {
+		// A stopping decoder still owns audio or video output.
+		return false
 	}
 	if s.handleMusicLibraryKey(key) {
 		return true

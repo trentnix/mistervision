@@ -52,6 +52,19 @@ func (l *selectionLoader) musicCover(ctx context.Context, item media.Item) (imag
 	return l.musicImage(ctx, candidates, "Primary")
 }
 
+// cachedAlbumCover returns only the preferred cover when the metadata names an
+// album. A cached track sleeve would otherwise flash before the album resolves.
+func (l *selectionLoader) cachedAlbumCover(item media.Item) image.Image {
+	if item.AlbumPrimaryImageTag == "" {
+		return nil
+	}
+	return l.artwork.Cached(musicPrimaryItem(media.MusicArtRef{ID: item.AlbumID, PrimaryTag: item.AlbumPrimaryImageTag}), "Primary")
+}
+
+func musicPrimaryItem(ref media.MusicArtRef) media.Item {
+	return media.Item{ID: ref.ID, ImageTags: map[string]string{"Primary": ref.PrimaryTag}}
+}
+
 // musicBackdrop uses the inherited backdrop first. Some servers only publish
 // the landscape image on the artist record.
 func (l *selectionLoader) musicBackdrop(ctx context.Context, item media.Item) (image.Image, error) {
@@ -80,7 +93,7 @@ func (l *selectionLoader) musicImage(ctx context.Context, candidates []media.Mus
 			continue
 		}
 		seen[ref.ID] = true
-		candidate := media.Item{ID: ref.ID, ImageTags: map[string]string{"Primary": ref.PrimaryTag}}
+		candidate := musicPrimaryItem(ref)
 		var err error
 		if kind == "Backdrop" || ref.PrimaryTag == "" {
 			candidate, err = l.client.Details(ctx, ref.ID)

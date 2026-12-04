@@ -22,7 +22,7 @@ type playerProcess struct {
 	commands     io.WriteCloser
 	writer       *os.File
 	source       *mediaSource
-	positions    chan float64
+	progress     chan playerapi.Feedback
 	levels       chan AudioLevels
 	buffering    chan bool
 	videoStarted chan struct{}
@@ -51,7 +51,7 @@ func startProcess(ctx context.Context, executable string, args []string, source 
 	}
 	cmd.WaitDelay = 2 * time.Second
 	cmd.ExtraFiles = []*os.File{reader}
-	p := &playerProcess{decoder: decoder, cmd: cmd, writer: writer, source: source, positions: make(chan float64, 16), buffering: make(chan bool, 16), done: make(chan error, 1), copyDone: make(chan struct{})}
+	p := &playerProcess{decoder: decoder, cmd: cmd, writer: writer, source: source, progress: make(chan playerapi.Feedback, 16), buffering: make(chan bool, 16), done: make(chan error, 1), copyDone: make(chan struct{})}
 	p.videoStarted = make(chan struct{}, 1)
 	p.videoFormat = make(chan media.VideoFormat, 1)
 	p.levels = make(chan AudioLevels, 1)

@@ -34,6 +34,19 @@ func (q *playbackQueue) replace(items []media.Item, index int) {
 	q.queue.Replace(q.remember(items), index)
 }
 
+// replaceLocal installs a queue and maps occurrence keys back to listing rows.
+func (q *playbackQueue) replaceLocal(catalog localMusicQueue, index int) {
+	q.replace(catalog.items, index)
+	q.localRows = make(map[string]int, len(catalog.items))
+	for i := range catalog.items {
+		row := i
+		if catalog.rows != nil {
+			row = catalog.rows[i]
+		}
+		q.localRows[q.queue.EntryAt(i).Key] = row
+	}
+}
+
 // remember indexes metadata once while preserving duplicate queue occurrences.
 func (q *playbackQueue) remember(items []media.Item) []string {
 	if q.items == nil {
@@ -75,12 +88,11 @@ func (s *browserSession) adoptLocalQueue() {
 			}
 		}
 	}
-	q.replace(items, index)
-	if len(rows) == len(items) {
-		q.localRows = make(map[string]int, len(rows))
-		for i, entry := range q.queue.Snapshot().Entries {
-			q.localRows[entry.Key] = rows[i]
-		}
+	catalog := localMusicQueue{items: items, rows: rows}
+	if rows == nil {
+		q.replace(items, index)
+	} else {
+		q.replaceLocal(catalog, index)
 	}
 	if wasShuffle {
 		if q.radio == "" {
@@ -88,12 +100,46 @@ func (s *browserSession) adoptLocalQueue() {
 		}
 		s.shuffle = shuffleQueue{}
 	}
+	s.activatePlayingQueue()
+}
+
+func (s *browserSession) adoptQueue(catalog localMusicQueue, index int) {
+	s.playbackQueue.replaceLocal(catalog, index)
+	s.activatePlayingQueue()
+}
+
+func (s *browserSession) activatePlayingQueue() {
+	q, item := &s.playbackQueue, s.controller.item
 	q.active = true
 	q.returnDepth = len(s.model.Stack)
 	if item.Type == "Audio" || media.IsLive(item) {
 		q.returnDepth = max(1, q.returnDepth-1)
 	}
 	s.publishRemoteQueue()
+}
+
+// openQueueView adds a player view for queues started from a catalog.
+func (s *browserSession) openQueueView() {
+	q := &s.playbackQueue
+	if !q.active {
+		q.returnDepth = len(s.model.Stack)
+		q.active = true
+		s.model.Stack = append(s.model.Stack, View{})
+	}
+}
+
+func (s *browserSession) startSelectedQueueItem(offset *int64) {
+	s.playbackQueue.start = offset
+	s.about.Visible = false
+	s.model.ExitConfirm = false
+	s.requests.cancel()
+	s.model.Generation++
+	s.media.cancel()
+	s.media.generation++
+	s.media.pending = false
+	s.media.queued = nil
+	s.shuffle = shuffleQueue{}
+	s.switchQueueItem()
 }
 
 // switchQueueItem stops the old decoder before handing off to the selected entry.
@@ -118,6 +164,20 @@ func (s *browserSession) startQueueItem() {
 		return
 	}
 	q.switching = false
+	s.showQueueItem(item)
+	start := q.start
+	q.start = nil
+	if start == nil {
+		zero := int64(0)
+		start = &zero
+	}
+	s.publishRemoteQueue()
+	s.startItemPlayback(item, start, q.paused)
+}
+
+// showQueueItem updates navigation and artwork for a decoder start or handoff.
+func (s *browserSession) showQueueItem(item media.Item) {
+	q := &s.playbackQueue
 	if q.albumList && (item.Type != "Audio" || item.AlbumID != "" && item.AlbumID != s.model.Current().Location.ParentID) {
 		s.reopenAlbumPlayer(item)
 	}
@@ -138,18 +198,8 @@ func (s *browserSession) startQueueItem() {
 		}
 		s.model.Current().Detail = &item
 		s.model.Current().Title = item.Name
-		s.model.EndMusicQueue()
-		s.selection.key = ""
 		s.loadSelection()
 	}
-	start := q.start
-	q.start = nil
-	if start == nil {
-		zero := int64(0)
-		start = &zero
-	}
-	s.publishRemoteQueue()
-	s.startItemPlayback(item, start, q.paused)
 }
 
 // moveQueue advances according to repeat and shuffle settings. Natural marks EOF.
@@ -163,6 +213,7 @@ func (s *browserSession) moveQueue(direction int, natural bool) bool {
 	if !q.active || !q.queue.Move(direction, natural) {
 		return false
 	}
+	s.cancelShuffleRefill()
 	q.start = nil
 	q.paused = false
 	s.switchQueueItem()
@@ -188,7 +239,7 @@ func (s *browserSession) queueEnded(event PlaybackEvent) bool {
 
 // stopMusicOrVideoQueue also cancels a pending whole-library shuffle refill.
 func (s *browserSession) stopMusicOrVideoQueue() {
-	s.remoteRequests.cancelAll()
+	s.cancelQueueRequests()
 	if s.media.pending {
 		s.media.cancel()
 		s.media.generation++

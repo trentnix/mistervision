@@ -72,7 +72,7 @@ func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int6
 		s.options.close()
 	}
 	if !s.playbackQueue.active {
-		s.remoteRequests.cancelAll()
+		s.cancelQueueRequests()
 	}
 	if !s.message.preserveOnPlayback {
 		s.message = browserMessage{}
@@ -92,7 +92,7 @@ func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int6
 	s.loadSegments(selected)
 	s.preparePostPlay(selected)
 	s.media.paused = false
-	s.publishLocalQueue()
+	s.prepareLocalQueue()
 	s.media.nextTrack = 0
 	s.model.Notice = ""
 }
@@ -100,6 +100,9 @@ func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int6
 // handlePlayback applies decoder feedback, then handles item completion.
 // Seek handoffs stay inside the controller and do not advance queues.
 func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
+	if event.Kind == PlaybackAudioChanged {
+		return s.applyAudioChange(event)
+	}
 	if event.Kind == PlaybackCleanupDone {
 		s.controller.Handle(event, time.Now())
 		// A stopped item can become visible before its resume save completes.

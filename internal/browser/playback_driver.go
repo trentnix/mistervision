@@ -6,6 +6,7 @@ import (
 
 	"mistervision/internal/media"
 	"mistervision/internal/playback"
+	"mistervision/internal/player"
 	"mistervision/internal/sound"
 	"mistervision/internal/videoout"
 )
@@ -40,6 +41,19 @@ func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *
 	request := playback.Request{
 		Item: item, StartTicks: offset, Start: gate,
 		AsyncCleanup: cleanup, Controls: controls,
+	}
+	if item.Type == "Audio" {
+		request.Callbacks.AudioDuration = func(ticks int64) {
+			d.send(PlaybackEvent{Kind: PlaybackAudioDuration, ID: id, Ticks: ticks})
+		}
+	}
+	var nextAudio chan playback.AudioEntry
+	if _, ok := d.config.AudioDecoder.(player.AudioContinuation); ok && item.Type == "Audio" {
+		nextAudio = make(chan playback.AudioEntry, 1)
+		request.NextAudio = nextAudio
+		request.Callbacks.AudioChanged = func(key string, item media.Item) {
+			d.send(PlaybackEvent{Kind: PlaybackAudioChanged, ID: id, Key: key, Item: item})
+		}
 	}
 	request.Callbacks.Levels = func(levels playback.AudioLevels) {
 		select {
@@ -94,5 +108,5 @@ func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *
 		resumeSounds()
 		d.send(PlaybackEvent{Kind: PlaybackEnded, ID: id, Err: err})
 	}()
-	return playbackProcess{controls: controls, id: id, cancel: stop, done: finished, cleanup: cleanup}
+	return playbackProcess{controls: controls, nextAudio: nextAudio, id: id, cancel: stop, done: finished, cleanup: cleanup}
 }

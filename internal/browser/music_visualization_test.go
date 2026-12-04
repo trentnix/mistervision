@@ -230,3 +230,33 @@ func TestMusicSpinningRequiresCoverNotBackdrop(t *testing.T) {
 		t.Fatal("unavailable configured default did not fall back safely")
 	}
 }
+
+func TestMusicAssetLoaderLoadsEffectiveFallback(t *testing.T) {
+	s := setupMusicSession(t)
+	s.ctx = t.Context()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "fallback.png"), artPNG(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"default_background":"Spinning","backgrounds":[{"name":"Spinning","type":"spinning"},{"name":"Fallback","type":"image","files":["fallback.png"]}]}`
+	library, err := musicviz.ParsePresets(settings.Section{Path: filepath.Join(dir, "settings.json"), Data: []byte(data)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.music.library = library
+	s.music.index = library.Index("Spinning")
+	fallback := s.music.backgroundIndex(false, false, false)
+	if fallback != library.Index("Fallback") || library.Ready(fallback) {
+		t.Fatal("fixture did not select the unloaded fallback")
+	}
+	s.loadMusicAssets(fallback)
+	select {
+	case result := <-s.events:
+		result.apply(s)
+	case <-time.After(2 * time.Second):
+		t.Fatal("effective fallback never loaded")
+	}
+	if !s.music.library.Ready(fallback) || s.music.index != library.Index("Spinning") || s.music.error != "" {
+		t.Fatal("fallback did not load without replacing the configured preference")
+	}
+}

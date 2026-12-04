@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"mistervision/internal/artwork"
 	"mistervision/internal/jellyfin"
 	"mistervision/internal/media"
 )
@@ -133,5 +134,35 @@ func TestPlaybackCoverFallbackOrder(t *testing.T) {
 				t.Fatalf("got image=%t, err=%v, requests=%v", im != nil, err, requests)
 			}
 		})
+	}
+}
+
+func TestMusicSelectionUsesCachedAlbumCoverBeforeTrackSleeve(t *testing.T) {
+	s := listeningInLibrary(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.ctx = ctx
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	s.client = jellyfin.NewClient(jellyfin.Config{Server: server.URL}, jellyfin.Session{})
+	s.selection.loader = newSelectionLoader(s.client, 640, 240, selectionCaches{})
+	track := s.model.Current().Detail
+	track.AlbumID = "album"
+	track.AlbumPrimaryImageTag = "album-tag"
+	track.ImageTags = map[string]string{"Primary": "track-tag"}
+	sleeve := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	cover := image.NewRGBA(image.Rect(0, 0, 1, 2))
+	s.selection.loader.artwork.Restore(ctx, []artwork.Cover{{ID: track.ID, Tag: "track-tag", Image: sleeve}})
+	s.loadSelection()
+	if s.selection.current.artwork.Primary != nil || !s.selection.coverPending {
+		t.Fatal("cached track sleeve was shown before resolving the album cover")
+	}
+	s.selection.loader.artwork.Restore(ctx, []artwork.Cover{{ID: track.AlbumID, Tag: "album-tag", Image: cover}})
+	s.selection.key = ""
+	s.loadSelection()
+	if s.selection.current.artwork.Primary != cover || s.selection.coverPending {
+		t.Fatal("cached album cover was not shown immediately")
 	}
 }

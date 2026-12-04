@@ -3,9 +3,12 @@ package mplayer
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
+	"testing"
+
 	"mistervision/internal/media"
 	"mistervision/internal/player"
-	"testing"
 )
 
 func TestDecoderInputFormat(t *testing.T) {
@@ -60,5 +63,33 @@ func TestElapsedPositionUsesEachStreamsStartTime(t *testing.T) {
 				t.Fatalf("positions = %v, want [%v]", positions, tc.want)
 			}
 		})
+	}
+}
+
+func TestDurationFollowsAudioPositionsAcrossHandoffs(t *testing.T) {
+	var lengths, positions []float64
+	w := (Decoder{}).Feedback(func(value player.Feedback) {
+		if value.Kind == player.FeedbackPosition {
+			lengths = append(lengths, value.Duration)
+			positions = append(positions, value.Position)
+		}
+	})
+	_, _ = fmt.Fprintln(w, strings.Join([]string{
+		"ID_START_TIME=0.02", "ID_LENGTH=262.21", "ANS_TIME_POSITION=2", "ANS_AUDIO_NEXT=1",
+		// The direct FPGA output identifies the new file before announcing it.
+		"ID_START_TIME=12.25", "ID_LENGTH=344.33", "ANS_AUDIO_CHANGED=1", "ANS_TIME_POSITION=12.3",
+		// ALSA announces the handoff before identifying the new file.
+		"ANS_AUDIO_NEXT=1", "ANS_AUDIO_CHANGED=1", "ID_START_TIME=9.35", "ID_LENGTH=218.66", "ANS_TIME_POSITION=9.4",
+		"ANS_AUDIO_NEXT=1", "ANS_AUDIO_CHANGED=1", "ID_START_TIME=unknown", "ID_LENGTH=NaN", "ANS_TIME_POSITION=0.1",
+		"ID_LENGTH=Inf", "ANS_TIME_POSITION=1", "ID_LENGTH=-1", "ANS_TIME_POSITION=2",
+	}, "\n"))
+	want := []float64{262.21, 344.33, 218.66, 0, 0, 0}
+	if !slices.Equal(lengths, want) {
+		t.Fatalf("durations = %v, want %v", lengths, want)
+	}
+	for i, want := range []float64{1.98, .05, .05, .1, 1, 2} {
+		if math.Abs(positions[i]-want) > .000001 {
+			t.Fatalf("position %d = %v, want %v", i, positions[i], want)
+		}
 	}
 }

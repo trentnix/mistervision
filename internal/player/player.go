@@ -63,6 +63,15 @@ type Control struct {
 	Signal func(syscall.Signal) error
 }
 
+// AudioContinuation optionally keeps the audio output open across natural EOF.
+// PrepareAudio opens and primes the upcoming source while the current track plays.
+// After EnableAudioContinuation, FeedbackAudioNext requests an immediate reply.
+type AudioContinuation interface {
+	EnableAudioContinuation(Control) error
+	PrepareAudio(Control, string) error
+	ContinueAudio(Control, string) error // An empty source ends playback.
+}
+
 // AudioSeeker optionally seeks a direct audio source without replacing it.
 // Video seeking remains a playback-session concern.
 type AudioSeeker interface {

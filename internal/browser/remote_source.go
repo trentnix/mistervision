@@ -40,7 +40,7 @@ func (s *browserSession) stopRemote() {
 	}
 	s.remote.generation++
 	s.remote.source = nil
-	s.remoteRequests.cancelAll()
+	s.cancelQueueRequests()
 	s.playbackQueue = playbackQueue{}
 }
 

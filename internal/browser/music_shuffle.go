@@ -44,6 +44,17 @@ func (s *browserSession) fetchShuffle() {
 	}()
 }
 
+// cancelShuffleRefill prevents an outstanding random batch from replacing a
+// different track selected while the batch was loading.
+func (s *browserSession) cancelShuffleRefill() {
+	if s.playbackQueue.radio != "" && s.media.pending {
+		s.media.cancel()
+		s.media.generation++
+		s.media.pending = false
+		s.shuffle = shuffleQueue{}
+	}
+}
+
 func (s *browserSession) handleShuffle(r shuffleResult) bool {
 	if r.generation != s.media.generation {
 		return false
@@ -85,7 +96,7 @@ func (s *browserSession) handleShuffle(r shuffleResult) bool {
 		}
 		q.replace(append(history, items...), next)
 		s.shuffle = shuffleQueue{}
-		q.paused = false
+		q.paused = s.media.paused
 		s.switchQueueItem()
 		return true
 	}

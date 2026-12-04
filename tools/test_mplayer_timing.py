@@ -1,5 +1,6 @@
-"""Exercise private MPlayer timing and paused-overlay behavior."""
+"""Exercise private MPlayer audio, video, and paused-overlay timing."""
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -140,6 +141,43 @@ int main(void) {
             binary = work / "timing"
             subprocess.run(["cc", "-fsanitize=undefined", str(test), "-lm", "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
+
+    def test_short_audio_successor_can_finish_after_hardware_drains(self):
+        patch = (ROOT / "docker/mplayer_music_output.patch").read_text()
+        match = re.search(r"^\+(int mistervision_audio_boundary_reached\(.*?^\+})", patch, re.M | re.S)
+        self.assertIsNotNone(match)
+        boundary_code = match[1].replace("\n+", "\n")
+        program = """
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+#define RAM_WORD_BYTES 8
+static uint64_t written;
+static int pending;
+static int queued_bytes(int *position) { return pending; }
+""" + boundary_code + """
+int main(void) {
+    written = 1000;
+    pending = 24;
+    assert(!mistervision_audio_boundary_reached(1000, 0));
+    assert(mistervision_audio_boundary_reached(976, 0));
+    /* The resampler still holds frames at the boundary. Do not announce
+     * while a complete word remains queued, even at decoder EOF. */
+    assert(!mistervision_audio_boundary_reached(1064, 1));
+    pending = 4;
+    assert(!mistervision_audio_boundary_reached(1064, 0));
+    assert(mistervision_audio_boundary_reached(1064, 1));
+    pending = -1;
+    assert(!mistervision_audio_boundary_reached(1064, 1));
+    pending = 1200;
+    assert(!mistervision_audio_boundary_reached(1064, 0));
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            exe = pathlib.Path(directory) / "audio-timing"
+            subprocess.run(["cc", "-std=c11", "-x", "c", "-o", str(exe), "-"], input=program, text=True, check=True, capture_output=True)
+            subprocess.run([str(exe)], check=True)
 
     def test_overlay_refresh_requests_a_flip_only_while_paused(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -79,6 +79,7 @@ func Run(ctx context.Context, config Config, player playback.Config, output vide
 		if s.model.Quit || (!s.update.exitAt.IsZero() && !time.Now().Before(s.update.exitAt)) {
 			return s.exitResult()
 		}
+		s.stageNextAudio()
 		if redraw {
 			if err := s.draw(); err != nil {
 				return err

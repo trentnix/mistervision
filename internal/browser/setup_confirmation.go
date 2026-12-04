@@ -24,7 +24,7 @@ func askConfirmation(ctx context.Context, generation int, prompt connection.Conf
 // is pending. Keeping the listener alive lets cancellation resume normal control.
 func (s *browserSession) forgetSignIn() {
 	s.about.AccountMessage = ""
-	s.remoteRequests.cancelAll()
+	s.cancelQueueRequests()
 	s.connection.forget(s.ctx, s.send)
 }
 

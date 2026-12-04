@@ -2,9 +2,11 @@ package browser
 
 import (
 	"context"
+	"testing"
+
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
-	"testing"
+	"mistervision/internal/remote"
 )
 
 // Start through the same album and detail stack used by both providers.
@@ -101,7 +103,7 @@ func TestPlayAlbumCancelsStaleLookupAndPreservesOrder(t *testing.T) {
 	tracks := []media.Item{{ID: "first", Name: "Z", Type: "Audio"}, {ID: "second", Name: "A", Type: "Audio"}}
 	s.model.Stack = append(s.model.Stack, View{Location: media.Location{Collection: "music", Kind: "library-albums"}, Page: media.Page{Items: []media.Item{{ID: "album", Type: "MusicAlbum"}}}})
 	s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "album-tracks", Collection: "music", ParentID: "album"}, Page: media.Page{Items: tracks}, Selected: 1})
-	if s.musicShortcut() != playAlbum {
+	if s.musicAction() != playCurrentAlbum {
 		t.Fatal("missing direct album action")
 	}
 	s.controller.running = false
@@ -132,11 +134,11 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 	s.model.Key(control.Open)
 	// The root preference survives the model and applies only to music libraries.
 	s.client = musicListServer{}
-	if s.musicShortcut() != byAlbums {
+	if s.musicAction() != browseAlbums {
 		t.Fatal("missing album-view shortcut")
 	}
 	s.dispatchKey(control.MusicBrowse)
-	if s.options.visible || s.musicShortcut() != byArtists {
+	if s.options.visible || s.musicAction() != browseArtists {
 		t.Fatal("view did not switch directly")
 	}
 	s.dispatchKey(control.MusicBrowse.Repeat())
@@ -152,7 +154,7 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 		t.Fatal("saved album mode did not reopen in the chosen library")
 	}
 	s.dispatchKey(control.MusicBrowse)
-	if s.musicShortcut() != byAlbums || s.model.albumView || s.options.visible {
+	if s.musicAction() != browseAlbums || s.model.albumView || s.options.visible {
 		t.Fatal("could not switch back to artists")
 	}
 	receiveOptionsResult(t, s)
@@ -203,5 +205,72 @@ func TestPlaybackSettingsKeepVideoAndDuplicateOccurrencesInMixedPlaylist(t *test
 	q := &s.playbackQueue
 	if q.queue.Len() != 3 || q.queue.EntryAt(1).ID != "film" || q.localRows[q.queue.EntryAt(2).Key] != 3 {
 		t.Fatal("Playback settings changed mixed playlist contents or occurrence positions")
+	}
+}
+
+func TestLateAlbumQueueDoesNotOverrideTrackNavigation(t *testing.T) {
+	for _, pending := range []bool{true, false} {
+		s := listeningInLibrary(t)
+		s.media.pending = pending
+		if !pending {
+			s.media.queued = &mediaSelection{item: media.Item{ID: "second", Type: "Audio"}}
+		}
+		parent, _ := s.model.Parent()
+		result := localQueueResult{
+			generation: s.localQueue.generation,
+			itemID:     s.controller.item.ID,
+			queue:      localMusicQueue{items: parent.Page.Items},
+			album:      true,
+		}
+		result.apply(s)
+		if s.playbackQueue.active {
+			t.Fatalf("album lookup took ownership during track navigation (lookup pending=%v)", pending)
+		}
+	}
+}
+
+func TestRemoteMusicCommandsWaitForPagedAlbumQueue(t *testing.T) {
+	s := listeningInLibrary(t)
+	parent := &s.model.Stack[len(s.model.Stack)-2]
+	items := append([]media.Item{{ID: "earlier", Type: "Audio"}}, parent.Page.Items...)
+	parent.Start = 1
+	s.localQueue.cancel = func() {}
+	generation := s.localQueue.generation
+	added := media.Item{ID: "added", Type: "Audio"}
+	s.handleRemote(remote.Command{Kind: remote.Repeat, Repeat: remote.RepeatOne})
+	s.applyQueueItems(remote.Command{Kind: remote.Play, PlayMode: remote.PlayNext}, []media.Item{added})
+	if s.playbackQueue.active {
+		t.Fatal("remote command replaced the loading catalog with one track")
+	}
+	result := localQueueResult{
+		generation: generation, itemID: s.controller.item.ID,
+		queue: localMusicQueue{items: items}, row: 1, album: true,
+	}
+	result.apply(s)
+	q := &s.playbackQueue.queue
+	if q.Current().ID != "first" || q.Len() != 4 || q.Repeat() != remote.RepeatOne || q.EntryAt(2).ID != "added" || q.EntryAt(3).ID != "second" {
+		t.Fatalf("remote commands discarded album order or selection: %+v", q.Snapshot())
+	}
+}
+
+func TestPlaybackMenuSharesAlbumLookupWithRemoteCommands(t *testing.T) {
+	s := listeningInLibrary(t)
+	parent := &s.model.Stack[len(s.model.Stack)-2]
+	items := append([]media.Item{{ID: "earlier", Type: "Audio"}}, parent.Page.Items...)
+	parent.Start = 1
+	s.localQueue.cancel = func() {}
+	s.handleRemote(remote.Command{Kind: remote.Repeat, Repeat: remote.RepeatOne})
+	s.dispatchKey(control.Select)
+	if !s.options.busy || s.localQueue.menu != s.options.generation {
+		t.Fatal("opening Playback replaced the in-flight album lookup")
+	}
+	result := localQueueResult{
+		generation: s.localQueue.generation, itemID: s.controller.item.ID,
+		queue: localMusicQueue{items: items}, row: 1, album: true,
+	}
+	result.apply(s)
+	menu := s.optionsPresentation()
+	if menu == nil || menu.Busy || len(menu.Trailing) != 2 || menu.Trailing[0] != "One" {
+		t.Fatalf("menu did not show the resolved queue and deferred repeat: %+v", menu)
 	}
 }

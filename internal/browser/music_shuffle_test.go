@@ -83,3 +83,55 @@ func TestShuffleTransitionPreservesExplicitPause(t *testing.T) {
 		t.Fatal("shuffle transition lost the requested pause")
 	}
 }
+
+func TestAdoptedShuffleRefillKeepsPauseIntent(t *testing.T) {
+	s := setupMusicSession(t)
+	parent, _ := s.model.Parent()
+	q := &s.playbackQueue
+	q.replace(parent.Page.Items, 1)
+	q.active, q.radio = true, "music"
+	s.controller.item = parent.Page.Items[1]
+	s.media.pending = true
+	s.handleRemote(remote.Command{Kind: remote.Pause})
+	old := s.controller.active.id
+	s.handleShuffle(shuffleResult{generation: s.media.generation, page: media.Page{Items: []media.Item{{ID: "third", Type: "Audio"}}}})
+	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: old})
+	if s.controller.item.ID != "third" || !s.controller.wantsPause() {
+		t.Fatal("shuffle refill discarded the explicit pause")
+	}
+}
+
+func TestPreviousCancelsAdoptedShuffleRefill(t *testing.T) {
+	s := setupMusicSession(t)
+	parent, _ := s.model.Parent()
+	q := &s.playbackQueue
+	q.replace(parent.Page.Items, 1)
+	q.active, q.radio = true, "music"
+	s.controller.item = parent.Page.Items[1]
+	s.media.pending = true
+	old := s.controller.active.id
+	result := shuffleResult{generation: s.media.generation, page: media.Page{Items: []media.Item{{ID: "third", Type: "Audio"}}}}
+	if !s.moveQueue(-1, false) || s.media.pending || s.handleShuffle(result) {
+		t.Fatal("the refill survived the user moving to the previous track")
+	}
+	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: old})
+	if s.controller.item.ID != "first" {
+		t.Fatal("the refill replaced the selected previous track")
+	}
+}
+
+func TestRemoteQueueReplacementCancelsAdoptedShuffleRefill(t *testing.T) {
+	s := setupMusicSession(t)
+	parent, _ := s.model.Parent()
+	q := &s.playbackQueue
+	q.replace(parent.Page.Items, 0)
+	q.active, q.radio = true, "music"
+	s.media.pending = true
+	s.shuffle.library = q.radio
+	old := s.controller.active.id
+	result := shuffleResult{generation: s.media.generation, page: media.Page{Items: []media.Item{{ID: "third", Type: "Audio"}}}}
+	s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, parent.Page.Items)
+	if s.media.pending || s.handleShuffle(result) || s.controller.active.id != old || q.switching {
+		t.Fatal("replacement did not keep the current track and cancel the old shuffle refill")
+	}
+}

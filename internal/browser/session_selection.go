@@ -74,6 +74,9 @@ func (s *browserSession) loadSelection() {
 	}
 	s.selection.current = s.selection.loader.snapshot(*item, root)
 	musicDetail := !root && detail && item.Type == "Audio"
+	if musicDetail && item.AlbumID != "" {
+		s.selection.current.artwork.Primary = s.selection.loader.cachedAlbumCover(*item)
+	}
 	s.selection.coverPending = musicDetail && s.selection.current.artwork.Primary == nil
 	s.selection.backdropPending = musicDetail && s.selection.current.artwork.Backdrop == nil
 	if item.ID == continueID && s.home.err != nil {

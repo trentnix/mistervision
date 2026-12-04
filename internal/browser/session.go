@@ -29,6 +29,7 @@ type browserSession struct {
 	remote           remoteSession
 	controlSource    remote.Source // Supplied by the authenticated connection and reusable after update cancellation.
 	remoteRequests   remoteRequests
+	localQueue       localQueueLookup
 	playbackQueue    playbackQueue
 	message          browserMessage
 	startupNotices   []string // Pending until browsing can show each notice.
@@ -97,9 +98,9 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 	if s.music.library != nil {
 		s.music.index = s.music.library.Index(s.music.library.Config.Default)
 		if s.music.index < 0 {
-			s.music.index = s.music.fallbackPreset(false)
+			s.music.index = s.music.fallbackPreset()
 		}
-		s.loadMusicAssets()
+		s.loadMusicAssets(s.music.index)
 	}
 	s.ticker = time.NewTicker(s.frameInterval)
 	return s

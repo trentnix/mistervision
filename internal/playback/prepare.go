@@ -22,6 +22,11 @@ func preparePlayback(ctx context.Context, c media.Playback, config Config, reque
 	if liveTV {
 		item.Type = "TvChannel"
 	}
+	if request.Item.Type == "Audio" && item.Type != "Audio" {
+		// The request selected an audio decoder. Stale catalog metadata must
+		// not prepare a replacement video or open a tuner for that decoder.
+		return nil, ErrNotStarted
+	}
 	liveTV = media.IsLive(item)
 	if !Supported(item) {
 		return nil, errors.New("playback for this item type is not implemented")

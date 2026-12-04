@@ -37,9 +37,9 @@ func (p *screenPainter) list() [][]controlHint {
 		}
 		hints = append(hints, hint(s.Controls, key, s.MusicShortcut))
 	}
-	if s.AlbumListening {
+	if s.AlbumListening && s.OptionsAvailable {
 		hints = append(hints, hint(s.Controls, control.Select, "Playback"))
-	} else if v.CanShuffle {
+	} else if !s.AlbumListening && v.CanShuffle {
 		hints = append(hints, hint(s.Controls, control.Select, "Shuffle all"))
 	}
 	back := "Back"

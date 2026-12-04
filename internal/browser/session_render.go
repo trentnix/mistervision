@@ -29,7 +29,7 @@ func (s *browserSession) draw() error {
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
-	scene.MusicShortcut = s.musicShortcut()
+	scene.MusicShortcut = s.musicAction().label()
 	scene.BackToAlbum = s.canReturnToAlbum()
 	if s.playbackQueue.albumList {
 		scene.MusicShortcut = ""
@@ -67,9 +67,12 @@ func (s *browserSession) draw() error {
 	scene.Playback.QueueNavigation = s.playlistPlayback() || (s.playbackQueue.active && s.playbackQueue.queue.Len() > 1)
 	scene.Music = s.music.library
 	scene.MusicIndex = s.music.backgroundIndex(scene.Artwork.Backdrop != nil, scene.Artwork.Primary != nil, s.selection.coverPending || s.selection.backdropPending)
+	if scene.Audio {
+		s.loadMusicAssets(scene.MusicIndex)
+	}
 	scene.Shuffle = s.shuffle.library != "" || s.playbackQueue.radio != "" || (s.playbackQueue.active && s.playbackQueue.queue.Shuffled())
 	scene.MusicMessage = s.music.error
-	if s.music.library != nil && !s.music.library.Ready(s.music.index) && s.music.loading {
+	if s.music.library != nil && !s.music.library.Ready(scene.MusicIndex) && s.music.loading {
 		scene.MusicMessage = "Loading background..."
 	}
 	if scene.MusicIndex == musicviz.ArtworkBackground {
