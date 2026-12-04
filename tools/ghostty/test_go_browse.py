@@ -327,21 +327,30 @@ class BrowseIntegrationTests(BrowserFixture):
             self.assertLess(time.monotonic(), deadline, "no playback start")
             time.sleep(0.02)
         if self.scenario.player == "inline":
-            time.sleep(0.3)
-            self.assertEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
+            clean = bytes([23]) * 640 * 240 * 4
+
+            def wait_frame(expected_clean, message):
+                deadline = time.monotonic() + 5
+                while (self.read_frame() == clean) != expected_clean:
+                    self.assertLess(time.monotonic(), deadline, message)
+                    time.sleep(0.02)
+
+            wait_frame(True, "video did not take ownership of the frame")
             self.key(b"\x1b[A")
-            time.sleep(0.1)
-            self.assertNotEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
-            self.key(b"b")
-            deadline = time.monotonic() + 5
-            while not any(path == "/Sessions/Playing/Progress" and body.get("IsPaused") for path, body in self.reports):
-                self.assertLess(time.monotonic(), deadline, "video pause was not reported")
-                time.sleep(0.02)
-            self.assertEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
-            self.key(b"b")
-            time.sleep(0.1)
-            self.assertEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
+            wait_frame(False, "playback controls did not appear")
+            for paused, action in ((True, "pause"), (False, "resume")):
+                report_start = len(self.reports)
+                self.key(b"b")
+                wait_frame(False, f"{action} badge did not appear")
+                deadline = time.monotonic() + 5
+                while not any(path == "/Sessions/Playing/Progress" and body.get("IsPaused") is paused
+                              for path, body in self.reports[report_start:]):
+                    self.assertLess(time.monotonic(), deadline, f"video {action} was not reported")
+                    time.sleep(0.02)
+                # The transport badge temporarily composites over the video.
+                wait_frame(True, f"video frame did not clear after {action}")
         self.key(b"a")
+        deadline = time.monotonic() + 5
         while not any(path == "/Sessions/Playing/Stopped" for path, _ in self.reports):
             self.assertLess(time.monotonic(), deadline, "no playback stop")
             time.sleep(0.02)
