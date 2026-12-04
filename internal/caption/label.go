@@ -48,7 +48,12 @@ func (r *Renderer) labelDensity(text string, width, size, limit int, scaleY floa
 		}
 		used = max(used, (advance+63)/64)
 	}
-	mask := rasterMaskDensity(lines, min(width, used+6), size, scaleY, centered, sx, sy)
+	// Reserve the base face's descender space even on lines with only
+	// capitals. Glyph bounds still add room for taller fallback characters.
+	face := r.fonts.face("NotoSans-Regular.ttf")
+	extents, _ := face.FontHExtents()
+	descent := -extents.Descender * float32(size) / float32(face.Upem())
+	mask := rasterMaskDensity(lines, min(width, used+6), size, descent, scaleY, centered, sx, sy)
 	if mask == nil {
 		return nil
 	}

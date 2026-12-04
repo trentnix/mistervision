@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	carouselNameWidth = 240
+	carouselNameWidth = 248
 	carouselNameRunes = 64
 )
 

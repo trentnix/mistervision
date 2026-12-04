@@ -51,3 +51,19 @@ func TestCenteredLabelKeepsShortLineCenteredAtEachDensity(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelHeightDoesNotDependOnDescenders(t *testing.T) {
+	var r Renderer
+	ink := color.RGBA{A: 255}
+	for _, lines := range []int{1, 2} {
+		for _, density := range []float32{1, 1.5, 2} {
+			plain := r.LabelDensity("Music\nMusic", 300, 34, lines, 0.5, ink, density, density)
+			for _, text := range []string{"Music (Movies)\nMusic (Movies)", "Music Playing\nMusic Playing"} {
+				label := r.LabelDensity(text, 300, 34, lines, 0.5, ink, density, density)
+				if label.Bounds().Dy() != plain.Bounds().Dy() {
+					t.Errorf("%q at %g density: height %d, want %d", text, density, label.Bounds().Dy(), plain.Bounds().Dy())
+				}
+			}
+		}
+	}
+}

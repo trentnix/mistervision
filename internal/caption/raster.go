@@ -22,10 +22,10 @@ func rasterize(lines []shaping.Line, width, size int, scaleY float32) *image.NRG
 
 // rasterMask shares glyph coverage while allowing labels to align left.
 func rasterMask(lines []shaping.Line, width, size int, scaleY float32, centered bool) *image.Alpha {
-	return rasterMaskDensity(lines, width, size, scaleY, centered, 1, 1)
+	return rasterMaskDensity(lines, width, size, 0, scaleY, centered, 1, 1)
 }
 
-func rasterMaskDensity(lines []shaping.Line, width, size int, scaleY float32, centered bool, sx, sy float32) *image.Alpha {
+func rasterMaskDensity(lines []shaping.Line, width, size int, minDescent, scaleY float32, centered bool, sx, sy float32) *image.Alpha {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -33,7 +33,7 @@ func rasterMaskDensity(lines []shaping.Line, width, size int, scaleY float32, ce
 	var baselines []float32
 	height := float32(padding)
 	for _, line := range lines {
-		ascent, descent := float32(size), float32(0)
+		ascent, descent := float32(size), minDescent
 		for _, run := range line {
 			ascent = max(ascent, float32(run.GlyphBounds.Ascent)/64)
 			descent = max(descent, -float32(run.GlyphBounds.Descent)/64)

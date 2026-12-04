@@ -24,13 +24,14 @@ func (p *screenPainter) options(menu *OptionsMenu) {
 			c.Rect(24, y, w-48, rowHeight, 0x0d377c)
 		}
 		right := w - 36
-		if i < len(menu.Trailing) && menu.Trailing[i] != "" {
-			duration := p.listText(menu.Trailing[i], 72, valueSize, 0xdbe9fa, false)
-			box := duration.Bounds()
-			c.Blit(duration, right-box.Dx(), y+(rowHeight-box.Dy())/2, box.Dx(), box.Dy())
-			right -= box.Dx() + 12
+		if i < len(menu.Trailing) {
+			if duration := p.primaryText(menu.Trailing[i], 72, valueSize, 1, 0xdbe9fa); duration != nil {
+				box := duration.Bounds()
+				c.Blit(duration, right-box.Dx(), y+(rowHeight-box.Dy())/2, box.Dx(), box.Dy())
+				right -= box.Dx() + 12
+			}
 		}
-		label := p.listText(text, right-36, labelSize, 0xffffff, true)
+		label := p.headingText(text, right-36, labelSize, 1, 0xffffff)
 		if label == nil {
 			continue
 		}
