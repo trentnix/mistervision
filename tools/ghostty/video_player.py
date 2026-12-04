@@ -225,6 +225,7 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
     if not handle:
         raise RuntimeError("cannot create libmpv player")
     ready, stop, wake = threading.Event(), threading.Event(), threading.Event()
+    render_stop = threading.Event()
     errors = []
     frames = [0]
     worker = None
@@ -251,9 +252,11 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
                 RenderParam(17, C.addressof(size)), RenderParam(18, C.addressof(format_name)),
                 RenderParam(19, C.addressof(stride)), RenderParam(20, pointer), RenderParam(0, None))
             ready.set()
-            while not stop.is_set():
+            while not render_stop.is_set():
                 wake.wait(0.1)
                 wake.clear()
+                if render_stop.is_set():
+                    break
                 if mpv.update(context) & 1:
                     if mpv.render(context, params) < 0:
                         raise RuntimeError("video frame rendering failed")
@@ -389,9 +392,9 @@ def play(output, width, height, audio="auto", audio_only=False, source="fd://3",
         if not reported and not stop.is_set():
             raise RuntimeError("no video frames decoded")
     finally:
-        # Stop media and free the render context before destroying the core.
-        mpv.send(handle, "stop")
-        stop.set()
+        # Keep rendering available until the control loop exits. Free the
+        # render context on its owning thread before terminating the player.
+        render_stop.set()
         wake.set()
         if worker:
             worker.join()
