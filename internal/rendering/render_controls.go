@@ -1,6 +1,8 @@
 package rendering
 
 import (
+	"slices"
+
 	"mistervision/internal/input/control"
 	"mistervision/internal/ui"
 )
@@ -24,12 +26,30 @@ func pairedHint(labels control.Labels, first, second control.Action, description
 	return controlHint{a, description}
 }
 
-func playbackHints(labels control.Labels, paused bool) []controlHint {
+// homeControls sets the shared hint order for the carousel and the library list.
+func (s Scene) homeControls(width int) [][]controlHint {
+	view := "List"
+	if s.ListMode {
+		view = "Carousel"
+	}
+	labels := s.Controls
+	hints := []controlHint{hint(labels, control.Select, view), hint(labels, control.About, "About")}
+	if s.Content.Error != "" || s.SelectionError != "" {
+		hints = append(hints, hint(labels, control.Retry, "Retry"))
+	}
+	hints = append(hints, hint(labels, control.Back, "Exit"))
+	if s.Content.Item() != nil {
+		hints = append(hints, hint(labels, control.Open, "Select"))
+	}
+	return controlRows(width, hints)
+}
+
+func playPauseHint(labels control.Labels, paused bool) controlHint {
 	action := "Pause"
 	if paused {
 		action = "Play"
 	}
-	return []controlHint{hint(labels, control.Open, action), hint(labels, control.Back, "Stop")}
+	return hint(labels, control.Open, action)
 }
 
 const (
@@ -42,11 +62,26 @@ func controlsTop(bottom int, rows [][]controlHint) int {
 	return bottom - controlBottomInset - max(0, len(rows)-1)*controlRowHeight - 3
 }
 
-func (h controlHint) width() int { return textWidth(h.key, 1) + 12 + 8 + textWidth(h.description, 1) }
+// controlWidths reserves the same description width for labels that share a slot.
+type controlWidths map[string]int
 
-// controlRows keeps related actions together and wraps long custom labels.
-// Unbound actions disappear rather than advertising a key that cannot work.
+func (widths controlWidths) descriptionWidth(description string) int {
+	return max(textWidth(description, 1), widths[description])
+}
+
+func (h controlHint) width() int { return controlWidths(nil).hintWidth(h) }
+
+func (widths controlWidths) hintWidth(h controlHint) int {
+	return textWidth(h.key, 1) + 12 + 8 + widths.descriptionWidth(h.description)
+}
+
 func controlRows(width int, groups ...[]controlHint) [][]controlHint {
+	return controlWidths(nil).rows(width, groups...)
+}
+
+// rows keeps related actions together and wraps long custom labels. Unbound
+// actions take up no space.
+func (widths controlWidths) rows(width int, groups ...[]controlHint) [][]controlHint {
 	var rows [][]controlHint
 	for _, group := range groups {
 		var row []controlHint
@@ -55,8 +90,8 @@ func controlRows(width int, groups ...[]controlHint) [][]controlHint {
 			if h.key == "" {
 				continue
 			}
-			h.key = truncate(h.key, max(8, width-48-20-textWidth(h.description, 1)), 1)
-			size := h.width()
+			h.key = truncate(h.key, max(8, width-48-20-widths.descriptionWidth(h.description)), 1)
+			size := widths.hintWidth(h)
 			if len(row) > 0 && used+20+size > width-48 {
 				rows = append(rows, row)
 				row = nil
@@ -78,16 +113,23 @@ func controlRows(width int, groups ...[]controlHint) [][]controlHint {
 // drawControls aligns badges and descriptions on each baseline. The final row
 // sits above bottom by controlBottomInset for clearance at the lower screen edge.
 func drawControls(c *ui.Canvas, bottom int, rows [][]controlHint) {
+	controlWidths(nil).draw(c, bottom, rows)
+}
+
+// draw leaves room for hidden hints so the visible badges keep their positions.
+func (widths controlWidths) draw(c *ui.Canvas, bottom int, rows [][]controlHint, hidden ...string) {
 	bottom -= controlBottomInset
 	for i, row := range rows {
 		width := max(0, len(row)-1) * 20
 		for _, h := range row {
-			width += h.width()
+			width += widths.hintWidth(h)
 		}
 		x, y := (c.Width-width)/2, bottom-(len(rows)-1-i)*controlRowHeight
 		for _, h := range row {
-			drawControlHint(c, x, y, h)
-			x += h.width() + 20
+			if !slices.Contains(hidden, h.description) {
+				drawControlHint(c, x, y, h)
+			}
+			x += widths.hintWidth(h) + 20
 		}
 	}
 }

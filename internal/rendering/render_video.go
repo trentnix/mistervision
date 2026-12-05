@@ -85,17 +85,7 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	}
 	sy := safeY(w, h)
 	bottom := h - 8 - sy
-	hints := playbackHints(labels, p.Paused)
-	if p.Seekable {
-		hints = append([]controlHint{hint(labels, control.Previous, "-30s"), hint(labels, control.Next, "+30s")}, hints...)
-	}
-	if p.QueueNavigation {
-		hints = append(hints, hint(labels, control.TrackPrevious, "Previous"), hint(labels, control.TrackNext, "Next"))
-	}
-	if p.TracksAvailable {
-		hints = append(hints, hint(labels, control.Select, "Options"))
-	}
-	rows := controlRows(w, hints)
+	rows := controlRows(w, videoControlHints(labels, p))
 	extra := max(0, len(rows)-1) * controlRowHeight
 	drawSubtitle(c, captions, p.Subtitle, bottom-50-extra)
 	c.Shade(0, bottom-46-extra, w, h-bottom+46+extra, 210)
@@ -117,4 +107,19 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	center(c, bottom-22-extra, label, dimColor, 1)
 	drawControls(c, bottom, rows)
 	return c.Pixels
+}
+
+// videoControlHints places contextual playback actions before Stop and Play/Pause.
+func videoControlHints(labels control.Labels, p PlaybackPresentation) []controlHint {
+	var hints []controlHint
+	if p.Seekable {
+		hints = append(hints, hint(labels, control.Previous, "-30s"), hint(labels, control.Next, "+30s"))
+	}
+	if p.QueueNavigation {
+		hints = append(hints, hint(labels, control.TrackPrevious, "Previous"), hint(labels, control.TrackNext, "Next"))
+	}
+	if p.TracksAvailable {
+		hints = append(hints, hint(labels, control.Select, "Options"))
+	}
+	return append(hints, hint(labels, control.Back, "Stop"), playPauseHint(labels, p.Paused))
 }

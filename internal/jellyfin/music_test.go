@@ -77,22 +77,6 @@ func TestQueuePagesRejectOversizeAndPartialResults(t *testing.T) {
 	}
 }
 
-func TestRandomTracksScopesAndBoundsBatch(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		if r.URL.Path != "/Items" || q.Get("ParentId") != "music-library" || q.Get("Recursive") != "true" || q.Get("IncludeItemTypes") != "Audio" || q.Get("SortBy") != "Random" || q.Get("Limit") != "64" {
-			t.Errorf("unexpected query %s", r.URL)
-		}
-		json.NewEncoder(w).Encode(Page{Items: []Item{{ID: "one", Type: "Audio"}, {ID: "one", Type: "Audio"}, {ID: "two", Type: "Audio"}}})
-	}))
-	defer server.Close()
-	c := NewClient(Config{Server: server.URL}, Session{UserID: "user", Token: "token"})
-	items, err := c.RandomTracks(context.Background(), "music-library")
-	if err != nil || len(items) != 2 {
-		t.Fatal(items, err)
-	}
-}
-
 func TestMusicAlbumIndexAndDiscOrder(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -116,5 +100,94 @@ func TestMusicAlbumIndexAndDiscOrder(t *testing.T) {
 		if _, err := c.List(t.Context(), loc, 64, 64); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestMusicGenresAndFilteredAlbumPages(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("ParentId") != "library" || q.Get("userId") != "listener" || q.Get("IncludeItemTypes") != "MusicAlbum" || q.Get("Recursive") != "true" {
+			t.Errorf("unscoped album genre request %s", r.URL)
+		}
+		switch r.URL.Path {
+		case "/Genres":
+			switch q.Get("StartIndex") {
+			case "0":
+				w.Write([]byte(`{"Items":[{"Id":"j","Name":"Jazz","AlbumCount":2},{"Id":"n","Name":"Empty","AlbumCount":0}],"TotalRecordCount":3}`))
+			case "2":
+				w.Write([]byte(`{"Items":[{"Id":"a","Name":"Ambient","AlbumCount":4}],"TotalRecordCount":3}`))
+			default:
+				t.Error("genre pagination lost the server offset")
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		case "/Items":
+			if q.Get("GenreIds") != "a" || q.Get("AlbumArtistIds") != "artist" || q.Get("StartIndex") != "64" || q.Get("Limit") != "64" {
+				t.Errorf("filtered album page lost its genre or offset: %s", r.URL)
+			}
+			w.Write([]byte(`{"Items":[{"Id":"album","Name":"Album","Type":"MusicAlbum"}],"TotalRecordCount":65}`))
+		default:
+			t.Errorf("unexpected endpoint %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	c := NewClient(Config{Server: server.URL}, Session{UserID: "listener"})
+	genres, err := c.MusicGenres(t.Context(), "library")
+	if err != nil || len(genres.Items) != 2 || genres.Items[0].ID != "a" || genres.Items[1].ID != "j" || *genres.TotalRecordCount != 2 {
+		t.Fatalf("unexpected genres: %+v, %v", genres, err)
+	}
+	albums, err := c.List(t.Context(), Location{Kind: "library-albums", ParentID: "library", Collection: "music", GenreID: "a", AlbumArtistID: "artist"}, 64, 64)
+	if err != nil || len(albums.Items) != 1 || albums.Items[0].Type != "MusicAlbum" {
+		t.Fatalf("unexpected albums: %+v, %v", albums, err)
+	}
+}
+
+func TestGenreArtistIndexUsesAlbumCreditsAndPagesArtwork(t *testing.T) {
+	albumPages := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("userId") != "user" || r.URL.Path != "/Items" {
+			t.Errorf("unexpected artist request %s", r.URL)
+		}
+		if ids := q.Get("Ids"); ids != "" {
+			if q.Get("IncludeItemTypes") != "MusicArtist" {
+				t.Errorf("wrong item type for artist artwork: %s", r.URL)
+			}
+			// Return artwork in a different order to verify the index retains its layout.
+			w.Write([]byte(`{"Items":[{"Id":"b","Name":"Björk","Type":"MusicArtist","IsFolder":true,"ChildCount":12,"ImageTags":{"Primary":"portrait"}},{"Id":"a","Name":"Alice","Type":"MusicArtist","IsFolder":true}]}`))
+			return
+		}
+		if q.Get("ParentId") != "library" || q.Get("GenreIds") != "genre" || q.Get("IncludeItemTypes") != "MusicAlbum" || q.Get("Recursive") != "true" || q.Get("EnableImages") != "false" {
+			t.Errorf("credit index did not use the scoped genre albums: %s", r.URL)
+		}
+		albumPages++
+		switch q.Get("StartIndex") {
+		case "0":
+			w.Write([]byte(`{"Items":[{"AlbumArtists":[{"Id":"a","Name":"Alice"},{"Id":"b","Name":"Björk"},{"Id":"b","Name":"Björk"}]}],"TotalRecordCount":2}`))
+		case "1":
+			w.Write([]byte(`{"Items":[{"AlbumArtists":[{"Id":"b","Name":"Björk"}]}],"TotalRecordCount":2}`))
+		default:
+			t.Error("unexpected album offset")
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	c := NewClient(Config{Server: server.URL}, Session{UserID: "user"})
+	loc := Location{Kind: "items", ParentID: "library", Collection: "music", GenreID: "genre"}
+	page, err := c.List(t.Context(), loc, 0, 2)
+	if err != nil || len(page.Items) != 2 || page.Items[0].ID != "a" || page.Items[1].ID != "b" ||
+		page.Items[1].ChildCount != 2 || page.Items[1].ImageTags["Primary"] != "portrait" || *page.TotalRecordCount != 2 {
+		t.Fatalf("wrong filtered artist rows: %+v, %v", page, err)
+	}
+	page, err = c.List(t.Context(), loc, 1, 1)
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "b" {
+		t.Fatalf("artist paging used the artwork response order: %+v, %v", page, err)
+	}
+	initials, err := c.MusicInitials(t.Context(), loc)
+	if err != nil || len(initials) != 2 || initials[1].Letter != "B" || initials[1].Row != 1 {
+		t.Fatalf("letter jump has a different artist order: %+v, %v", initials, err)
+	}
+	if albumPages != 2 {
+		t.Fatalf("paging scanned the album credits again: %d queries", albumPages)
 	}
 }

@@ -78,9 +78,11 @@ type Page struct {
 }
 
 // Location identifies a browsing query. ParentID scopes the library or folder.
-// For music, "library-albums" lists every album in a library, "albums" lists
-// one artist’s releases, and "album-tracks" follows disc and track order.
+// For music, "library-albums" lists a library's albums, "albums" lists an
+// artist's releases, and "album-tracks"
+// follows disc and track order. GenreID filters library artists and albums.
+// AlbumArtistID narrows a "library-albums" query within the same library.
 // SeriesID scopes seasons and episodes. Plural collection and playlist kinds
 // list containers, while their singular forms list members in server order.
 // The browser owns the synthetic "continue" location and never sends it to List.
-type Location struct{ Kind, ParentID, Collection, SeriesID string }
+type Location struct{ Kind, ParentID, Collection, SeriesID, GenreID, AlbumArtistID string }

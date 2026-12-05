@@ -26,35 +26,12 @@ func (p *screenPainter) list() [][]controlHint {
 	if live {
 		art.Primary = nil
 	}
-	var hints []controlHint
-	if v.Item() != nil {
-		hints = append(hints, hint(s.Controls, control.Open, "Select"))
-	}
-	if s.MusicShortcut != "" {
-		key := control.MusicBrowse
-		if s.Controls.Name(key) == "" {
-			key = control.Options
-		}
-		hints = append(hints, hint(s.Controls, key, s.MusicShortcut))
-	}
-	if s.AlbumListening && s.OptionsAvailable {
-		hints = append(hints, hint(s.Controls, control.Select, "Playback"))
-	} else if !s.AlbumListening && v.CanShuffle {
-		hints = append(hints, hint(s.Controls, control.Select, "Shuffle all"))
-	}
-	back := "Back"
-	if s.AlbumListening {
-		back = "Stop & back"
-	}
+	var controls [][]controlHint
 	if s.Root {
-		hints = append(hints, hint(s.Controls, control.Select, "Carousel"))
-		back = "Exit"
+		controls = s.homeControls(w)
+	} else {
+		controls = s.listControls(w)
 	}
-	if v.Error != "" || s.SelectionError != "" {
-		hints = append(hints, hint(s.Controls, control.Retry, "Retry"))
-	}
-	hints = append(hints, hint(s.Controls, control.Back, back))
-	controls := controlRows(w, hints)
 	top := sy + 21
 	if s.Root {
 		top += 24 // Leave the shared home status and viewer row unobstructed.
@@ -77,7 +54,7 @@ func (p *screenPainter) list() [][]controlHint {
 		p.header(s.title(), p.safeY)
 	}
 	width := w - 48
-	if !s.Root || live || art.Primary != nil {
+	if (!s.Root && !v.FullWidthList) || live || art.Primary != nil {
 		width = w - 48 - listSideWidth - 10
 	}
 	// Borrow a vertical slice of the frame to clip moving rows without an
@@ -126,6 +103,48 @@ func (p *screenPainter) list() [][]controlHint {
 		p.channelGuide()
 	}
 	return controls
+}
+
+// listControls lays out the hints for the current list and input bindings.
+func (s Scene) listControls(width int) [][]controlHint {
+	var selectItem controlHint
+	if s.Content.Item() != nil || s.MusicLibraryRoot {
+		selectItem = hint(s.Controls, control.Open, "Select")
+	}
+	var shortcuts []controlHint
+	if s.AlbumListening && s.OptionsAvailable {
+		shortcuts = append(shortcuts, hint(s.Controls, control.Select, "Playback"))
+	}
+	genreLabel := "Genres"
+	if s.ClearGenreLabel != "" {
+		genreLabel = s.ClearGenreLabel
+	}
+	if s.GenreShortcut != "" {
+		shortcuts = append(shortcuts, hint(s.Controls, s.GenreShortcut, genreLabel))
+	}
+	if s.MusicShortcut != "" {
+		key := control.MusicBrowse
+		if s.Controls.Name(key) == "" {
+			key = control.Options
+		}
+		shortcuts = append(shortcuts, hint(s.Controls, key, s.MusicShortcut))
+	}
+	back := "Back"
+	if s.AlbumListening {
+		back = "Stop & back"
+	}
+	if s.Content.Error != "" || s.SelectionError != "" {
+		shortcuts = append(shortcuts, hint(s.Controls, control.Retry, "Retry"))
+	}
+	backHint := hint(s.Controls, control.Back, back)
+	navigation := []controlHint{backHint, selectItem}
+	widths := s.footerControlWidths()
+	rows := widths.rows(width, append(shortcuts, navigation...))
+	if len(rows) > 1 && selectItem.key != "" && backHint.key != "" {
+		// Keep Back and Select together below the contextual shortcuts.
+		return widths.rows(width, shortcuts, navigation)
+	}
+	return rows
 }
 
 // listTextPlacement fixes each line's baseline independently of a row's letters.

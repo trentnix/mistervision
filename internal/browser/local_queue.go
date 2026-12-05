@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 
 	"mistervision/internal/media"
 	"mistervision/internal/playback"
@@ -49,7 +48,7 @@ func (l *localQueueLookup) cancelPending() {
 
 // prepareLocalQueue makes the current track and its successors available for playback.
 // Complete album pages are reused. Longer lists load in the background without
-// delaying playback. Existing whole-library shuffle keeps its rolling batches.
+// delaying playback.
 func (s *browserSession) prepareLocalQueue() {
 	lookup := &s.localQueue
 	if s.playbackQueue.active {
@@ -62,20 +61,6 @@ func (s *browserSession) prepareLocalQueue() {
 		return
 	}
 	lookup.cancelPending()
-	if s.shuffle.library != "" {
-		state := remote.QueueState{Repeat: remote.RepeatNone, Shuffled: true}
-		for i, track := range s.shuffle.items {
-			key := "shuffle-" + strconv.Itoa(i)
-			state.Entries = append(state.Entries, remote.Entry{ID: track.ID, Key: key})
-			if i == s.shuffle.position {
-				state.Current = key
-			}
-		}
-		if s.remote.source != nil {
-			s.remote.source.Publish(state)
-		}
-		return
-	}
 	if s.remote.source != nil {
 		s.remote.source.Publish(remote.QueueState{Entries: []remote.Entry{{ID: item.ID, Key: "local"}}, Current: "local", Repeat: remote.RepeatNone})
 	}

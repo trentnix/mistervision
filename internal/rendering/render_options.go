@@ -45,13 +45,14 @@ func (p *screenPainter) options(menu *OptionsMenu) {
 	if action == "" {
 		action = "Select"
 	}
-	hints := []controlHint{}
-	if !menu.Busy && (len(menu.Rows) > 0 || menu.Action == "Retry") {
-		if len(menu.Rows) > 1 {
-			hints = append(hints, pairedHint(p.scene.Controls, control.Up, control.Down, "Choose"))
-		}
-		hints = append(hints, hint(p.scene.Controls, control.Open, action))
+	canSelect := !menu.Busy && (len(menu.Rows) > 0 || menu.Action == "Retry")
+	var hints []controlHint
+	if canSelect && len(menu.Rows) > 1 {
+		hints = append(hints, pairedHint(p.scene.Controls, control.Up, control.Down, "Choose"))
 	}
 	hints = append(hints, hint(p.scene.Controls, control.Back, "Back"))
+	if canSelect {
+		hints = append(hints, hint(p.scene.Controls, control.Open, action))
+	}
 	drawControls(c, p.bottom, controlRows(w, hints))
 }

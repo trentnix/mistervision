@@ -29,11 +29,12 @@ type Client struct {
 	// Diagnostics is optional and borrowed. Set it before starting requests.
 	Diagnostics *diagnostics.Log
 	// Version is the application build label. Empty reports dev. Set before requests.
-	Version string
-	Config  Config
-	Session Session
-	HTTP    *http.Client
-	queue   atomic.Pointer[PlaybackQueue]
+	Version      string
+	Config       Config
+	Session      Session
+	HTTP         *http.Client
+	queue        atomic.Pointer[PlaybackQueue]
+	genreArtists atomic.Pointer[genreArtistIndex]
 }
 
 var _ media.Server = (*Client)(nil)

@@ -18,8 +18,7 @@ func (s *browserSession) stageNextAudio() {
 	// Delay prefetch on long tracks so the server is less likely to time out
 	// an idle stream before the decoder takes it.
 	const lookaheadTicks = 20 * 10000000
-	radioBoundary := q.radio != "" && q.queue.Index()+1 == q.queue.Len()
-	if c.running && !c.stoppedByUser && q.active && !q.switching && !radioBoundary &&
+	if c.running && !c.stoppedByUser && q.active && !q.switching &&
 		q.queue.Current().ID == c.item.ID && c.item.RunTimeTicks-c.state.PositionTicks <= lookaheadTicks {
 		// A value copy borrows entries and moves only its cursor.
 		queue := q.queue

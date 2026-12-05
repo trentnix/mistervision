@@ -18,6 +18,8 @@ import (
 	"mistervision/internal/input/control"
 )
 
+const buttonGuide = 0x13c // Linux BTN_MODE.
+
 type event struct {
 	Time       syscall.Timeval
 	Type, Code uint16
@@ -96,6 +98,8 @@ func action(name string, kind, code uint16, value int32) control.Action {
 		return control.Open // Xbox B (BTN_EAST), Enter, X, B
 	case 304, 1, 158, 14, 44, 30:
 		return control.Back // Xbox A (BTN_SOUTH), Escape, Back, Backspace, Z, A
+	case buttonGuide:
+		return control.ConfirmExit
 	case 315, 59:
 		return control.About // BTN_START (Xbox Menu), F1
 	case 314, 15:
@@ -104,6 +108,8 @@ func action(name string, kind, code uint16, value int32) control.Action {
 		return control.MusicBrowse // Xbox Y
 	case 307, 24:
 		return control.Options // Xbox X, O
+	case 34:
+		return control.MusicGenres // G on a physical keyboard
 	case 19:
 		return control.Retry
 	case 16:

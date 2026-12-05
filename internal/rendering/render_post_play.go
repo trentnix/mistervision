@@ -43,7 +43,7 @@ func (p *screenPainter) postPlay(prompt *PostPlayPresentation) {
 	if len(prompt.Rows) > 1 {
 		hints = append(hints, pairedHint(p.scene.Controls, control.Up, control.Down, "Choose"))
 	}
-	hints = append(hints, hint(p.scene.Controls, control.Open, "Select"), hint(p.scene.Controls, control.Back, "Back"))
+	hints = append(hints, hint(p.scene.Controls, control.Back, "Back"), hint(p.scene.Controls, control.Open, "Select"))
 	controls := controlRows(w, hints)
 	actionsTop := controlsTop(p.bottom, controls) - 12 - len(prompt.Rows)*30
 	if item := prompt.Next; item != nil {

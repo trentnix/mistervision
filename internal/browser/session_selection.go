@@ -34,6 +34,7 @@ func (s *selectionState) visible() selectionData {
 // reuses current work. A new selection publishes cached metadata and images immediately
 // and rejects later updates from the previous selection by generation.
 func (s *browserSession) loadSelection() {
+	s.prepareMusicGenres()
 	s.loadLibraryCounts()
 	item := s.model.Current().Item()
 	key := ""
@@ -66,7 +67,7 @@ func (s *browserSession) loadSelection() {
 	s.selection.backdropPending = false
 	s.selection.coverPending = false
 	s.selection.err = ""
-	if item == nil || s.client == nil {
+	if item == nil || item.Type == "MusicGenre" || s.client == nil {
 		return
 	}
 	if item.ID == continueID {

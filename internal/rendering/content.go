@@ -12,7 +12,7 @@ import (
 type Content struct {
 	// Identity distinguishes lists without exposing a browser request. Its parts
 	// preserve equality without allocating a combined key on every frame.
-	Identity [4]string
+	Identity [6]string
 	Title    string
 	// Page borrows immutable items and their optional total. Start is the absolute
 	// index of its first item. Selected and Scroll are relative to that window.
@@ -23,7 +23,9 @@ type Content struct {
 	Error                   string
 	// Continue selects resume/next-episode labels. Capabilities describe actions
 	// the caller supports. Drawing must not infer navigation or playback policy.
-	Continue, CanShuffle, CanResume bool
+	Continue, CanResume bool
+	// FullWidthList uses the side column for rows on lists without artwork.
+	FullWidthList bool
 }
 
 // Item returns the borrowed detail or selected item, or nil for an empty list.

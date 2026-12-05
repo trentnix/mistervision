@@ -3,6 +3,7 @@ package rendering
 import (
 	"bytes"
 	"image"
+	"slices"
 	"testing"
 	"time"
 
@@ -20,10 +21,10 @@ func TestPreviewUsesSharedButtonBadges(t *testing.T) {
 			labels     control.Labels
 			want       []controlHint
 		}{
-			{"play", "Movie", 0, control.KeyboardLabels(), []controlHint{{"Enter", "Play"}, {"Esc", "Back"}}},
-			{"resume episode", "Episode", 900000000, control.KeyboardLabels(), []controlHint{{"Enter", "Resume"}, {"Tab", "Restart"}, {"Esc", "Back"}}},
-			{"custom controller", "Movie", 900000000, control.Labels{"open": "Cross", "select": "Touchpad", "back": "Circle"}, []controlHint{{"Cross", "Resume"}, {"Touchpad", "Restart"}, {"Circle", "Back"}}},
-			{"unbound restart", "Movie", 900000000, control.Labels{"open": "Cross", "back": "Circle"}, []controlHint{{"Cross", "Resume"}, {"Circle", "Back"}}},
+			{"play", "Movie", 0, control.KeyboardLabels(), []controlHint{{"Esc", "Back"}, {"Enter", "Play"}}},
+			{"resume episode", "Episode", 900000000, control.KeyboardLabels(), []controlHint{{"Tab", "Restart"}, {"Esc", "Back"}, {"Enter", "Resume"}}},
+			{"custom controller", "Movie", 900000000, control.Labels{"open": "Cross", "select": "Touchpad", "back": "Circle"}, []controlHint{{"Touchpad", "Restart"}, {"Circle", "Back"}, {"Cross", "Resume"}}},
+			{"unbound restart", "Movie", 900000000, control.Labels{"open": "Cross", "back": "Circle"}, []controlHint{{"Circle", "Back"}, {"Cross", "Resume"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				item := media.Item{Name: "Preview", Type: tc.kind, RunTimeTicks: 6000000000}
@@ -62,10 +63,27 @@ func TestControlLabelsReachSharedVideoRenderer(t *testing.T) {
 	}
 }
 
+func TestVideoHintsPutContextBeforeTransport(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		playback PlaybackPresentation
+		want     []controlHint
+	}{
+		{"live TV", PlaybackPresentation{TracksAvailable: true}, []controlHint{{"Select", "Options"}, {"A", "Stop"}, {"B", "Pause"}}},
+		{"paused episode", PlaybackPresentation{Seekable: true, TracksAvailable: true, QueueNavigation: true, Paused: true}, []controlHint{{"Left", "-30s"}, {"Right", "+30s"}, {"LB", "Previous"}, {"RB", "Next"}, {"Select", "Options"}, {"A", "Stop"}, {"B", "Play"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := videoControlHints(nil, tc.playback); !slices.Equal(got, tc.want) {
+				t.Fatalf("video hints = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestControlRowsFitSafeAreaAndOmitUnboundActions(t *testing.T) {
 	labels := control.Labels{"open": "Long button!", "back": "Other button", "up": "Stick upward"}
 	for _, size := range [][2]int{{640, 240}, {640, 288}, {320, 240}} {
-		rows := controlRows(size[0], playbackHints(labels, false))
+		rows := controlRows(size[0], videoControlHints(labels, PlaybackPresentation{}))
 		count := 0
 		for _, row := range rows {
 			width := max(0, len(row)-1) * 20
@@ -90,7 +108,7 @@ func TestControlRowsFitSafeAreaAndOmitUnboundActions(t *testing.T) {
 			}
 		}
 	}
-	if rows := controlRows(640, playbackHints(control.Labels{}, false)); len(rows) != 0 {
+	if rows := controlRows(640, videoControlHints(control.Labels{}, PlaybackPresentation{})); len(rows) != 0 {
 		t.Fatal("unbound actions advertised", rows)
 	}
 }
@@ -98,24 +116,30 @@ func TestControlRowsFitSafeAreaAndOmitUnboundActions(t *testing.T) {
 func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 	for _, height := range []int{240, 288} {
 		for _, tc := range []struct {
-			name                      string
-			root, list, empty, failed bool
-			collection                string
-			labels                    control.Labels
-			want                      []controlHint
+			name                                 string
+			root, list, empty, failed, musicRoot bool
+			clearGenreLabel                      string
+			musicShortcut                        string
+			genreShortcut                        control.Action
+			secondRow                            int
+			labels                               control.Labels
+			want                                 []controlHint
 		}{
-			{name: "keyboard carousel", root: true, labels: control.KeyboardLabels(), want: []controlHint{{"Enter", "Select"}, {"Tab", "List"}, {"F1", "About"}, {"Esc", "Exit"}}},
-			{name: "controller library", want: []controlHint{{"B", "Select"}, {"A", "Back"}}},
-			{name: "root list", root: true, list: true, want: []controlHint{{"B", "Select"}, {"Select", "Carousel"}, {"A", "Exit"}}},
-			{name: "music shuffle", collection: "music", labels: control.KeyboardLabels(), want: []controlHint{{"Enter", "Select"}, {"Tab", "Shuffle all"}, {"Esc", "Back"}}},
+			{name: "keyboard carousel", root: true, labels: control.KeyboardLabels(), want: []controlHint{{"Tab", "List"}, {"F1", "About"}, {"Esc", "Exit"}, {"Enter", "Select"}}},
+			{name: "controller carousel", root: true, want: []controlHint{{"Select", "List"}, {"Start", "About"}, {"A", "Exit"}, {"B", "Select"}}},
+			{name: "controller library", want: []controlHint{{"A", "Back"}, {"B", "Select"}}},
+			{name: "root list", root: true, list: true, want: []controlHint{{"Select", "Carousel"}, {"Start", "About"}, {"A", "Exit"}, {"B", "Select"}}},
+			{name: "music browsing", musicRoot: true, musicShortcut: "Browse by Artist", genreShortcut: control.Options, want: []controlHint{{"X", "Genres"}, {"Y", "Browse by Artist"}, {"A", "Back"}, {"B", "Select"}}},
+			{name: "wrapped music genres", musicRoot: true, musicShortcut: "Browse by Artist", genreShortcut: control.Options, secondRow: 2, labels: control.Labels{control.Open: "First button", control.Back: "Final button", control.Options: "X", control.MusicBrowse: "Y"}, want: []controlHint{{"X", "Genres"}, {"Y", "Browse by Artist"}, {"Final button", "Back"}, {"First button", "Select"}}},
+			{name: "clear active genre from picker", clearGenreLabel: "Show all albums", genreShortcut: control.Options, want: []controlHint{{"X", "Show all albums"}, {"A", "Back"}, {"B", "Select"}}},
+			{name: "clear empty genre list", clearGenreLabel: "Show all artists", empty: true, labels: control.KeyboardLabels(), genreShortcut: control.MusicGenres, want: []controlHint{{"G", "Show all artists"}, {"Esc", "Back"}}},
 			{name: "empty library", empty: true, want: []controlHint{{"A", "Back"}}},
-			{name: "custom retry", failed: true, labels: control.Labels{"open": "Cross", "back": "Circle", "retry": "Triangle"}, want: []controlHint{{"Cross", "Select"}, {"Triangle", "Retry"}, {"Circle", "Back"}}},
+			{name: "custom retry", failed: true, labels: control.Labels{"open": "Cross", "back": "Circle", "retry": "Triangle"}, want: []controlHint{{"Triangle", "Retry"}, {"Circle", "Back"}, {"Cross", "Select"}}},
 			{name: "unbound actions", root: true, labels: control.Labels{"next": "Right", "back": "Esc"}, want: []controlHint{{"Esc", "Exit"}}},
-			{name: "wrapped custom labels", collection: "music", failed: true, labels: control.Labels{"open": "First button", "select": "Other button", "retry": "Retry button", "back": "Final button"}, want: []controlHint{{"First button", "Select"}, {"Other button", "Shuffle all"}, {"Retry button", "Retry"}, {"Final button", "Back"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				total := 1234
-				v := Content{Title: "Library", CanShuffle: tc.collection == "music", Page: media.Page{TotalRecordCount: &total}}
+				v := Content{Title: "Library", Page: media.Page{TotalRecordCount: &total}}
 				if !tc.empty {
 					for i := 0; i < VisibleRows(640, height); i++ {
 						v.Page.Items = append(v.Page.Items, media.Item{Name: "Selected item", Type: "MusicArtist"})
@@ -124,10 +148,13 @@ func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 				if tc.failed {
 					v.Error = "Could not load library"
 				}
-				s := Scene{Content: v, Root: tc.root, ListMode: tc.list, Controls: tc.labels, Now: time.Unix(100, 0)}
+				s := Scene{Content: v, Root: tc.root, ListMode: tc.list, Controls: tc.labels, MusicLibraryRoot: tc.musicRoot, MusicShortcut: tc.musicShortcut, GenreShortcut: tc.genreShortcut, GenresAvailable: tc.genreShortcut != "", ClearGenreLabel: tc.clearGenreLabel, Now: time.Unix(100, 0)}
 				got := renderScene(ui.New(640, height), nil, s, Animation{})
 				want := ui.New(640, height)
 				rows := controlRows(640, tc.want)
+				if tc.secondRow != 0 {
+					rows = [][]controlHint{tc.want[:tc.secondRow], tc.want[tc.secondRow:]}
+				}
 				bottom := height - 8 - safeY(640, height)
 				drawControls(want, bottom, rows)
 				start := controlsTop(bottom, rows) * 640 * 4
@@ -135,6 +162,46 @@ func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 					t.Fatal("browsing badges differ or overlap list content, count, or error")
 				}
 			})
+		}
+	}
+}
+
+func TestGenreArrivalDoesNotResizeMusicList(t *testing.T) {
+	for _, height := range []int{240, 288} {
+		const width = 640
+		total := 100
+		scene := Scene{
+			Content:          Content{Title: "Music / Artists", Page: media.Page{TotalRecordCount: &total}},
+			MusicLibraryRoot: true,
+			MusicShortcut:    "Browse by Album",
+			GenreShortcut:    control.Options,
+			Controls:         control.Labels{control.Open: "First button", control.Back: "Final button", control.Options: "X", control.MusicBrowse: "Y"},
+			Now:              time.Unix(100, 0),
+		}
+		for i := 0; i < VisibleRows(width, height); i++ {
+			scene.Content.Page.Items = append(scene.Content.Page.Items, media.Item{Name: "Artist", Type: "MusicArtist"})
+		}
+		pending := renderScene(ui.New(width, height), nil, scene, Animation{})
+		scene.GenresAvailable = true
+		ready := renderScene(ui.New(width, height), nil, scene, Animation{})
+		bottom := height - 8 - safeY(width, height)
+		genre := controlHint{"X", "Genres"}
+		browse := controlHint{"Y", "Browse by Album"}
+		controls := [][]controlHint{
+			{genre, browse},
+			{{"Final button", "Back"}, {"First button", "Select"}},
+		}
+		start := controlsTop(bottom, controls) * width * 4
+		if !bytes.Equal(pending[:start], ready[:start]) {
+			t.Fatalf("genres resized the list at %d lines", height)
+		}
+		before := ui.New(width, height)
+		drawControls(before, bottom, controls[1:])
+		longestBrowse := controlHint{"Y", "Browse by Artist"}
+		x := (width-genre.width()-20-longestBrowse.width())/2 + genre.width() + 20
+		drawControlHint(before, x, controlsTop(bottom, controls)+3, browse)
+		if !bytes.Equal(pending[start:], before.Pixels[start:]) || bytes.Equal(pending[start:], ready[start:]) {
+			t.Fatalf("genre hint did not appear in its reserved place at %d lines", height)
 		}
 	}
 }
@@ -340,4 +407,119 @@ func TestTransportFadesTileAndGlyphTogether(t *testing.T) {
 			t.Fatalf("half-faded overlay alpha at %d,%d = %d, want %d", p.x, p.y, got, p.want)
 		}
 	}
+}
+
+func TestMusicViewSwitchKeepsControlsInPlace(t *testing.T) {
+	for _, tc := range []struct {
+		width, height int
+		labels        control.Labels
+	}{
+		{640, 240, nil},
+		{640, 480, control.Labels{control.Open: "Long selection badge", control.Back: "Esc", control.Options: "X", control.MusicBrowse: "Y"}},
+		{960, 540, control.KeyboardLabels()},
+	} {
+		width, height := tc.width, tc.height
+		bottom := height - 8 - safeY(width, height)
+		// Long custom labels can put the row right at the wrap boundary.
+		footerStart := (bottom - 2*controlRowHeight) * width * 4
+		scene := Scene{
+			Content:          Content{Title: "Music", Loading: true},
+			MusicLibraryRoot: true,
+			GenreShortcut:    control.Options,
+			GenresAvailable:  true,
+			Controls:         tc.labels,
+			Now:              time.Unix(100, 0),
+		}
+		var positions []image.Point
+		for _, shortcut := range []string{"Browse by Artist", "Browse by Album"} {
+			scene.MusicShortcut = shortcut
+			scene.Content.Loading = false
+			scene.Content.Page.Items = []media.Item{{Name: "Selection", Type: "MusicArtist"}}
+			loaded := renderScene(ui.New(width, height), nil, scene, Animation{})
+			scene.Content.Loading = true
+			scene.Content.Page.Items = nil
+			waiting := renderScene(ui.New(width, height), nil, scene, Animation{})
+			for _, frame := range [][]byte{loaded, waiting} {
+				got := footerBadgePositions(frame, footerStart, width)
+				if positions == nil {
+					positions = got
+				}
+				if len(got) != 4 || !slices.Equal(got, positions) {
+					t.Fatalf("%s moved the badges at %dx%d: got %v, want %v", shortcut, width, height, got, positions)
+				}
+			}
+		}
+	}
+}
+
+func TestEmptyFilteredMusicViewsKeepClearActionInPlace(t *testing.T) {
+	const width, height = 640, 240
+	bottom := height - 8 - safeY(width, height)
+	footerStart := (bottom - 2*controlRowHeight) * width * 4
+	scene := Scene{
+		Content:          Content{Title: "Ambient / Music / Albums"},
+		MusicLibraryRoot: true,
+		MusicShortcut:    "Browse by Artist",
+		ClearGenreLabel:  "Show all albums",
+		GenreShortcut:    control.Options,
+		GenresAvailable:  true,
+		Now:              time.Unix(100, 0),
+	}
+	albums := renderScene(ui.New(width, height), nil, scene, Animation{})
+	scene.MusicShortcut = "Browse by Album"
+	scene.ClearGenreLabel = "Show all artists"
+	artists := renderScene(ui.New(width, height), nil, scene, Animation{})
+	want := footerBadgePositions(albums, footerStart, width)
+	if got := footerBadgePositions(artists, footerStart, width); len(want) != 3 || !slices.Equal(got, want) {
+		t.Fatalf("empty filtered views must show X, Y, and A at fixed positions: got %v, want %v", got, want)
+	}
+}
+
+func TestMusicFooterCountsShareReadableBaseline(t *testing.T) {
+	const width, height = 640, 240
+	bottom := height - 8 - safeY(width, height)
+	badgeTop := controlsTop(bottom, nil)
+	scene := Scene{
+		MusicLibraryRoot: true,
+		GenreShortcut:    control.Options,
+		GenresAvailable:  true,
+		Content:          Content{Page: media.Page{Items: []media.Item{{Name: "Selection"}}}},
+	}
+	var top, end int
+	for i, total := range []int{4100, 1332} {
+		scene.Content.Page.TotalRecordCount = &total
+		scene.MusicShortcut = []string{"Browse by Artist", "Browse by Album"}[i]
+		frame := renderScene(ui.New(width, height), nil, scene, Animation{})
+		first, last := badgeTop, 0
+		for y := badgeTop - 24; y < badgeTop; y++ {
+			for x := width - 96; x < width-24; x++ {
+				if frame[(y*width+x)*4] >= 128 {
+					first, last = min(first, y), y+1
+				}
+			}
+		}
+		if last-first < 6 {
+			t.Fatalf("count for %d items has only %d bright scanlines", total, last-first)
+		}
+		if i == 0 {
+			top, end = first, last
+		} else if first != top || last != end {
+			t.Fatalf("count for %d items spans scanlines %d–%d, want %d–%d", total, first, last, top, end)
+		}
+	}
+}
+
+// footerBadgePositions locates each gray badge's top-left pixel independently
+// of the text and the badge width.
+func footerBadgePositions(frame []byte, start, width int) []image.Point {
+	gray := []byte{0x60, 0x60, 0x60}
+	var positions []image.Point
+	for offset := start; offset < len(frame); offset += 4 {
+		left, above := offset-4, offset-width*4
+		if bytes.Equal(frame[offset:offset+3], gray) &&
+			!bytes.Equal(frame[left:left+3], gray) && !bytes.Equal(frame[above:above+3], gray) {
+			positions = append(positions, image.Pt(offset/4%width, offset/4/width))
+		}
+	}
+	return positions
 }

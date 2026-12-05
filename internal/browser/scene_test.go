@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -30,8 +31,8 @@ func TestScenePreservesBorrowedItemsAndActions(t *testing.T) {
 		return sceneFromModel(m, rendering.PlaybackPresentation{}, rendering.SetupPresentation{}, selectionData{}, "", now)
 	}
 	scene := snapshot()
-	if !scene.Content.CanShuffle || scene.Content.CanResume || scene.Content.Item() != &m.Current().Page.Items[0] {
-		t.Fatal("artist list lost shuffle or copied its items")
+	if scene.Content.CanResume || scene.Content.Item() != &m.Current().Page.Items[0] {
+		t.Fatal("artist list exposed resume or copied its items")
 	}
 	artistIdentity := scene.Content.Identity
 	m.Current().Location.ParentID = "another library"
@@ -43,7 +44,7 @@ func TestScenePreservesBorrowedItemsAndActions(t *testing.T) {
 		item.UserData.PlaybackPositionTicks = 900000000
 		m.Current().Detail = item
 		scene = snapshot()
-		if scene.Content.Detail != item || scene.Content.CanShuffle || scene.Content.CanResume != (kind == "Movie" || kind == "Episode") {
+		if scene.Content.Detail != item || scene.Content.CanResume != (kind == "Movie" || kind == "Episode") {
 			t.Fatalf("incorrect detail actions for %s", kind)
 		}
 		item.UserData.Played = true
@@ -58,5 +59,28 @@ func TestScenePreservesBorrowedItemsAndActions(t *testing.T) {
 	}
 	if allocations := testing.AllocsPerRun(100, func() { scene = snapshot() }); allocations != 0 {
 		t.Fatalf("scene projection allocated %v times per frame", allocations)
+	}
+}
+
+func TestMusicViewSwitchKeepsTheVisibleFrameSteady(t *testing.T) {
+	m := New()
+	m.Stack = append(m.Stack, View{
+		Title:    "Music / Artists",
+		Location: media.Location{Kind: "items", Collection: "music", ParentID: "music"},
+		Page:     media.Page{Items: []media.Item{{Name: "Artist", Type: "MusicArtist"}}},
+	})
+	renderer := rendering.NewRenderer()
+	snapshot := func() rendering.Scene {
+		return sceneFromModel(m, rendering.PlaybackPresentation{}, rendering.SetupPresentation{}, selectionData{}, "", time.Unix(100, 0))
+	}
+	steady := bytes.Clone(renderer.Render(640, 240, snapshot()).UI)
+	request := m.Load(0)
+	m.musicViewGeneration = request.Generation
+	if got := renderer.Render(640, 240, snapshot()).UI; !bytes.Equal(got, steady) {
+		t.Fatal("a pending music view changed the visible frame")
+	}
+	m.Current().Page.Items = nil
+	if !snapshot().Content.Loading {
+		t.Fatal("an empty list lost its loading feedback")
 	}
 }

@@ -86,8 +86,6 @@ func (s *browserSession) handleRemote(cmd remote.Command) bool {
 		if !s.playbackQueue.active {
 			return false
 		}
-		s.cancelShuffleRefill()
-		s.playbackQueue.radio = ""
 		if cmd.Kind == remote.Repeat {
 			s.playbackQueue.queue.SetRepeat(cmd.Repeat)
 		} else {
@@ -130,8 +128,6 @@ func (s *browserSession) applyQueueItems(cmd remote.Command, items []media.Item)
 	}
 	keepPlaying := q.active && !q.switching && s.controller.running && cmd.PlayMode == remote.PlayNow && cmd.Position == nil && len(items) > 1 && items[max(0, min(cmd.StartIndex, len(items)-1))].ID == s.controller.item.ID
 	s.openQueueView()
-	s.cancelShuffleRefill()
-	q.radio = ""
 	q.replace(items, cmd.StartIndex)
 	q.paused = false
 	if cmd.PlayMode == remote.PlayShuffle {

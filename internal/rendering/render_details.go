@@ -24,12 +24,9 @@ func (p *screenPainter) details() [][]controlHint {
 	if v.CanResume {
 		action = "Resume"
 	}
-	hints := []controlHint{hint(labels, control.Open, action)}
+	var hints []controlHint
 	if v.CanResume {
 		hints = append(hints, hint(labels, control.Select, "Restart"))
-	}
-	if v.Error != "" || p.scene.SelectionError != "" {
-		hints = append(hints, hint(labels, control.Retry, "Retry"))
 	}
 	if p.scene.OptionsAvailable {
 		label := "Mark watched"
@@ -38,7 +35,10 @@ func (p *screenPainter) details() [][]controlHint {
 		}
 		hints = append(hints, hint(labels, control.Options, label))
 	}
-	hints = append(hints, hint(labels, control.Back, "Back"))
+	if v.Error != "" || p.scene.SelectionError != "" {
+		hints = append(hints, hint(labels, control.Retry, "Retry"))
+	}
+	hints = append(hints, hint(labels, control.Back, "Back"), hint(labels, control.Open, action))
 	rows := controlRows(w, hints)
 	extra := max(0, len(rows)-1) * controlRowHeight
 

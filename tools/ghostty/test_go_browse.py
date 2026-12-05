@@ -1045,25 +1045,14 @@ class BrowseIntegrationTests(BrowserFixture):
         self.assertEqual(playing[0]["PlayMethod"], "DirectStream")
         self.assertIsNone(self.process.poll())
 
-    def test_whole_library_shuffle_and_return(self):
+    def test_music_browse_select_keeps_current_artist(self):
         self.start_browser()
         self.key(b"\x1b[C\x1b[Cb")
         self.wait_request("/Items", ParentId="view-music")
-        self.key(b"\x1b[B")  # Preserve the second artist while shuffling.
-        self.key(b"\t")
-        self.wait_request("/Items", ParentId="view-music", SortBy="Random", IncludeItemTypes="Audio")
-        self.wait_request("/Audio/artist-000-album0-t01/stream")
-        self.key(b"]")
-        self.wait_request("/Audio/artist-001-album0-t01/stream")
-        self.key(b"[")
-        deadline = time.monotonic() + 5
-        while sum(urlparse(r).path == "/Audio/artist-000-album0-t01/stream" for r in self.requests) < 2:
-            self.assertLess(time.monotonic(), deadline, "shuffle previous did not return to the played track")
-            time.sleep(.02)
-        self.key(b"a")
-        time.sleep(.2)
+        self.key(b"\x1b[B\t")
         self.key(b"b")
         self.wait_request("/Items", ParentId="artist-001")
+        self.assertFalse(any(urlparse(r).path.startswith("/Audio/") for r in self.requests))
         self.assertIsNone(self.process.poll())
 
     def test_music_advances_and_preserves_last_track(self):

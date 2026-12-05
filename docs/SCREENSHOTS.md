@@ -1,6 +1,6 @@
 # Screenshots
 
-These captures show the v1.7.0 layout using the production renderer. Setup previews include the revised Jellyfin/Plex logo planned for the next release. Browsing and playback previews use real Plex metadata and artwork. Watched flags and playback positions are staged locally without changing server history. Setup previews use fictional names, addresses, and approval codes. Alex’s sample avatar is the project logo.
+These captures use the production renderer. Browsing and playback previews use real Plex metadata and artwork. Watched flags and playback positions are staged locally without changing server history. Setup previews use fictional names, addresses, and approval codes. Alex’s sample avatar is the project logo.
 
 Browsing and playback images show 16:9 output at 1280×720. Setup images show 4:3 output at 640×480, with doubled rows from a 640×240 logical frame. Each grid uses one aspect ratio. The images show layout, not CRT scanout, interlace, animation, or video smoothness. These previews use default MiSTer controller hints. The application also supports keyboard hints.
 
@@ -18,11 +18,11 @@ Lists use bold titles and indented subtext. Watched movies and episodes show an 
 
 After an episode finishes, the next-episode screen waits for a choice. It uses the next episode’s preview image when available. See [next-episode behavior](GO_PLAYBACK.md#next-episode).
 
-| Music playback | Music options |
+| Albums filtered by genre | Music playback |
 | --- | --- |
-| ![Artist artwork, album cover, track information, and playback progress](images/screenshots/music-playing-16x9.png) | ![Music repeat and shuffle controls](images/screenshots/music-options-16x9.png) |
+| ![Electronic albums with Daft Punk’s Discovery selected](images/screenshots/music-genre-16x9.png) | ![Boards of Canada’s Roygbiv with album artwork and playback progress](images/screenshots/music-playing-16x9.png) |
 
-Select on a controller or Tab on a keyboard opens music options. X or O changes the background. See [music playback](GO_MUSIC.md).
+The library heading shows the active genre. During playback, Select or Tab opens repeat and shuffle settings and X or O changes the background. [Music guide](GO_MUSIC.md) · [Playback options capture](images/screenshots/music-options-16x9.png)
 
 ## Connections and sign-in
 

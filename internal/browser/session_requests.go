@@ -29,6 +29,7 @@ func (s *browserSession) send(work context.Context, r workerResult) {
 // connection manager rejects results from superseded attempts.
 func (s *browserSession) authenticate() {
 	s.musicJump.reset()
+	s.resetMusicGenres()
 	s.segments.close()
 	s.postPlay.close()
 	s.options.close()
@@ -166,8 +167,8 @@ func (s *browserSession) handleAuth(r authResult) bool {
 		s.selection.loader = r.connection.selection
 		s.setup = rendering.SetupPresentation{}
 		s.startRemote()
-		if s.model.Current().Detail == nil {
-			s.load(s.model.Load(s.model.Current().Start))
+		if v := s.model.Current(); v.Detail == nil && v.Location.Kind != "music-genres" {
+			s.load(s.model.Load(v.Start))
 		} else {
 			s.loadSelection()
 		}

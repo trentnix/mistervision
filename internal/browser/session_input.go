@@ -44,7 +44,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	playing := !s.playbackQueue.albumList && (s.model.MusicQueueActive() || s.controller.running && (!s.controller.stoppedByUser || s.model.Current().Detail != nil))
 	repeated := key.IsRepeat()
 	key = key.Base()
-	if repeated && (key == control.MusicBrowse || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
+	if repeated && (key == control.MusicBrowse || key == control.MusicGenres || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
 		return false
 	}
 	if s.watched.busy {
@@ -182,7 +182,6 @@ func (s *browserSession) handleMusicKey(key control.Action) bool {
 		s.media.queued = nil
 		s.media.nextTrack = 0
 		if !s.controller.running {
-			s.shuffle = shuffleQueue{}
 			s.model.ReturnToParent()
 			s.loadSelection()
 		}
@@ -203,10 +202,7 @@ func (s *browserSession) handlePendingMediaKey(key control.Action) bool {
 		s.media.cancel()
 		s.media.generation++
 		s.media.pending = false
-		if s.shuffle.library == "" || s.model.MusicQueueActive() {
-			s.model.ReturnToParent()
-		}
-		s.shuffle = shuffleQueue{}
+		s.model.ReturnToParent()
 		s.model.Notice = ""
 		s.loadSelection()
 	}
@@ -251,10 +247,6 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 	if s.handleMusicLibraryKey(key) {
 		return true
 	}
-	if key == control.Select && canShuffle(*s.model.Current()) {
-		s.startShuffle()
-		return true
-	}
 	if key == control.Retry && s.model.Current().Detail == nil && (s.model.Current().Location.Kind == "continue" || (s.model.Current().Item() != nil && s.model.Current().Item().ID == continueID)) {
 		s.refreshHome()
 		return true
@@ -270,7 +262,7 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 		return false
 	}
 	if key == control.Retry {
-		if item := s.model.Current().Item(); item != nil {
+		if item := s.model.Current().Item(); item != nil && item.Type != "MusicGenre" {
 			s.selection.loader.forget(*item)
 			delete(s.counts.retryAfter, item.ID)
 		}

@@ -32,10 +32,12 @@ const (
 	Options Action = "options"
 	// MusicBrowse switches artist and album views or plays the current album.
 	MusicBrowse Action = "music-browse"
+	// MusicGenres opens the genre list from a music library.
+	MusicGenres Action = "music-genres"
 	// Retry retries the current request.
 	Retry Action = "retry"
 	// ConfirmExit asks the browser to confirm shutdown from any screen. Input
-	// readers synthesize it after a long hold of the About binding.
+	// readers send it for Guide or a long hold of the About binding.
 	ConfirmExit Action = "confirm-exit"
 	// Quit requests application shutdown.
 	Quit Action = "quit"
@@ -55,7 +57,7 @@ const (
 // ToggleControls is synthesized during playback. Repeats come from input readers.
 func (a Action) ValidBinding() bool {
 	switch a {
-	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, Retry, Quit,
+	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicGenres, Retry, Quit,
 		TrackPrevious, TrackNext, SeekBackward, SeekForward:
 		return true
 	}

@@ -60,9 +60,7 @@ func (s *browserSession) publishRemoteQueue() {
 	if s.remote.source == nil {
 		return
 	}
-	state := s.playbackQueue.queue.Snapshot()
-	state.Shuffled = state.Shuffled || s.playbackQueue.radio != ""
-	s.remote.source.Publish(state)
+	s.remote.source.Publish(s.playbackQueue.queue.Snapshot())
 	if s.controller.running {
 		s.controller.sendCommand(playback.Report)
 	}

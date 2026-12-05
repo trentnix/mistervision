@@ -120,6 +120,35 @@ func TestSourceMissingInvalidAndIndependentReads(t *testing.T) {
 	}
 }
 
+func TestSourceKeepsPrintedXboxXYWithPositionalMiSTerMap(t *testing.T) {
+	s := &Source{directory: t.TempDir()}
+	for _, tc := range []struct {
+		name         string
+		device       evdev.DeviceInfo
+		x, y         uint32
+		wantX, wantY control.Action
+	}{
+		{"Xbox positional map", evdev.DeviceInfo{Name: "Microsoft Xbox Controller", Vendor: 0x045e, Product: 0x02dd}, 308, 307, control.Options, control.MusicBrowse},
+		{"Xbox named map", evdev.DeviceInfo{Name: "Microsoft Xbox Controller", Vendor: 0x045e, Product: 0x02dd}, 307, 308, control.Options, control.MusicBrowse},
+		{"other controller", evdev.DeviceInfo{Name: "Other Controller", Vendor: 0x1234, Product: 0x5678}, 308, 307, control.MusicBrowse, control.Options},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(s.directory, mapName(tc.device, nil))
+			mapping := mapBytes(map[int]uint32{slotA: 305, slotB: 304, slotX: tc.x, slotY: tc.y, slotMenu: 305 | 304<<16})
+			if err := os.WriteFile(path, mapping, 0600); err != nil {
+				t.Fatal(err)
+			}
+			p, err := s.Bindings(tc.device)
+			if err != nil || p.Buttons[307] != tc.wantX || p.Buttons[308] != tc.wantY {
+				t.Fatalf("unexpected X/Y bindings: %v, %v", p.Buttons, err)
+			}
+			if p.Buttons[305] != control.Open || p.Buttons[304] != control.Back {
+				t.Fatalf("X/Y translation changed menu confirm/back: %v", p.Buttons)
+			}
+		})
+	}
+}
+
 func TestMapNames(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

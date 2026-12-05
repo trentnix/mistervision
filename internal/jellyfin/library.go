@@ -41,6 +41,12 @@ func libraryItemsQuery(user string, loc Location, start, limit int) url.Values {
 	if loc.Kind == "library-albums" {
 		q.Set("Recursive", "true")
 		q.Set("IncludeItemTypes", "MusicAlbum")
+		if loc.GenreID != "" {
+			q.Set("GenreIds", loc.GenreID)
+		}
+		if loc.AlbumArtistID != "" {
+			q.Set("AlbumArtistIds", loc.AlbumArtistID)
+		}
 	}
 	return q
 }
@@ -49,6 +55,9 @@ func libraryItemsQuery(user string, loc Location, start, limit int) url.Values {
 // queries. It normalizes channel, season, and episode types. Views and seasons
 // are returned as complete lists with totals derived from their item counts.
 func (c *Client) List(ctx context.Context, loc Location, start, limit int) (Page, error) {
+	if loc.Kind == "items" && loc.Collection == "music" && loc.GenreID != "" {
+		return c.genreArtistPage(ctx, loc, start, limit)
+	}
 	path := "/Items"
 	q := libraryItemsQuery(c.Session.UserID, loc, start, limit)
 	switch loc.Kind {

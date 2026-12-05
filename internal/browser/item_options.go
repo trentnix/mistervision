@@ -33,14 +33,14 @@ func (s *browserSession) optionsAvailable() bool {
 		return false
 	}
 	if s.playbackQueue.albumList {
-		return s.controller.running && !s.controller.stoppedByUser && s.hasPlaybackSettings()
+		return s.controller.running && !s.controller.stoppedByUser
 	}
 	item := s.model.Current().Detail
 	if item == nil {
 		return false
 	}
 	if s.controller.running {
-		return item.Type == "Audio" && !s.controller.stoppedByUser && s.hasPlaybackSettings()
+		return item.Type == "Audio" && !s.controller.stoppedByUser
 	}
 	if s.model.MusicQueueActive() || item.Type != "Movie" && item.Type != "Episode" {
 		return false
@@ -60,11 +60,6 @@ func (s *browserSession) openOptions() {
 	s.options.itemID = s.controller.item.ID
 	s.controller.state.HideControls()
 	s.ensureMusicQueue()
-}
-
-// Whole-library shuffle draws rolling batches and has no fixed order to repeat.
-func (s *browserSession) hasPlaybackSettings() bool {
-	return s.shuffle.library == "" && s.playbackQueue.radio == ""
 }
 
 func (s *browserSession) optionsPresentation() *rendering.OptionsMenu {

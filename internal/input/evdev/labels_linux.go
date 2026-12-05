@@ -26,17 +26,11 @@ func (d *device) labels(keys [96]byte) control.Labels {
 			if keys[code/8]&(1<<(code%8)) == 0 {
 				continue
 			}
-			key, configured := d.bindings.Buttons[code]
+			_, configured := d.bindings.Buttons[code]
 			if _, explicit := d.overrides.Buttons[code]; bindingPriority(explicit, configured) != priority {
 				continue
 			}
-			if !configured {
-				if d.bindings.Replace {
-					continue
-				}
-				key = action(d.name, 1, code, 1)
-			}
-			if key != "" && labels[key] == "" {
+			if key := d.buttonAction(code); key != "" && labels[key] == "" {
 				label := d.bindings.ButtonLabels[code]
 				if label == "" {
 					label = buttonLabel(code)
@@ -88,7 +82,7 @@ func (d *device) labels(keys [96]byte) control.Labels {
 }
 
 func buttonLabel(code uint16) string {
-	if label := map[uint16]string{59: "F1", 1: "Esc", 14: "Backspace", 15: "Tab", 16: "Q", 19: "R", 24: "O", 26: "[", 27: "]", 28: "Enter", 30: "A", 36: "J", 38: "L", 44: "Z", 45: "X", 48: "B", 103: "Up", 104: "PgUp", 105: "Left", 106: "Right", 108: "Down", 109: "PgDn", 158: "Back", 304: "A", 305: "B", 307: "X", 308: "Y", 310: "LB", 311: "RB", 312: "LT", 313: "RT", 314: "Select", 315: "Start", 317: "LS", 318: "RS"}[code]; label != "" {
+	if label := map[uint16]string{59: "F1", 1: "Esc", 14: "Backspace", 15: "Tab", 16: "Q", 19: "R", 24: "O", 26: "[", 27: "]", 28: "Enter", 30: "A", 34: "G", 36: "J", 38: "L", 44: "Z", 45: "X", 48: "B", 103: "Up", 104: "PgUp", 105: "Left", 106: "Right", 108: "Down", 109: "PgDn", 158: "Back", 304: "A", 305: "B", 307: "X", 308: "Y", 310: "LB", 311: "RB", 312: "LT", 313: "RT", 314: "Select", 315: "Start", buttonGuide: "Guide", 317: "LS", 318: "RS"}[code]; label != "" {
 		return label
 	}
 	return fmt.Sprintf("Btn %d", code)

@@ -12,6 +12,19 @@ func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media
 	if loc.Collection != "music" || loc.ParentID == "" || (loc.Kind != "items" && loc.Kind != "library-albums") {
 		return nil, errors.New("invalid Jellyfin music index location")
 	}
+	if loc.Kind == "items" && loc.GenreID != "" {
+		index, err := c.genreArtistIndex(ctx, loc)
+		if err != nil {
+			return nil, err
+		}
+		return media.CollectMusicInitials(ctx, func(int) ([]string, bool, error) {
+			names := make([]string, len(index.items))
+			for i, item := range index.items {
+				names[i] = item.Name
+			}
+			return names, false, nil
+		})
+	}
 	const limit = 1000
 	return media.CollectMusicInitials(ctx, func(start int) ([]string, bool, error) {
 		q := libraryItemsQuery(c.Session.UserID, loc, start, limit)

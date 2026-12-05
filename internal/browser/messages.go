@@ -52,8 +52,6 @@ const (
 	messageContinueItemsFailed   = "Some Continue Watching items could not load."
 	messageDetailsFailed         = "Could not load details. Use Retry to try again."
 	messagePhotoFailed           = "Could not load this photo."
-	messageShuffleMoreFailed     = "Could not load more shuffle tracks. Try Next again."
-	messageShuffleStartFailed    = "Could not start shuffle. Close this message and choose Shuffle again."
 	messageMusicBackgroundFailed = "Background unavailable. Check music assets."
 	messageQueueLimit            = "There are too many items to play at once. Choose fewer than 10001 items and try again."
 )

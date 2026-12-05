@@ -30,6 +30,9 @@ func (s *browserSession) draw() error {
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
 	scene.MusicShortcut = s.musicAction().label()
+	scene.GenreShortcut = s.musicGenreShortcut()
+	scene.GenresAvailable = s.musicGenreBinding() != ""
+	scene.ClearGenreLabel = s.model.musicGenreClearLabel()
 	if s.canJumpMusic() {
 		scene.MusicJumpLetter = s.musicJump.letter()
 	}
@@ -49,7 +52,13 @@ func (s *browserSession) draw() error {
 	if s.options.page == musicAlbumLookup {
 		scene.Notice = s.options.message
 	}
-	if s.inMusicLibrary() && len(s.model.Stack) == 2 && !scene.Audio {
+	if s.inMusicLibrary() && s.model.Current().Location.Kind != "music-genres" {
+		if genre := s.model.Stack[1].GenreName; genre != "" {
+			scene.Content.Title = genre + " / " + scene.Content.Title
+		}
+	}
+	scene.MusicLibraryRoot = s.atMusicLibraryRoot()
+	if scene.MusicLibraryRoot {
 		if s.model.Current().Location.Kind == "library-albums" {
 			scene.Content.Title += " / Albums"
 		} else {
@@ -74,7 +83,7 @@ func (s *browserSession) draw() error {
 	if scene.Audio {
 		s.loadMusicAssets(scene.MusicIndex)
 	}
-	scene.Shuffle = s.shuffle.library != "" || s.playbackQueue.radio != "" || (s.playbackQueue.active && s.playbackQueue.queue.Shuffled())
+	scene.Shuffle = s.playbackQueue.active && s.playbackQueue.queue.Shuffled()
 	scene.MusicMessage = s.music.error
 	if s.music.library != nil && !s.music.library.Ready(scene.MusicIndex) && s.music.loading {
 		scene.MusicMessage = "Loading background..."

@@ -48,9 +48,9 @@ type browserSession struct {
 	counts           libraryCountState
 	selection        selectionState
 	media            mediaNavigation
-	shuffle          shuffleQueue
 	music            musicPresentation
 	musicJump        musicJump
+	musicGenres      *musicGenreLoad
 	events           chan workerResult
 	controller       *PlaybackController
 	driver           playbackDriver
@@ -111,6 +111,7 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 // cannot block shutdown while the event loop is no longer receiving results.
 func (s *browserSession) close() {
 	s.musicJump.reset()
+	s.resetMusicGenres()
 	s.segments.close()
 	s.postPlay.close()
 	s.options.close()

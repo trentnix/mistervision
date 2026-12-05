@@ -16,19 +16,19 @@ Select/Tab opens **Playback** from the player or the playing album’s track lis
 
 Albums and playlists can load up to 10,000 entries for playback settings. Back cancels a pending lookup.
 
+Jellyfin remote queues also support shuffle and repeat. See [remote control](GO_REMOTE.md).
+
+## Browse by genre
+
+Open a music library, then press X on the default controller or G on the keyboard to open **Genres**. If the server has no album genres for the library, the action is hidden. Select a genre to filter the current view. The heading shows the active genre. Y or O still switches between matching artists and albums. Opening an artist shows that artist’s albums in the selected genre. To clear the filter, reopen Genres and press X or G again for **Show all artists** or **Show all albums**, or choose **All genres**. If the filtered list is empty, the same shortcut is available directly from that list. Back closes the picker without changing the filter. Returning to the carousel clears it. Each server supplies the genre names and matching albums.
+
 ## Jump by letter
 
 On MiSTer, tap Left or Right in the artist or album index to page through the list. Hold either direction for about two seconds to open **Jump to letter**. Keep holding to move through populated letters. Release to select the first item under the displayed letter.
 
-## Whole-library shuffle
-
-On a music library’s artist or album index, SELECT/Tab starts shuffle. The selected server supplies batches of up to 64 random tracks. A new batch loads when needed. Tracks can repeat between batches, but immediate repetition is avoided when another track is available. The client retains at most two batches of history. Whole-library shuffle uses its own playback order and has no Playback menu. Reaching the end requests another batch.
-
-Jellyfin remote queues also support shuffle and repeat. See [remote control](GO_REMOTE.md). These queue states are separate from visual settings.
+## Built-in backgrounds
 
 On widescreen displays, artist and album artwork and music playback backgrounds fill the display. Animated backgrounds use the same proportional center crop as the carousel. Album artwork and controls keep their centered layout. Bold white track information sits at the lower left in artist, quoted song title, and album order. Timing aligns with the right edge of the progress bar. Effects render at logical resolution before scaling, so higher HDMI resolution does not increase effect simulation work.
-
-## Built-in backgrounds
 
 X/O cycles backgrounds. The selected name appears briefly, and the MTV-style track information stays in place. A manual selection carries over to the next track until the app closes.
 

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mistervision/internal/input/control"
 	"mistervision/internal/input/evdev"
 	"mistervision/internal/mister/displaymode"
 )
@@ -72,6 +73,13 @@ func (s *Source) Bindings(d evdev.DeviceInfo) (evdev.Profile, error) {
 	profile, err := parse(data)
 	if err != nil {
 		return evdev.Profile{}, fmt.Errorf("%w: %v", evdev.ErrInvalidMapping, err)
+	}
+	// MiSTer's positional X/Y slots can be reversed on Xbox pads. Translate
+	// that pair to the printed buttons. Explicit app profiles apply afterward.
+	const xboxX, xboxY = 307, 308
+	if d.Vendor == 0x045e && strings.Contains(strings.ToLower(d.Name), "xbox") &&
+		profile.Buttons[xboxX] == control.MusicBrowse && profile.Buttons[xboxY] == control.Options {
+		profile.Buttons[xboxX], profile.Buttons[xboxY] = control.Options, control.MusicBrowse
 	}
 	return profile, nil
 }

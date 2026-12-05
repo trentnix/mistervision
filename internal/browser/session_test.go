@@ -296,7 +296,7 @@ func TestPlaylistPauseSurvivesLocalTransition(t *testing.T) {
 }
 
 func TestNextAndPreviousStartPlayingAfterPausedItem(t *testing.T) {
-	for _, queue := range []string{"library", "playlist", "remote", "shuffle"} {
+	for _, queue := range []string{"library", "playlist", "remote"} {
 		for _, command := range []remote.Kind{remote.Next, remote.Previous} {
 			t.Run(queue+"/"+string(command), func(t *testing.T) {
 				s := testSession(t)
@@ -317,9 +317,6 @@ func TestNextAndPreviousStartPlayingAfterPausedItem(t *testing.T) {
 				if queue == "remote" {
 					s.adoptLocalQueue()
 					s.playbackQueue.replace(items, 1)
-				}
-				if queue == "shuffle" {
-					s.shuffle = shuffleQueue{library: "music", items: items, position: 1}
 				}
 				old := s.controller.active.id
 				s.handlePlayback(PlaybackEvent{Kind: PlaybackPosition, ID: old, Ticks: 10000000})
@@ -414,7 +411,7 @@ func TestPlaybackFailureHidesRawErrorsAndIgnoresStaleEvents(t *testing.T) {
 }
 
 func TestReportingWarningPreservesQueueAdvancement(t *testing.T) {
-	for _, queue := range []string{"album", "playlist", "remote", "shuffle"} {
+	for _, queue := range []string{"album", "playlist", "remote"} {
 		t.Run(queue, func(t *testing.T) {
 			s := testSession(t)
 			kind := "Audio"
@@ -433,9 +430,6 @@ func TestReportingWarningPreservesQueueAdvancement(t *testing.T) {
 			if queue == "remote" {
 				s.adoptLocalQueue()
 				s.playbackQueue.replace(items, 0)
-			}
-			if queue == "shuffle" {
-				s.shuffle = shuffleQueue{library: "music", items: items}
 			}
 			s.controller.state.ControlsUntil = time.Now().Add(time.Hour)
 			old := s.controller.active.id

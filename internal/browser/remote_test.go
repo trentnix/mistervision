@@ -181,18 +181,6 @@ func TestLocalQueueKeepsSelectedLibraryTrack(t *testing.T) {
 	}
 }
 
-func TestRemoteRepeatAdoptsWholeShuffleBatch(t *testing.T) {
-	s := testSession(t)
-	items := []media.Item{{ID: "a", Type: "Audio"}, {ID: "b", Type: "Audio"}, {ID: "c", Type: "Audio"}}
-	s.controller.item = items[1]
-	s.shuffle = shuffleQueue{library: "music", items: items, position: 1}
-	s.handleRemote(remote.Command{Kind: remote.Repeat, Repeat: remote.RepeatAll})
-	state := s.playbackQueue.queue.Snapshot()
-	if len(state.Entries) != 3 || s.playbackQueue.queue.Current().ID != "b" || state.Repeat != remote.RepeatAll || !state.Shuffled {
-		t.Fatal("shuffle adoption lost queue", state)
-	}
-}
-
 func TestCatalogCancellationPreservesPlaybackAndRejectsLocalResult(t *testing.T) {
 	s := testSession(t)
 	s.controller.item = media.Item{ID: "current", Type: "Audio"}

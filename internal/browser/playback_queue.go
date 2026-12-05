@@ -10,7 +10,6 @@ import (
 // playbackQueue owns local and remote queue entries, metadata, and decoder handoff.
 // A replacement waits for decoder cleanup before starting the selected entry.
 type playbackQueue struct {
-	radio  string // Library for the next whole-library shuffle batch.
 	paused bool
 	queue  remote.Queue
 	items  map[string]media.Item
@@ -75,12 +74,7 @@ func (s *browserSession) adoptLocalQueue() {
 	if parent, ok := s.model.Parent(); ok && parent.Item() != nil && parent.Item().ID == item.ID {
 		rows = []int{parent.Start + parent.Selected}
 	}
-	wasShuffle := s.shuffle.library != "" && len(s.shuffle.items) > 0
-	if wasShuffle {
-		items = s.shuffle.items
-		index = s.shuffle.position
-		rows = nil
-	} else if item.Type == "Audio" {
+	if item.Type == "Audio" {
 		if parent, ok := s.model.Parent(); ok && parent.Start == 0 && !parent.More() {
 			if selected := parent.Item(); selected != nil && selected.ID == item.ID && selected.Type == "Audio" {
 				items, rows = queueRows(parent.Page.Items, parent.Location.Kind == "playlist", 0)
@@ -93,12 +87,6 @@ func (s *browserSession) adoptLocalQueue() {
 		q.replace(items, index)
 	} else {
 		q.replaceLocal(catalog, index)
-	}
-	if wasShuffle {
-		if q.radio == "" {
-			q.queue.SetShuffle(true)
-		}
-		s.shuffle = shuffleQueue{}
 	}
 	s.activatePlayingQueue()
 }
@@ -138,7 +126,6 @@ func (s *browserSession) startSelectedQueueItem(offset *int64) {
 	s.media.generation++
 	s.media.pending = false
 	s.media.queued = nil
-	s.shuffle = shuffleQueue{}
 	s.switchQueueItem()
 }
 
@@ -205,15 +192,9 @@ func (s *browserSession) showQueueItem(item media.Item) {
 // moveQueue advances according to repeat and shuffle settings. Natural marks EOF.
 func (s *browserSession) moveQueue(direction int, natural bool) bool {
 	q := &s.playbackQueue
-	if q.active && direction == 1 && q.radio != "" && q.queue.Index()+1 == q.queue.Len() {
-		s.shuffle.library = q.radio
-		s.fetchShuffle()
-		return true
-	}
 	if !q.active || !q.queue.Move(direction, natural) {
 		return false
 	}
-	s.cancelShuffleRefill()
 	q.start = nil
 	q.paused = false
 	s.switchQueueItem()
@@ -237,7 +218,7 @@ func (s *browserSession) queueEnded(event PlaybackEvent) bool {
 	return true
 }
 
-// stopMusicOrVideoQueue also cancels a pending whole-library shuffle refill.
+// stopMusicOrVideoQueue cancels pending catalog and decoder work.
 func (s *browserSession) stopMusicOrVideoQueue() {
 	s.cancelQueueRequests()
 	if s.media.pending {
@@ -260,14 +241,12 @@ func (s *browserSession) endQueue() {
 	s.options.close()
 	depth := q.returnDepth
 	q.albumList = false
-	q.radio = ""
 	q.active = false
 	q.switching = false
 	q.queue = remote.Queue{}
 	q.items = nil
 	q.localRows = nil
 	s.model.EndMusicQueue()
-	s.shuffle = shuffleQueue{}
 	if depth > 0 && depth < len(s.model.Stack) {
 		s.model.Stack = s.model.Stack[:depth]
 		s.resumeMusicList()

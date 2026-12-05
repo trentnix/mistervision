@@ -109,23 +109,6 @@ func TestMusicQueuePaginationAndLimit(t *testing.T) {
 	}
 }
 
-func TestMusicShuffle(t *testing.T) {
-	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		if r.URL.Path != "/library/sections/2/all" || q.Get("type") != "10" || q.Get("sort") != "random" || q.Get("X-Plex-Container-Size") != "64" {
-			t.Error("incorrect shuffle request")
-		}
-		fmt.Fprint(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"12","type":"track"},{"ratingKey":"12","type":"track"},{"ratingKey":"13","type":"track"}]}}`)
-	})
-	tracks, err := c.RandomTracks(t.Context(), "library:2")
-	if err != nil || len(tracks) != 2 || tracks[1].ID != "13" {
-		t.Fatalf("shuffle: %+v %v", tracks, err)
-	}
-	if _, err := c.RandomTracks(t.Context(), "../2"); err == nil {
-		t.Fatal("invalid library accepted")
-	}
-}
-
 func TestAudioRejectsUnsupportedSources(t *testing.T) {
 	for _, parts := range []string{`[]`, `[{"key":"/library/parts/8"},{"key":"/library/parts/9"}]`, `[{"key":"https://other/track"}]`, `[{"key":"/library/parts/8?token=private-token"}]`} {
 		t.Run(parts, func(t *testing.T) {
@@ -186,5 +169,67 @@ func TestTrackCarriesAlbumAndArtistArtwork(t *testing.T) {
 	track := metadata{Type: "track", ParentID: "album", ParentThumb: "/album/cover", GrandparentID: "artist", GrandparentThumb: "/artist/portrait"}.item()
 	if track.AlbumID != "album" || track.AlbumPrimaryImageTag != "/album/cover" || len(track.AlbumArtists) != 1 || track.AlbumArtists[0].ID != "artist" || track.AlbumArtists[0].PrimaryTag != "/artist/portrait" {
 		t.Fatalf("lost music artwork: %+v", track)
+	}
+}
+
+func TestMusicGenresAndFilteredAlbumPages(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("type") != "9" {
+			t.Errorf("request used a non-album type: %s", r.URL)
+		}
+		switch r.URL.Path {
+		case "/library/sections/2/genre":
+			fmt.Fprint(w, `{"MediaContainer":{"Directory":[{"key":31,"title":"Jazz"},{"key":"10","title":"Ambient"},{"key":"20","title":"Empty","size":0},{"key":"10","title":"Duplicate"}]}}`)
+		case "/library/sections/2/all":
+			if q.Get("genre") != "10" || q.Get("X-Plex-Container-Start") != "64" || q.Get("X-Plex-Container-Size") != "64" {
+				t.Errorf("filtered album page lost its genre or offset: %s", r.URL)
+			}
+			fmt.Fprint(w, `{"MediaContainer":{"totalSize":65,"Metadata":[{"ratingKey":"123","type":"album","title":"Album"}]}}`)
+		case "/library/sections/3/genre":
+			fmt.Fprint(w, `{"MediaContainer":{"size":0}}`)
+		default:
+			t.Errorf("unexpected endpoint %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	genres, err := c.MusicGenres(t.Context(), "library:2")
+	if err != nil || len(genres.Items) != 2 || genres.Items[0].ID != "10" || genres.Items[1].ID != "31" || *genres.TotalRecordCount != 2 {
+		t.Fatalf("unexpected genres: %+v, %v", genres, err)
+	}
+	albums, err := c.List(t.Context(), media.Location{Kind: "library-albums", ParentID: "library:2", Collection: "music", GenreID: "10"}, 64, 64)
+	if err != nil || len(albums.Items) != 1 || albums.Items[0].Type != "MusicAlbum" {
+		t.Fatalf("unexpected albums: %+v, %v", albums, err)
+	}
+	empty, err := c.MusicGenres(t.Context(), "library:3")
+	if err != nil || len(empty.Items) != 0 {
+		t.Fatalf("empty library inherited genres from another library: %+v, %v", empty, err)
+	}
+}
+
+func TestGenreArtistFilterAndScopedAlbums(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.URL.Path != "/library/sections/2/all" {
+			t.Errorf("genre request lost its library scope: %s", r.URL)
+		}
+		if q.Get("type") == "8" && q.Get("album.genre") == "34" && q.Get("genre") == "" {
+			fmt.Fprint(w, `{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"22","title":"An artist","type":"artist"}]}}`)
+		} else if q.Get("type") == "9" && q.Get("artist.id") == "22" && q.Get("genre") == "34" {
+			fmt.Fprint(w, `{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"23","title":"An album","type":"album"}]}}`)
+		} else {
+			t.Errorf("incorrect genre and artist filters: %s", r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	loc := media.Location{Kind: "items", ParentID: "library:2", Collection: "music", GenreID: "34"}
+	artists, err := c.List(t.Context(), loc, 0, 64)
+	if err != nil || len(artists.Items) != 1 || artists.Items[0].Type != "MusicArtist" {
+		t.Fatalf("could not list artists credited on matching albums: %+v, %v", artists, err)
+	}
+	loc.Kind, loc.AlbumArtistID = "library-albums", artists.Items[0].ID
+	albums, err := c.List(t.Context(), loc, 0, 64)
+	if err != nil || len(albums.Items) != 1 || albums.Items[0].Type != "MusicAlbum" {
+		t.Fatalf("could not list matching albums by the chosen artist: %+v, %v", albums, err)
 	}
 }

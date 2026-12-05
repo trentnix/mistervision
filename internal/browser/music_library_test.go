@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"image"
 	"testing"
 
 	"mistervision/internal/input/control"
@@ -137,15 +138,27 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 	if s.musicAction() != browseAlbums {
 		t.Fatal("missing album-view shortcut")
 	}
+	v := s.model.Current()
+	v.Page.Items = []media.Item{{ID: "first"}, {ID: "selected"}}
+	v.Selected = 1
+	s.selection.key = "selected"
+	art := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	s.selection.current.artwork.Primary = art
 	s.dispatchKey(control.MusicBrowse)
-	if s.options.visible || s.musicAction() != browseArtists {
-		t.Fatal("view did not switch directly")
-	}
+	result := receiveOptionsResult(t, s).(pageResult)
 	s.dispatchKey(control.MusicBrowse.Repeat())
-	if s.model.Current().Location.ParentID != "lib" || s.model.Current().Location.Kind != "library-albums" {
-		t.Fatal("album index lost library")
+	s.dispatchKey(control.Down)
+	if result.request.Location.ParentID != "lib" || result.request.Location.Kind != "library-albums" ||
+		!v.Loading || v.Selected != 1 || v.Location.Kind != "items" || s.musicAction() != browseAlbums ||
+		s.canJumpMusic() || s.options.visible || s.selection.current.artwork.Primary != art {
+		t.Fatal("pending album lookup disrupted the artist view")
 	}
-	receiveOptionsResult(t, s)
+	result.page.Items = []media.Item{{ID: "album"}}
+	s.client = nil // Applying the result does not require a live artwork loader.
+	if !result.apply(s) || v.Location.Kind != "library-albums" || v.Item() == nil || v.Item().ID != "album" ||
+		v.Loading || s.musicAction() != browseArtists {
+		t.Fatal("album results, selection, and controls did not switch together")
+	}
 	s.model = New()
 	s.restoreMusicView()
 	s.model.Current().Page.Items = []media.Item{{ID: "other", CollectionType: "music"}}
@@ -153,46 +166,22 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 	if req.Location.Kind != "library-albums" || req.Location.ParentID != "other" {
 		t.Fatal("saved album mode did not reopen in the chosen library")
 	}
+	s.client = musicListServer{}
 	s.dispatchKey(control.MusicBrowse)
-	if s.musicAction() != browseAlbums || s.model.albumView || s.options.visible {
-		t.Fatal("could not switch back to artists")
+	result = receiveOptionsResult(t, s).(pageResult)
+	if result.request.Location.Kind != "items" || s.model.albumView || s.options.visible {
+		t.Fatal("could not request the artist view again")
 	}
-	receiveOptionsResult(t, s)
+	s.model.Key(control.Back)
+	if result.apply(s) || len(s.model.Stack) != 1 || s.model.switchingMusicView() {
+		t.Fatal("a late artist page reopened a canceled switch")
+	}
 }
 
 type musicListServer struct{ optionsServer }
 
 func (musicListServer) List(context.Context, media.Location, int, int) (media.Page, error) {
 	return media.Page{}, nil
-}
-
-func TestWholeLibraryShuffleOmitsPlaybackOptions(t *testing.T) {
-	s := listeningInLibrary(t)
-	parent, _ := s.model.Parent()
-	s.shuffle = shuffleQueue{library: "lib", items: parent.Page.Items}
-	s.dispatchKey(control.Select)
-	if s.options.visible {
-		t.Fatal("rolling shuffle offered playback settings")
-	}
-	q := &s.playbackQueue
-	// A remote queue can adopt the rolling source.
-	q.radio = s.shuffle.library
-	s.adoptLocalQueue()
-	s.media.pending = true
-	s.media.generation = 5
-	s.shuffle.library = q.radio
-	q.queue.Select(1)
-	newTrack := media.Item{ID: "third", Type: "Audio"}
-	s.controller.running = false
-	s.handleShuffle(shuffleResult{generation: 5, page: media.Page{Items: []media.Item{newTrack}}})
-	if s.controller.item.ID != "third" || q.queue.Len() != 3 || q.queue.Index() != 2 || s.options.selected != 0 {
-		t.Fatal("refill lost order, history or queue selection")
-	}
-	s.media.pending = true
-	s.dispatchKey(control.Back) // Stop and cancel the outstanding refill.
-	if s.handleShuffle(shuffleResult{generation: 5, page: media.Page{Items: []media.Item{newTrack}}}) {
-		t.Fatal("stale refill survived stop")
-	}
 }
 
 func TestPlaybackSettingsKeepVideoAndDuplicateOccurrencesInMixedPlaylist(t *testing.T) {

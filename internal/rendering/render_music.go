@@ -124,19 +124,21 @@ func (p *screenPainter) music() {
 // musicControls draws the button mappings over the completed playback frame.
 func (p *screenPainter) musicControls() {
 	s, c := p.scene, p.canvas
-	actions := playbackHints(s.Controls, s.Playback.Paused)
+	back := "Stop"
 	if s.BackToAlbum {
-		actions[1] = hint(s.Controls, control.Back, "Album")
+		back = "Album"
+	}
+	var actions []controlHint
+	if s.OptionsAvailable {
+		actions = append(actions, hint(s.Controls, control.Select, "Playback"))
 	}
 	if s.Music != nil {
 		actions = append(actions, hint(s.Controls, control.Options, "Background"))
 	}
-	if s.OptionsAvailable {
-		actions = append(actions, hint(s.Controls, control.Select, "Playback"))
-	}
+	actions = append(actions, hint(s.Controls, control.Back, back), playPauseHint(s.Controls, s.Playback.Paused))
 	rows := controlRows(p.width, []controlHint{
-		hint(s.Controls, control.TrackPrevious, "Previous"), hint(s.Controls, control.TrackNext, "Next"),
 		hint(s.Controls, control.Previous, "-10s"), hint(s.Controls, control.Next, "+10s"),
+		hint(s.Controls, control.TrackPrevious, "Previous"), hint(s.Controls, control.TrackNext, "Next"),
 	}, actions)
 	top := controlsTop(p.bottom, rows) - 3
 	c.Shade(0, top, p.width, p.height-top, 210)

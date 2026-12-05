@@ -21,6 +21,12 @@ func (s *browserSession) inMusicLibrary() bool {
 	return len(s.model.Stack) >= 2 && s.model.Stack[1].Location.Collection == "music"
 }
 
+func (s *browserSession) atMusicLibraryRoot() bool {
+	v := s.model.Current()
+	return len(s.model.Stack) == 2 && s.inMusicLibrary() && v.Detail == nil &&
+		(v.Location.Kind == "items" || v.Location.Kind == "library-albums")
+}
+
 const (
 	repeatMusic  = "Repeat"
 	shuffleMusic = "Shuffle"
@@ -58,7 +64,7 @@ func (s *browserSession) musicAction() musicLibraryAction {
 	if !s.inMusicLibrary() || v.Detail != nil {
 		return noMusicAction
 	}
-	if len(s.model.Stack) == 2 {
+	if s.atMusicLibraryRoot() {
 		if v.Location.Kind == "library-albums" {
 			return browseArtists
 		}
@@ -71,11 +77,28 @@ func (s *browserSession) musicAction() musicLibraryAction {
 }
 
 func (s *browserSession) handleMusicLibraryKey(key control.Action) bool {
+	if key != "" && key == s.musicGenreBinding() {
+		// Opening the picker cancels the current listing request. Wait until
+		// the destination view can be restored with Back.
+		if s.model.Current().Loading {
+			return false
+		}
+		if s.model.canClearMusicGenre() {
+			s.load(s.model.setMusicGenre(media.Item{}))
+			s.loadSelection()
+		} else {
+			s.openMusicGenres()
+		}
+		return true
+	}
 	if key != control.MusicBrowse && (key != control.Options || s.controls.Name(control.MusicBrowse) != "") {
 		return false
 	}
 	switch action := s.musicAction(); action {
 	case browseArtists, browseAlbums:
+		if s.model.switchingMusicView() {
+			return false
+		}
 		s.switchMusicView(action == browseAlbums)
 	case playCurrentAlbum:
 		s.loadAlbum()
@@ -106,7 +129,7 @@ func (s *browserSession) returnToAlbum() bool {
 
 func (s *browserSession) canReturnToAlbum() bool {
 	parent, ok := s.model.Parent()
-	return ok && parent.Location.Kind == "album-tracks" && (s.controller.item.AlbumID == "" || s.controller.item.AlbumID == parent.Location.ParentID) && s.model.MusicQueueActive() && s.controller.running && !s.controller.stoppedByUser && !s.media.pending && !s.playbackQueue.switching && s.hasPlaybackSettings()
+	return ok && parent.Location.Kind == "album-tracks" && (s.controller.item.AlbumID == "" || s.controller.item.AlbumID == parent.Location.ParentID) && s.model.MusicQueueActive() && s.controller.running && !s.controller.stoppedByUser && !s.media.pending && !s.playbackQueue.switching
 }
 
 func (s *browserSession) showPlayingAlbum() {
@@ -171,24 +194,22 @@ func (s *browserSession) resumeMusicList() {
 	}
 }
 
+// switchMusicView requests the other mode while retaining the current rows and artwork.
 func (s *browserSession) switchMusicView(albums bool) {
-	v := s.model.Current()
-	s.requests.cancel()
-	loc := v.Location
-	s.model.albumView = albums
-	loc.Kind = "items"
-	if s.model.albumView {
-		loc.Kind = "library-albums"
+	kind := "items"
+	if albums {
+		kind = "library-albums"
 	}
-	*v = View{Title: v.Title, Location: loc}
+	s.model.albumView = albums
+	req := s.model.Load(0)
+	req.Location.Kind = kind
+	s.model.musicViewGeneration = req.Generation
 	if dir := s.config.StateDir; dir != "" {
-		if err := serverstate.WriteFile(filepath.Join(dir, "music-browse-view"), []byte(loc.Kind)); err != nil {
+		if err := serverstate.WriteFile(filepath.Join(dir, "music-browse-view"), []byte(kind)); err != nil {
 			s.model.Notice = messageMusicViewSaveFailed
 		}
 	}
-	s.selection.key = ""
-	s.loadSelection()
-	s.load(s.model.Load(0))
+	s.load(req)
 }
 
 // loadAlbum resolves the entire album, including tracks beyond the visible page.
@@ -226,7 +247,7 @@ func (s *browserSession) startAlbum(queue localMusicQueue) {
 	s.openQueueView()
 	q := &s.playbackQueue
 	q.replaceLocal(queue, 0)
-	q.radio, q.paused = "", false
+	q.paused = false
 	s.startSelectedQueueItem(nil)
 }
 

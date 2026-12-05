@@ -21,7 +21,7 @@ func (p *screenPainter) connectionChoices() {
 	if p.scene.Setup.Kind != SetupHidden && len(a.ConnectionPath) == 0 && a.ConnectionMessage == "" && !a.CanReturnToConnection {
 		back = "Exit"
 	}
-	hints = append(hints, hint(p.scene.Controls, control.Open, action), hint(p.scene.Controls, control.Back, back))
+	hints = append(hints, hint(p.scene.Controls, control.Back, back), hint(p.scene.Controls, control.Open, action))
 	rows := controlRows(p.width, hints)
 	bottom := controlsTop(p.bottom, rows) - 12
 	top := p.safeY + 34

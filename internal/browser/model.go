@@ -18,7 +18,7 @@ const PageSize = 64
 // retained row. Selected and Scroll index that window. Target and PendingStart
 // remain absolute so page arrivals cannot reset the visible selection.
 type View struct {
-	Title                         string
+	Title, GenreName              string
 	Location                      media.Location
 	Page                          media.Page
 	Start, Selected, PendingStart int
@@ -50,6 +50,7 @@ type Model struct {
 	Notice                      string
 	musicQueue                  bool
 	albumView                   bool
+	musicViewGeneration         int // Pending artist/album switch; expires on navigation.
 	photoControlsUntil          time.Time
 }
 
@@ -76,6 +77,11 @@ func (m *Model) Load(start int) *Request {
 	return &Request{m.Generation, v.Location, start}
 }
 
+// switchingMusicView reports whether the current list is waiting for the other music view.
+func (m *Model) switchingMusicView() bool {
+	return m.musicViewGeneration != 0 && m.musicViewGeneration == m.Generation
+}
+
 // Apply accepts only the active listing request. A foreground result selects
 // the waiting target. A background result preserves the user's current item.
 func (m *Model) Apply(req Request, page media.Page, err error) bool {
@@ -83,6 +89,11 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		return false
 	}
 	v := m.Current()
+	if m.switchingMusicView() {
+		// The response replaces the outgoing view and its selection together.
+		*v = View{Title: v.Title, Location: req.Location, GenreName: v.GenreName, Loading: true}
+		m.musicViewGeneration = 0
+	}
 	waiting := v.Loading
 	v.Loading, v.fetching = false, false
 	if err == nil && len(page.Items) == 0 && req.Start == v.Start+len(v.Page.Items) && v.Page.TotalRecordCount == nil {
@@ -195,8 +206,11 @@ func (m *Model) Key(key control.Action) *Request {
 		m.Current().Loading = false
 		return nil
 	}
+	if m.switchingMusicView() {
+		return nil
+	}
 	if key == control.Retry {
-		if v.Detail != nil {
+		if v.Detail != nil || v.Location.Kind == "music-genres" {
 			return nil
 		}
 		return m.Load(v.PendingStart)
@@ -271,8 +285,16 @@ func (m *Model) Key(key control.Action) *Request {
 			if item.SeriesID != "" {
 				next.Location.SeriesID = item.SeriesID
 			}
+		case item.Type == "MusicGenre" && v.Location.Kind == "music-genres":
+			return m.setMusicGenre(*item)
 		case item.Type == "MusicArtist":
 			next.Location.Kind = "albums"
+			if v.Location.GenreID != "" {
+				next.Location = media.Location{
+					Kind: "library-albums", ParentID: v.Location.ParentID, Collection: "music",
+					GenreID: v.Location.GenreID, AlbumArtistID: item.ID,
+				}
+			}
 		case item.Type == "MusicAlbum":
 			next.Location.Kind = "album-tracks"
 			next.Title = v.Title + " / " + item.Name
@@ -281,17 +303,25 @@ func (m *Model) Key(key control.Action) *Request {
 			copy := *item
 			next.Detail = &copy
 		}
-		if len(m.Stack) >= 32 {
-			v.Error = messageFolderDepth
-			return nil
-		}
-		m.photoControlsUntil = time.Time{}
-		m.Generation++
-		v.fetching = false
-		m.Stack = append(m.Stack, next)
-		if next.Detail == nil {
-			return m.Load(0)
-		}
+		return m.push(next)
+	}
+	return nil
+}
+
+// push retains the current selection and opens a new view. A supplied page
+// is already loaded, while an empty view requests its first page.
+func (m *Model) push(next View) *Request {
+	v := m.Current()
+	if len(m.Stack) >= 32 {
+		v.Error = messageFolderDepth
+		return nil
+	}
+	m.photoControlsUntil = time.Time{}
+	m.Generation++
+	v.fetching = false
+	m.Stack = append(m.Stack, next)
+	if next.Detail == nil && next.Page.TotalRecordCount == nil {
+		return m.Load(0)
 	}
 	return nil
 }

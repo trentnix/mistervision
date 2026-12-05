@@ -24,11 +24,6 @@ func (s *browserSession) ensureMusicQueue() {
 		s.options.message = messageQueueLoading
 		return
 	}
-	if s.shuffle.library != "" {
-		s.playbackQueue.radio = s.shuffle.library
-		s.adoptLocalQueue()
-		return
-	}
 	parent, ok := s.model.Parent()
 	if !ok || parent.Start == 0 && !parent.More() {
 		s.adoptLocalQueue()

@@ -11,7 +11,7 @@ type animationState struct {
 	start, last, titleSince time.Time
 	title                   string
 	value                   Animation
-	identity                [4]string
+	identity                [6]string
 	listTitle               string
 	scroll                  float64
 	scrollReady             bool
@@ -33,14 +33,15 @@ func (a *animationState) advance(scene Scene, rows int) Animation {
 	}
 	a.value.TitleSeconds = now.Sub(a.titleSince).Seconds()
 	a.value.Selection += (float64(scene.Content.Selected) - a.value.Selection) * (1 - math.Exp(-dt/0.035))
+	newList := !a.scrollReady || a.identity != scene.Content.Identity || a.listTitle != scene.Content.Title
 	row := float64(scene.Content.Selected - scene.Content.Scroll)
-	if math.Abs(row-a.value.Row) > float64(rows) {
+	if newList || math.Abs(row-a.value.Row) > float64(rows) {
 		a.value.Row = row
 	} else {
 		a.value.Row += (row - a.value.Row) * (1 - math.Exp(-dt/0.055))
 	}
 	target := float64(scene.Content.Start + scene.Content.Scroll)
-	if !a.scrollReady || a.identity != scene.Content.Identity || a.listTitle != scene.Content.Title || math.Abs(target-a.scroll) > float64(rows) {
+	if newList || math.Abs(target-a.scroll) > float64(rows) {
 		a.scroll = target
 	} else {
 		a.scroll += (target - a.scroll) * (1 - math.Exp(-dt/0.055))

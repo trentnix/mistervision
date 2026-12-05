@@ -35,10 +35,6 @@ func (s *browserSession) navigateMedia(direction int) {
 		s.moveQueue(direction, false)
 		return
 	}
-	if s.shuffle.library != "" {
-		s.navigateShuffle(direction)
-		return
-	}
 	parent, ok := s.model.Parent()
 	if !ok || s.model.Current().Detail == nil || s.media.pending {
 		return
@@ -191,7 +187,6 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		s.media.queued = nil
 		s.media.nextTrack = 0
 		wasAudio := s.model.MusicQueueActive()
-		s.shuffle = shuffleQueue{}
 		s.model.EndMusicQueue()
 		if ((wasAudio || s.playlistPlayback()) && s.controller.stoppedByUser) || (s.model.Current().Detail != nil && media.IsLive(*s.model.Current().Detail)) {
 			s.model.ReturnToParent()

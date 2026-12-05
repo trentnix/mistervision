@@ -107,6 +107,15 @@ func sectionItemsQuery(loc media.Location) url.Values {
 	q := url.Values{"sort": {"titleSort:asc"}}
 	if loc.Kind == "library-albums" {
 		q.Set("type", "9")
+		if loc.GenreID != "" {
+			q.Set("genre", loc.GenreID)
+		}
+		if loc.AlbumArtistID != "" {
+			q.Set("artist.id", loc.AlbumArtistID)
+		}
+	} else if loc.Kind == "items" && loc.Collection == "music" && loc.GenreID != "" {
+		q.Set("type", "8")
+		q.Set("album.genre", loc.GenreID)
 	}
 	return q
 }

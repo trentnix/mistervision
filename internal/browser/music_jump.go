@@ -60,7 +60,7 @@ func (s *browserSession) canJumpMusic() bool {
 	v := s.model.Current()
 	return len(s.model.Stack) == 2 && s.inMusicLibrary() && v.Detail == nil &&
 		(v.Location.Kind == "items" || v.Location.Kind == "library-albums") &&
-		!s.about.Visible && !s.confirmExit && !s.model.ExitConfirm && !s.options.visible &&
+		!s.model.switchingMusicView() && !s.about.Visible && !s.confirmExit && !s.model.ExitConfirm && !s.options.visible &&
 		s.setup.Kind == rendering.SetupHidden && !s.media.pending &&
 		(!s.controller.running || s.controller.stoppedByUser)
 }
