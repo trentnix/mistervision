@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+
+	"mistervision/internal/media"
 )
 
 func TestAudioQueueUsesServerOffsetsBeforeFiltering(t *testing.T) {
@@ -189,5 +191,48 @@ func TestGenreArtistIndexUsesAlbumCreditsAndPagesArtwork(t *testing.T) {
 	}
 	if albumPages != 2 {
 		t.Fatalf("paging scanned the album credits again: %d queries", albumPages)
+	}
+}
+
+func TestGenreArtistPageSurvivesMissingOrUnavailableDetails(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		wantErr error
+	}{
+		{name: "missing details", status: http.StatusNotFound},
+		{name: "service unavailable", status: http.StatusServiceUnavailable},
+		{name: "sign-in rejected", status: http.StatusUnauthorized, wantErr: media.ErrUnauthorized},
+		{name: "canceled", wantErr: context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("Ids") != "" {
+					if tc.status == 0 {
+						cancel()
+						return
+					}
+					w.WriteHeader(tc.status)
+					return
+				}
+				w.Write([]byte(`{"Items":[{"AlbumArtists":[{"Id":"artist","Name":"Artist"}]}],"TotalRecordCount":1}`))
+			}))
+			defer server.Close()
+			client := NewClient(Config{Server: server.URL}, Session{UserID: "user"})
+			loc := Location{Kind: "items", ParentID: "music", Collection: "music", GenreID: "genre"}
+			page, err := client.List(ctx, loc, 0, 64)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || len(page.Items) != 0 {
+					t.Fatalf("got page %+v and error %v, want %v", page, err, tc.wantErr)
+				}
+				return
+			}
+			want := []Item{{ID: "artist", Name: "Artist", Type: "MusicArtist", IsFolder: true, ChildCount: 1}}
+			if err != nil || !reflect.DeepEqual(page.Items, want) || page.TotalRecordCount == nil || *page.TotalRecordCount != 1 {
+				t.Fatalf("artist page was lost with the supplemental details: %+v, %v", page, err)
+			}
+		})
 	}
 }

@@ -108,7 +108,14 @@ func (c *Client) genreArtistPage(ctx context.Context, loc Location, start, limit
 	q.Set("Ids", strings.Join(ids, ","))
 	q.Set("IncludeItemTypes", "MusicArtist")
 	var details Page
-	if err := c.json(ctx, "GET", "/Items", q, nil, &details); err != nil && !errors.Is(err, media.ErrNotFound) {
+	if err := c.json(ctx, "GET", "/Items", q, nil, &details); err != nil {
+		if canceled := ctx.Err(); canceled != nil {
+			return Page{}, canceled
+		}
+		// The album credits already provide a usable, correctly ordered list.
+		if errors.Is(err, media.ErrNotFound) || errors.Is(err, media.ErrUnavailable) || errors.Is(err, media.ErrServerFailure) {
+			return page, nil
+		}
 		return Page{}, err
 	}
 	byID := make(map[string]Item, len(details.Items))
