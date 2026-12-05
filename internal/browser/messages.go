@@ -52,8 +52,6 @@ const (
 	messageContinueItemsFailed   = "Some Continue Watching items could not load."
 	messageDetailsFailed         = "Could not load details. Use Retry to try again."
 	messagePhotoFailed           = "Could not load this photo."
-	messageShuffleMoreFailed     = "Could not load more shuffle tracks. Try Next again."
-	messageShuffleStartFailed    = "Could not start shuffle. Close this message and choose Shuffle again."
 	messageMusicBackgroundFailed = "Background unavailable. Check music assets."
 	messageQueueLimit            = "There are too many items to play at once. Choose fewer than 10001 items and try again."
 )
@@ -96,12 +94,13 @@ const titleRemotePlayback = "Remote playback"
 
 // Media options and explicit watched-state changes.
 const (
-	messageQueueLoading       = "Loading album or playlist..."
-	messageQueueOptionsFailed = "Could not load the playback queue."
-	messageWatchedSaving      = "Saving watched state..."
-	messageWatchedFailed      = "Could not change watched state."
-	messageMarkedWatched      = "Marked watched."
-	messageMarkedUnwatched    = "Marked unwatched."
+	messageQueueLoading        = "Loading album or playlist..."
+	messageMusicViewSaveFailed = "Could not save music browsing preference."
+	messageQueueOptionsFailed  = "Could not load the playback queue."
+	messageWatchedSaving       = "Saving watched state..."
+	messageWatchedFailed       = "Could not change watched state."
+	messageMarkedWatched       = "Marked watched."
+	messageMarkedUnwatched     = "Marked unwatched."
 )
 
 // Episode completion and optional successor lookup.

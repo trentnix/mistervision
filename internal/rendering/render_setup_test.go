@@ -37,15 +37,14 @@ func TestSetupRenderingAndConfiguredControls(t *testing.T) {
 				if !bytes.Equal(pixels, fresh) {
 					t.Fatal("cached setup frame differs")
 				}
-				var hints []controlHint
-				if action := setup.RetryLabel(); action != "" {
-					hints = append(hints, hint(labels, "open", action))
-				}
 				back := "Exit"
 				if setup.Back == connection.BackServers {
 					back = "Back"
 				}
-				hints = append(hints, hint(labels, control.About, "About"), hint(labels, "back", back))
+				hints := []controlHint{hint(labels, control.About, "About"), hint(labels, control.Back, back)}
+				if action := setup.RetryLabel(); action != "" {
+					hints = append(hints, hint(labels, control.Open, action))
+				}
 				rows := controlRows(640, hints)
 				bottom := height - 8 - safeY(640, height)
 				expected := ui.New(640, height)
@@ -80,7 +79,7 @@ func TestSetupWaitingAnimationDoesNotMoveTheCode(t *testing.T) {
 func TestLongSetupPathAndLabelsStayAboveControls(t *testing.T) {
 	s := Scene{Setup: SetupPresentation{Kind: SetupFailure, Retry: "Retry", PathLabel: "Configuration file", Path: "/root/" + strings.Repeat("long directory/", 30) + "jellyfin.conf"}, Controls: control.Labels{"open": strings.Repeat("X", 40), "back": strings.Repeat("Y", 40)}}
 	pixels := renderScene(ui.New(640, 240), nil, s, Animation{})
-	rows := controlRows(640, []controlHint{hint(s.Controls, "open", "Retry"), hint(s.Controls, control.About, "About"), hint(s.Controls, "back", "Exit")})
+	rows := controlRows(640, []controlHint{hint(s.Controls, control.About, "About"), hint(s.Controls, control.Back, "Exit"), hint(s.Controls, control.Open, "Retry")})
 	expected := ui.New(640, 240)
 	expected.Rect(0, 0, 640, 240, 0x0b0d13)
 	drawControls(expected, 220, rows)
@@ -133,7 +132,7 @@ func TestServerPickerScrollAndControlSafety(t *testing.T) {
 		if bytes.Equal(first, last) || !bytes.Equal(last, fresh) {
 			t.Fatal("picker did not scroll or cache changed pixels")
 		}
-		hints := []controlHint{pairedHint(scene.Controls, control.Up, control.Down, "Choose"), hint(scene.Controls, control.Open, "Select"), hint(scene.Controls, control.Select, "Scan again"), hint(scene.Controls, control.About, "About"), hint(scene.Controls, control.Back, "Exit")}
+		hints := []controlHint{pairedHint(scene.Controls, control.Up, control.Down, "Choose"), hint(scene.Controls, control.Select, "Scan again"), hint(scene.Controls, control.About, "About"), hint(scene.Controls, control.Back, "Exit"), hint(scene.Controls, control.Open, "Select")}
 		rows := controlRows(640, hints)
 		bottom := height - 8 - safeY(640, height)
 		expected := ui.New(640, height)
@@ -159,7 +158,7 @@ func TestConnectionMenuLayout(t *testing.T) {
 		scene := Scene{About: AboutPresentation{Visible: true, ConnectionsVisible: true, Connections: choices, ConnectionSelected: 2}, Controls: control.KeyboardLabels()}
 		c := ui.New(640, height)
 		pixels := renderScene(c, nil, scene, Animation{})
-		hints := []controlHint{pairedHint(scene.Controls, control.Up, control.Down, "Choose"), hint(scene.Controls, control.Open, "Select"), hint(scene.Controls, control.Back, "Back")}
+		hints := []controlHint{pairedHint(scene.Controls, control.Up, control.Down, "Choose"), hint(scene.Controls, control.Back, "Back"), hint(scene.Controls, control.Open, "Select")}
 		rows := controlRows(640, hints)
 		bottom := height - 8 - safeY(640, height)
 		expected := ui.New(640, height)
@@ -181,7 +180,7 @@ func TestRecoveryPromptLayout(t *testing.T) {
 		s.About.Connections = []connection.Choice{{Name: "Jellyfin"}}
 		c := ui.New(640, height)
 		pixels := renderScene(c, nil, s, Animation{})
-		rows := controlRows(640, []controlHint{hint(s.Controls, control.Open, "Select"), hint(s.Controls, control.Select, "Scan again"), hint(s.Controls, control.About, "About"), hint(s.Controls, control.Back, "Back")})
+		rows := controlRows(640, []controlHint{hint(s.Controls, control.Select, "Scan again"), hint(s.Controls, control.About, "About"), hint(s.Controls, control.Back, "Back"), hint(s.Controls, control.Open, "Select")})
 		bottom := height - 8 - safeY(640, height)
 		expected := ui.New(640, height)
 		expected.Rect(0, 0, 640, height, 0x0b0d13)
@@ -209,7 +208,7 @@ func TestAccountPickerLayout(t *testing.T) {
 				scene.Setup.Selected = 1
 				hints = append(hints, pairedHint(scene.Controls, control.Up, control.Down, "Choose"))
 			}
-			hints = append(hints, hint(scene.Controls, control.Open, "Select"), hint(scene.Controls, control.Select, "Scan again"), hint(scene.Controls, control.About, "About"), hint(scene.Controls, control.Back, "Back"))
+			hints = append(hints, hint(scene.Controls, control.Select, "Scan again"), hint(scene.Controls, control.About, "About"), hint(scene.Controls, control.Back, "Back"), hint(scene.Controls, control.Open, "Select"))
 			c := ui.New(640, height)
 			pixels := renderScene(c, nil, scene, Animation{})
 			rows := controlRows(640, hints)
@@ -244,16 +243,15 @@ func TestProfilePickerAndPINLayout(t *testing.T) {
 			pixels := renderScene(c, nil, scene, Animation{})
 			hints := []controlHint{pairedHint(scene.Controls, control.Previous, control.Next, "Choose")}
 			if kind == SetupPIN {
-				hints = []controlHint{pairedHint(scene.Controls, control.Up, control.Down, "Move"), pairedHint(scene.Controls, control.Previous, control.Next, "Move")}
-			}
-			hints = append(hints, hint(scene.Controls, control.Open, "Select"))
-			if state.AddUser {
-				hints = append(hints, hint(scene.Controls, control.Select, "Add user"))
+				hints = []controlHint{pairedHint(scene.Controls, control.Previous, control.Next, "Move"), pairedHint(scene.Controls, control.Up, control.Down, "Move")}
 			}
 			if state.Forget {
 				hints = append(hints, hint(scene.Controls, control.Down, "Forget user"))
 			}
-			hints = append(hints, hint(scene.Controls, control.Back, "Back"))
+			if state.AddUser {
+				hints = append(hints, hint(scene.Controls, control.Select, "Add user"))
+			}
+			hints = append(hints, hint(scene.Controls, control.Back, "Back"), hint(scene.Controls, control.Open, "Select"))
 			if state.PINChecking {
 				hints = []controlHint{hint(scene.Controls, control.Back, "Back")}
 			}
@@ -340,7 +338,7 @@ func TestAccountConfirmationLayout(t *testing.T) {
 			scene := Scene{Controls: control.KeyboardLabels(), Setup: SetupPresentation{Kind: SetupConfirm, Title: kind + "?", Message: "Remove Test Viewer's saved sign-in from this device?\nTheir server account and media will not be deleted.", Retry: kind}}
 			c := ui.New(width, 240)
 			pixels := renderScene(c, nil, scene, Animation{})
-			hints := []controlHint{hint(scene.Controls, control.Open, kind), hint(scene.Controls, control.Back, "Cancel")}
+			hints := []controlHint{hint(scene.Controls, control.Back, "Cancel"), hint(scene.Controls, control.Open, kind)}
 			rows := controlRows(width, hints)
 			bottom := 240 - 8 - safeY(width, 240)
 			expected := ui.New(width, 240)

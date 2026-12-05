@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
 	"mistervision/internal/jellyfin"
 	"mistervision/internal/media"
 	"mistervision/internal/player"
-	"strings"
-	"testing"
 )
 
 func TestMPlayerCRTAspect(t *testing.T) {
@@ -85,5 +87,19 @@ func TestDisplayAspectIsSeparateFromSourceAspect(t *testing.T) {
 	args := Decoder{Width: 640, Height: 360, DisplayAspect: 16.0 / 9}.Args(item, "")
 	if !strings.Contains(strings.Join(args, " "), "mistervision=640:360:1.333333333:0:1.777777778") {
 		t.Fatalf("source and display aspects not passed independently: %v", args)
+	}
+}
+
+func TestMusicUsesFPGAPlaybackClock(t *testing.T) {
+	for _, tc := range []struct{ kind, driver string }{
+		{"Audio", "mistervision,alsa"},
+		{"Movie", "alsa"},
+		{"TvChannel", "alsa"},
+	} {
+		args := (Decoder{}).Args(media.Item{Type: tc.kind}, "")
+		index := slices.Index(args, "-ao")
+		if index < 0 || index+1 >= len(args) || args[index+1] != tc.driver {
+			t.Fatalf("%s has wrong audio output: %v", tc.kind, args)
+		}
 	}
 }

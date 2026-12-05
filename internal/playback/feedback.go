@@ -7,12 +7,18 @@ import "mistervision/internal/player"
 // while captions and picture acknowledgments retain the newest queued state.
 func (p *playerProcess) publishFeedback(value player.Feedback) {
 	switch value.Kind {
+	case player.FeedbackAudioChanged, player.FeedbackAudioNext:
+		// Positions leave room for both handoff messages. The same writer
+		// serializes all three so old positions cannot overtake the handoff.
+		select {
+		case p.progress <- value:
+		default:
+		}
 	case player.FeedbackVideoFormat:
 		publishLatest(p.videoFormat, value.VideoFormat)
 	case player.FeedbackPosition:
-		select {
-		case p.positions <- value.Position:
-		default:
+		if len(p.progress) < cap(p.progress)-2 {
+			p.progress <- value
 		}
 	case player.FeedbackLevels:
 		select {

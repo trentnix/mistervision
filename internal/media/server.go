@@ -27,7 +27,6 @@ type Catalog interface {
 	LibraryCount(context.Context, Item) (*int, error)
 	Mosaic(context.Context, Item) (Page, error)
 	ContinueWatching(context.Context) (Page, error)
-	RandomTracks(context.Context, string) ([]Item, error)
 	AudioQueue(context.Context, Location) ([]Item, error)
 }
 

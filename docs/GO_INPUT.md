@@ -2,17 +2,17 @@
 
 Set device profiles in the `input` section of `settings.json`. On MiSTer, omission or `{"profiles": []}` uses the saved MiSTer controller mapping when available and built-in bindings otherwise. Invalid input settings stop startup. Restart after editing. See [settings paths and overrides](GO_CONFIGURATION.md#paths-and-precedence) and [default playback controls](GO_PLAYBACK.md#playback-controls).
 
-Profiles configure Linux evdev devices, including MiSTer controllers and physical keyboards. Ghostty uses terminal key sequences instead and shows keyboard labels from the first frame. MiSTer starts with the default controller labels. Input events replace the hints with the active device’s configured bindings.
+Profiles configure Linux evdev devices, including MiSTer controllers and physical keyboards. Ghostty uses terminal key sequences instead and shows keyboard labels from the first frame. MiSTer starts with the default controller labels. Input events replace the hints with the active device’s configured bindings. The hints usually show Left/Right, Up/Down, Select, Start, X, Y, A, and B in that order. Each screen shows the actions it supports. The About screen groups its own shortcuts.
 
 MiSTerVision reads the controller mapping saved by MiSTer’s **Define joystick buttons**. Menu confirm/back assignments take precedence over the map’s core A/B assignments. Without a saved map, B selects, plays, or pauses and A returns, cancels, or stops. The default buttons match MiSTer’s menu so selecting and going back stay consistent when moving between MiSTer and MiSTerVision. Explicit application bindings override either layout. Keyboard controls remain Enter to select and Escape to return.
 
-Hold the button mapped to `about` for two seconds to open the exit confirmation from any screen. With the default controller layout, hold Start, then press B to exit or A to cancel. A short press opens About on release. The long hold fires once and does not also open About. Cancel preserves the current screen and playback. This gesture uses Linux input press/release events and also works with a physical keyboard's F1 on MiSTer. Ghostty terminal input retains its existing F1 and Q controls.
+Press the Xbox logo (Guide) button to open the exit confirmation from any screen. You can also hold the button mapped to `about` for two seconds. With the default controller layout, hold Start, then press B to exit or A to cancel. A short press opens About on release. The long hold fires once and does not also open About. Cancel preserves the current screen and playback. This gesture uses Linux input press/release events and also works with a physical keyboard's F1 on MiSTer. Ghostty terminal input retains its existing F1 and Q controls.
 
 During recorded video or music playback, held Left/Right repeats seeking at a controlled rate of about 250 milliseconds per step. Browsing lists retain accelerated held scrolling. Up/Down and track changes do not repeat during playback.
 
 ## MiSTer mappings
 
-Bindings apply in this order: a saved MiSTer menu map, or built-in defaults if no usable map exists, followed by matching application profiles. A valid saved map replaces the fixed gamepad layout. Controls left unassigned in that map stay unassigned. MiSTerVision reads the map without modifying it. Restart or reconnect the controller after changing its mapping in MiSTer.
+Bindings apply in this order: a saved MiSTer menu map, or built-in defaults if no usable map exists, followed by matching application profiles. A valid saved map replaces the fixed gamepad layout. Unassigned controls stay unassigned. A Guide button omitted by the saved map still opens exit confirmation by default. MiSTerVision reads the map without modifying it. Restart or reconnect the controller after changing its mapping in MiSTer.
 
 The reader loads v3 maps from `/media/fat/config/inputs/`. It supports ordinary vendor/product names, MiSTer’s adapter-specific names, and `controller_unique_mapping` rules from the active INI profile. It uses the running menu core’s section when resolving those rules.
 
@@ -20,11 +20,13 @@ If `controller_unique_mapping` appears in a video-dependent `[video=…]` sectio
 
 Core-specific maps and transient controller mode switches, such as Atari VCS `_m` maps, are not imported. MiSTer’s in-memory controller database defaults are not saved maps. If no saved map exists, use Define joystick buttons to create one or set an application profile.
 
-Saved button and axis assignments cover navigation, confirm/back, X, shoulders, Select, Start, and the configured navigation stick. An axis can act as a shoulder or face button if MiSTer mapped it that way. Triggers do not gain a seek action merely because the driver advertises them. Mapped axes retain dead zones and separate press/release thresholds. An axis held when the controller is discovered must be released before it can produce a new press.
+Saved button and axis assignments cover navigation, confirm/back, X and Y, shoulders, Select, Start, and the configured navigation stick. An axis can act as a shoulder or face button if MiSTer mapped it that way. Triggers do not gain a seek action merely because the driver advertises them. Mapped axes retain dead zones and separate press/release thresholds. An axis held when the controller is discovered must be released before it can produce a new press.
 
 Missing maps use built-in bindings. Malformed maps and maps whose confirm/back inputs are unavailable on the connected device also fall back. Diagnostics identify unavailable controls as `unavailable-controls`. Explicit profiles apply afterward, so intentional overrides and disabled bindings remain effective.
 
 With diagnostics enabled, `input.mapping` records `saved`, `default`, or `fallback`, the vendor/product IDs, and an error category. `input.mapping_source` records failure to read the active INI configuration. Logs do not include device serials or raw map contents. Explicit profiles still apply after fallback. A profile with `replace: true` bypasses the saved map for that device.
+
+On Microsoft Xbox controllers, MiSTerVision translates a reversed X/Y pair in a saved map to the buttons printed on the controller. In a music library, physical X opens Genres and physical Y switches between artists and albums. Explicit application profiles can override these bindings.
 
 The mapping does not identify every controller family’s printed button labels. Standard key-code labels remain available, mapped axis labels use their MiSTer roles, and explicit label overrides take precedence.
 
@@ -137,8 +139,10 @@ Without a saved MiSTer map, gamepads use the left stick for navigation by defaul
 | `open` | Open a selection, apply a choice, or pause/resume. |
 | `back` | Return, dismiss, cancel, or stop playback. |
 | `about` | Toggle About while browsing. Hold for two seconds on Linux input devices to confirm exit from any screen. Default: Start or F1. |
-| `select` | Switch the home view, restart resumable video from details, open video options, start library shuffle, or open music repeat/shuffle settings. |
+| `select` | Switch the home view, restart resumable video from details, open video options, or open music repeat/shuffle settings. |
 | `options` | Cycle music backgrounds, mark a movie/episode watched or unwatched on its preview, or skip the indicated segment during video playback. Default: controller X or keyboard O. |
+| `music-browse` | Switch between artists and albums at the music library root. Play the album from its track list. The default controller button is Y. Keyboards and controllers without a music-browse binding use the options button. |
+| `music-genres` | Open the genre picker, or clear the active filter in the picker or an empty filtered list. Default: G on a keyboard. If the controller has a separate `music-browse` button, its options button opens Genres by default. |
 | `retry` | Retry or refresh the current request. |
 | `quit` | Exit the application. |
 
@@ -148,4 +152,4 @@ Held navigation starts repeating after 350 ms, uses six 110 ms intervals, then a
 
 [`control.Action`](../internal/input/control/action.go) defines and validates semantic actions. The input readers own physical mapping and repeat timing. Renderers receive resolved labels and perform no device or configuration I/O.
 
-Default controller hints call the center buttons **Select** and **Start** (Xbox View and Menu). Explicit `button_labels` overrides still apply. Browsing and setup footers show navigation first, followed by actions, with Back or Exit last.
+Default controller hints call the center buttons **Select** and **Start** (Xbox View and Menu). Explicit `button_labels` overrides still apply. Carousel and library list footers show available actions, with Back or Exit last. Setup screens also show directional hints where needed.

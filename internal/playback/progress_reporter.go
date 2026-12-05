@@ -36,9 +36,18 @@ type progressReporter struct {
 }
 
 func newProgressReporter(ctx context.Context, client media.Progress, live bool) *progressReporter {
+	return progressReporterAfter(ctx, client, live, nil)
+}
+
+func progressReporterAfter(ctx context.Context, client media.Progress, live bool, previous <-chan struct{}) *progressReporter {
 	ctx, cancel := context.WithCancel(ctx)
 	r := &progressReporter{client: client, live: live, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
-	go r.run()
+	go func() {
+		if previous != nil {
+			<-previous
+		}
+		r.run()
+	}()
 	return r
 }
 

@@ -3,50 +3,73 @@ package browser
 import (
 	"errors"
 	"log/slog"
-	"mistervision/internal/diagnostics"
+	"time"
 
+	"mistervision/internal/diagnostics"
+	"mistervision/internal/input/control"
 	"mistervision/internal/media"
+	"mistervision/internal/rendering"
 )
 
-// changeMusicOption adopts a complete local album without restarting playback.
-// Paged albums and playlists resolve in a worker before changing queue ownership.
-func (s *browserSession) changeMusicOption() {
-	s.remoteRequests.cancelLocal()
+var errMusicQueueSelection = errors.New("selected track no longer matches the playback queue")
+
+// ensureMusicQueue resolves the playing occurrence without restarting its decoder.
+func (s *browserSession) ensureMusicQueue() {
 	if s.playbackQueue.active {
-		s.applyMusicOption()
+		return
+	}
+	if s.localQueue.cancel != nil {
+		s.localQueue.menu = s.options.generation
+		s.options.busy = true
+		s.options.message = messageQueueLoading
 		return
 	}
 	parent, ok := s.model.Parent()
 	if !ok || parent.Start == 0 && !parent.More() {
 		s.adoptLocalQueue()
-		if s.playbackQueue.active {
-			s.applyMusicOption()
-		}
 		return
 	}
+	s.requestMusicQueue(parent.Location, parent.Start+parent.Selected)
+}
+
+// requestMusicQueue resolves a menu request or the Play Album shortcut.
+func (s *browserSession) requestMusicQueue(loc media.Location, row int) {
 	work, generation, connection := s.optionsRequest(messageQueueLoading)
-	client := s.client
-	itemID, row := s.options.itemID, parent.Start+parent.Selected
+	client, itemID := s.client, s.options.itemID
 	go func() {
-		items, err := client.AudioQueue(work, parent.Location)
-		// Queue indices represent occurrences, so duplicate tracks retain the
-		// selected occurrence. Do not silently choose the first matching ID.
-		if err == nil && (row < 0 || row >= len(items) || items[row].ID != itemID) {
-			err = errors.New("selected track no longer matches the playback queue")
+		queue, err := loadMusicQueue(work, client, loc)
+		index := 0
+		if err == nil && itemID != "" {
+			index = queue.indexFor(itemID, row)
+			if index < 0 {
+				err = errMusicQueueSelection
+			}
 		}
-		s.send(s.ctx, musicOptionsResult{generation: generation, connection: connection, items: items, row: row, err: err})
+		s.send(s.ctx, musicOptionsResult{generation: generation, connection: connection, queue: queue, index: index, err: err})
 	}()
 }
 
 type musicOptionsResult struct {
-	generation, connection, row int
-	items                       []media.Item
-	err                         error
+	generation, connection, index int
+	queue                         localMusicQueue
+	err                           error
 }
 
 func (r musicOptionsResult) apply(s *browserSession) bool {
 	if !s.options.visible || r.generation != s.options.generation || r.connection != s.connection.generation {
 		return false
+	}
+	if s.options.page == musicAlbumLookup {
+		s.options.close()
+		if r.err != nil {
+			s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: playAlbum, Text: requestFailure(messageQueueOptionsFailed, r.err), Until: time.Now().Add(6 * time.Second)}}
+			if errors.Is(r.err, media.ErrUnauthorized) {
+				s.requireSignIn(r.err)
+			}
+		} else {
+			s.startAlbum(r.queue)
+		}
+		return true
 	}
 	if !s.controller.running || s.controller.stoppedByUser || s.controller.item.ID != s.options.itemID || s.media.pending || s.playbackQueue.switching {
 		s.options.close()
@@ -54,23 +77,26 @@ func (r musicOptionsResult) apply(s *browserSession) bool {
 	}
 	s.config.Diagnostics.Record("browser.music-options", slog.Bool("failed", r.err != nil), slog.String("error_kind", diagnostics.ErrorKind(r.err)))
 	s.options.busy = false
-	s.options.cancel()
+	if s.options.cancel != nil {
+		s.options.cancel()
+		s.options.cancel = nil
+	}
 	if r.err != nil {
 		s.options.message = requestFailure(messageQueueOptionsFailed, r.err)
+		if s.options.page == musicReturnToAlbum {
+			s.options.close()
+			s.model.Notice = requestFailure(messageQueueOptionsFailed, r.err)
+			s.handleMusicKey(control.Back)
+		}
 		if errors.Is(r.err, media.ErrUnauthorized) {
 			s.requireSignIn(r.err)
 		}
 		return true
 	}
-	// The menu is dismissed by item completion or replacement, so adoption here
-	// still refers to the same audible track and never starts another decoder.
-	s.adoptLocalQueue()
-	q := &s.playbackQueue
-	q.replace(r.items, r.row)
-	q.localRows = make(map[string]int, len(r.items))
-	for i, entry := range q.queue.Snapshot().Entries {
-		q.localRows[entry.Key] = i
+	s.adoptQueue(r.queue, r.index)
+	s.options.message = ""
+	if s.options.page == musicReturnToAlbum {
+		s.showPlayingAlbum()
 	}
-	s.applyMusicOption()
 	return true
 }

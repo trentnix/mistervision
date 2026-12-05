@@ -16,10 +16,14 @@ func TestMusicOptionsPreserveUnderlyingScreen(t *testing.T) {
 		s := Scene{Content: Content{Detail: &item}, Audio: true, Playback: PlaybackPresentation{Active: true, Audio: true}, Now: time.Unix(100, 0)}
 		r := NewRenderer()
 		base := bytes.Clone(r.Render(640, height, s).UI)
-		s.Options = &OptionsMenu{Title: "Music options", Rows: []string{"Repeat: All", "Shuffle: Off"}}
+		s.Options = &OptionsMenu{Title: "Playback", Rows: []string{"Repeat", "Shuffle"}, Trailing: []string{"Off", "Off"}, Action: "Change"}
 		opened := bytes.Clone(r.Render(640, height, s).UI)
 		if bytes.Equal(base, opened) {
 			t.Fatal("options were not rendered")
+		}
+		s.Options.Selected = 1
+		if bytes.Equal(opened, r.Render(640, height, s).UI) {
+			t.Fatal("selection did not repaint")
 		}
 		s.Options = nil
 		if !bytes.Equal(base, r.Render(640, height, s).UI) {

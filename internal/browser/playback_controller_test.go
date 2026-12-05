@@ -106,7 +106,7 @@ func TestFirstVideoFrameClearsLoadingBeforePosition(t *testing.T) {
 	if c.Snapshot(later).WaitLabel != "" || c.state.ProgressSeen {
 		t.Fatal("first frame did not clear loading independently of position")
 	}
-	if c.Snapshot(later.Add(3 * time.Second)).ControlsVisible {
+	if c.Snapshot(later.Add(5 * time.Second)).ControlsVisible {
 		t.Fatal("first frame left the loading menu pinned")
 	}
 	if c.Snapshot(later.Add(3*time.Second)).WaitLabel != "Buffering..." {
@@ -208,7 +208,7 @@ func TestControllerPreservesPauseAndRejectsStaleEvents(t *testing.T) {
 		t.Fatal(p)
 	}
 	c.Key(control.ToggleControls, f.now)
-	if !c.Snapshot(f.now).ControlsVisible || c.Snapshot(f.now.Add(3*time.Second)).ControlsVisible {
+	if !c.Snapshot(f.now.Add(5*time.Second-time.Nanosecond)).ControlsVisible || c.Snapshot(f.now.Add(5*time.Second)).ControlsVisible {
 		t.Fatal("control reveal duration changed")
 	}
 	c.Key(control.Open, f.now)
@@ -317,7 +317,7 @@ func TestMenuSeekStaysVisibleThroughRetargetAndStartup(t *testing.T) {
 		t.Fatalf("handoff lost menu: %+v", p)
 	}
 	c.Handle(PlaybackEvent{Kind: PlaybackPosition, ID: 3, Ticks: 320000000}, ready)
-	if !c.Snapshot(ready.Add(2*time.Second)).ControlsVisible || c.Snapshot(ready.Add(3*time.Second)).ControlsVisible {
+	if !c.Snapshot(ready.Add(2*time.Second)).ControlsVisible || c.Snapshot(ready.Add(5*time.Second)).ControlsVisible {
 		t.Fatal("menu timeout did not restart after seek playback began")
 	}
 	c.Key(control.SeekForward, ready.Add(2*time.Second))
@@ -338,7 +338,7 @@ func TestFailedSeekReleasesMenuTimeout(t *testing.T) {
 	c.Tick(f.now.Add(time.Second))
 	failed := f.now.Add(10 * time.Second)
 	c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2, Err: errors.New("failed")}, failed)
-	if !c.Snapshot(failed).ControlsVisible || c.Snapshot(failed.Add(3*time.Second)).ControlsVisible {
+	if !c.Snapshot(failed).ControlsVisible || c.Snapshot(failed.Add(5*time.Second)).ControlsVisible {
 		t.Fatal("failed seek left the menu pinned")
 	}
 }

@@ -28,6 +28,8 @@ func (s *browserSession) send(work context.Context, r workerResult) {
 // authenticate resets browser state and delegates connection work. The
 // connection manager rejects results from superseded attempts.
 func (s *browserSession) authenticate() {
+	s.musicJump.reset()
+	s.resetMusicGenres()
 	s.segments.close()
 	s.postPlay.close()
 	s.options.close()
@@ -158,14 +160,15 @@ func (s *browserSession) handleAuth(r authResult) bool {
 			s.startupNotices = append(s.startupNotices, messageRecoveredSignIn)
 		}
 		s.model = New()
+		s.restoreMusicView()
 		s.restoreNavigation()
 		s.setVisibleRows()
 		s.selection.key = ""
 		s.selection.loader = r.connection.selection
 		s.setup = rendering.SetupPresentation{}
 		s.startRemote()
-		if s.model.Current().Detail == nil {
-			s.load(s.model.Load(s.model.Current().Start))
+		if v := s.model.Current(); v.Detail == nil && v.Location.Kind != "music-genres" {
+			s.load(s.model.Load(v.Start))
 		} else {
 			s.loadSelection()
 		}

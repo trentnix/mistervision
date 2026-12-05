@@ -1,6 +1,8 @@
 package browser
 
 import (
+	"slices"
+
 	"mistervision/internal/media"
 	"mistervision/internal/remote"
 )
@@ -17,6 +19,7 @@ type playbackQueue struct {
 	// active gives this queue ownership of track advancement. During switching,
 	// Current already identifies the next item while the old decoder stops.
 	active, switching bool
+	albumList         bool // The album owns navigation while its decoder continues.
 	// returnDepth restores the browser stack when the queue ends.
 	returnDepth int
 	// start is consumed once by the next decoder start. Nil starts at zero.
@@ -28,6 +31,19 @@ func (q *playbackQueue) replace(items []media.Item, index int) {
 	q.items = nil
 	q.localRows = nil
 	q.queue.Replace(q.remember(items), index)
+}
+
+// replaceLocal installs a queue and maps occurrence keys back to listing rows.
+func (q *playbackQueue) replaceLocal(catalog localMusicQueue, index int) {
+	q.replace(catalog.items, index)
+	q.localRows = make(map[string]int, len(catalog.items))
+	for i := range catalog.items {
+		row := i
+		if catalog.rows != nil {
+			row = catalog.rows[i]
+		}
+		q.localRows[q.queue.EntryAt(i).Key] = row
+	}
 }
 
 // remember indexes metadata once while preserving duplicate queue occurrences.
@@ -58,45 +74,59 @@ func (s *browserSession) adoptLocalQueue() {
 	if parent, ok := s.model.Parent(); ok && parent.Item() != nil && parent.Item().ID == item.ID {
 		rows = []int{parent.Start + parent.Selected}
 	}
-	wasShuffle := s.shuffle.library != "" && len(s.shuffle.items) > 0
-	if wasShuffle {
-		items = s.shuffle.items
-		index = s.shuffle.position
-		rows = nil
-	} else if item.Type == "Audio" {
+	if item.Type == "Audio" {
 		if parent, ok := s.model.Parent(); ok && parent.Start == 0 && !parent.More() {
-			tracks := audioItems(parent.Page.Items)
 			if selected := parent.Item(); selected != nil && selected.ID == item.ID && selected.Type == "Audio" {
-				items = tracks
-				rows = nil
-				for row, track := range parent.Page.Items {
-					if track.Type == "Audio" {
-						if row == parent.Selected {
-							index = len(rows)
-						}
-						rows = append(rows, row)
-					}
-				}
+				items, rows = queueRows(parent.Page.Items, parent.Location.Kind == "playlist", 0)
+				index = slices.Index(rows, parent.Selected)
 			}
 		}
 	}
-	q.replace(items, index)
-	if len(rows) == len(items) {
-		q.localRows = make(map[string]int, len(rows))
-		for i, entry := range q.queue.Snapshot().Entries {
-			q.localRows[entry.Key] = rows[i]
-		}
+	catalog := localMusicQueue{items: items, rows: rows}
+	if rows == nil {
+		q.replace(items, index)
+	} else {
+		q.replaceLocal(catalog, index)
 	}
-	if wasShuffle {
-		q.queue.SetShuffle(true)
-		s.shuffle = shuffleQueue{}
-	}
+	s.activatePlayingQueue()
+}
+
+func (s *browserSession) adoptQueue(catalog localMusicQueue, index int) {
+	s.playbackQueue.replaceLocal(catalog, index)
+	s.activatePlayingQueue()
+}
+
+func (s *browserSession) activatePlayingQueue() {
+	q, item := &s.playbackQueue, s.controller.item
 	q.active = true
 	q.returnDepth = len(s.model.Stack)
 	if item.Type == "Audio" || media.IsLive(item) {
 		q.returnDepth = max(1, q.returnDepth-1)
 	}
 	s.publishRemoteQueue()
+}
+
+// openQueueView adds a player view for queues started from a catalog.
+func (s *browserSession) openQueueView() {
+	q := &s.playbackQueue
+	if !q.active {
+		q.returnDepth = len(s.model.Stack)
+		q.active = true
+		s.model.Stack = append(s.model.Stack, View{})
+	}
+}
+
+func (s *browserSession) startSelectedQueueItem(offset *int64) {
+	s.playbackQueue.start = offset
+	s.about.Visible = false
+	s.model.ExitConfirm = false
+	s.requests.cancel()
+	s.model.Generation++
+	s.media.cancel()
+	s.media.generation++
+	s.media.pending = false
+	s.media.queued = nil
+	s.switchQueueItem()
 }
 
 // switchQueueItem stops the old decoder before handing off to the selected entry.
@@ -121,25 +151,7 @@ func (s *browserSession) startQueueItem() {
 		return
 	}
 	q.switching = false
-	// Keep a visible library row in step with track changes. Remote queues can
-	// contain items from other libraries, so only update an existing matching row.
-	if len(s.model.Stack) > 1 {
-		parent := &s.model.Stack[len(s.model.Stack)-2]
-		row, local := q.localRows[q.queue.Current().Key]
-		for i, entry := range parent.Page.Items {
-			if entry.ID == item.ID && (!local || parent.Start+i == row) {
-				parent.Selected = i
-				parent.Target = parent.Start + i
-				parent.centerSelection(s.model.Rows)
-				break
-			}
-		}
-	}
-	s.model.Current().Detail = &item
-	s.model.Current().Title = item.Name
-	s.model.EndMusicQueue()
-	s.selection.key = ""
-	s.loadSelection()
+	s.showQueueItem(item)
 	start := q.start
 	q.start = nil
 	if start == nil {
@@ -147,7 +159,34 @@ func (s *browserSession) startQueueItem() {
 		start = &zero
 	}
 	s.publishRemoteQueue()
-	s.startPlayback(start, q.paused)
+	s.startItemPlayback(item, start, q.paused)
+}
+
+// showQueueItem updates navigation and artwork for a decoder start or handoff.
+func (s *browserSession) showQueueItem(item media.Item) {
+	q := &s.playbackQueue
+	if q.albumList && (item.Type != "Audio" || item.AlbumID != "" && item.AlbumID != s.model.Current().Location.ParentID) {
+		s.reopenAlbumPlayer(item)
+	}
+	if !q.albumList {
+		// Keep a visible library row in step with track changes. Remote queues can
+		// contain items from other libraries, so only update an existing matching row.
+		if len(s.model.Stack) > 1 {
+			parent := &s.model.Stack[len(s.model.Stack)-2]
+			row, local := q.localRows[q.queue.Current().Key]
+			for i, entry := range parent.Page.Items {
+				if entry.ID == item.ID && (!local || parent.Start+i == row) {
+					parent.Selected = i
+					parent.Target = parent.Start + i
+					parent.centerSelection(s.model.Rows)
+					break
+				}
+			}
+		}
+		s.model.Current().Detail = &item
+		s.model.Current().Title = item.Name
+		s.loadSelection()
+	}
 }
 
 // moveQueue advances according to repeat and shuffle settings. Natural marks EOF.
@@ -179,19 +218,38 @@ func (s *browserSession) queueEnded(event PlaybackEvent) bool {
 	return true
 }
 
+// stopMusicOrVideoQueue cancels pending catalog and decoder work.
+func (s *browserSession) stopMusicOrVideoQueue() {
+	s.cancelQueueRequests()
+	if s.media.pending {
+		s.media.cancel()
+		s.media.generation++
+		s.media.pending = false
+		s.media.queued = nil
+	}
+	s.playbackQueue.switching = false
+	if s.controller.running {
+		s.controller.stopByUser()
+	} else {
+		s.endQueue()
+	}
+}
+
 // endQueue releases track advancement and restores the previous browser view.
 func (s *browserSession) endQueue() {
 	q := &s.playbackQueue
+	s.options.close()
 	depth := q.returnDepth
+	q.albumList = false
 	q.active = false
 	q.switching = false
 	q.queue = remote.Queue{}
 	q.items = nil
 	q.localRows = nil
 	s.model.EndMusicQueue()
-	s.shuffle = shuffleQueue{}
 	if depth > 0 && depth < len(s.model.Stack) {
 		s.model.Stack = s.model.Stack[:depth]
+		s.resumeMusicList()
 	}
 	s.selection.key = ""
 	s.loadSelection()

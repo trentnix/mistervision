@@ -15,17 +15,35 @@ import (
 // emit receives validated observations and must return without blocking.
 func (d Decoder) Feedback(emit func(player.Feedback)) io.Writer {
 	var format media.VideoFormat
-	var startSeconds float64
+	var startSeconds, durationSeconds float64
 	return feedback.NewWriter(func(line string) (player.Feedback, bool) {
 		// MPlayer reports absolute presentation timestamps. A replacement
 		// video stream after a seek or resume can have its own time origin.
 		if raw, ok := strings.CutPrefix(line, "ID_START_TIME="); ok {
+			startSeconds, durationSeconds = 0, 0
 			if seconds, err := strconv.ParseFloat(raw, 64); err == nil && math.Abs(seconds) < 1e9 {
 				startSeconds = seconds
 			}
 			return player.Feedback{}, false
 		}
+		if raw, ok := strings.CutPrefix(line, "ID_LENGTH="); ok {
+			if seconds, err := strconv.ParseFloat(raw, 64); err == nil && seconds > 0 && seconds < 1e9 {
+				durationSeconds = seconds
+			}
+			return player.Feedback{}, false
+		}
+		if line == "ANS_AUDIO_CHANGED=1" {
+			return player.Feedback{Kind: player.FeedbackAudioChanged}, true
+		}
+		if line == "ANS_AUDIO_NEXT=1" {
+			return player.Feedback{Kind: player.FeedbackAudioNext}, true
+		}
 		if value, ok := feedback.ParseANSFrom(line, startSeconds); ok {
+			if value.Kind == player.FeedbackPosition {
+				// The next track can identify itself before the FPGA plays it.
+				// Its length travels with its first audible position.
+				value.Duration = durationSeconds
+			}
 			return value, true
 		}
 		if parseVideoFormat(line, &format) {

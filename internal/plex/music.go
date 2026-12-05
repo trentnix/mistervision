@@ -9,31 +9,6 @@ import (
 	"mistervision/internal/media"
 )
 
-// RandomTracks returns up to 64 unique tracks sampled from one music library.
-// Each request starts a new draw, so tracks may repeat across batches.
-func (c *Client) RandomTracks(ctx context.Context, library string) ([]media.Item, error) {
-	section, ok := sectionID(library)
-	if !ok {
-		return nil, errors.New("invalid Plex music library")
-	}
-	page, err := c.page(ctx, "/library/sections/"+section+"/all", url.Values{"type": {"10"}, "sort": {"random"}}, 0, 64)
-	if err != nil {
-		return nil, err
-	}
-	tracks := make([]media.Item, 0, min(64, len(page.Items)))
-	seen := make(map[string]bool)
-	for _, item := range page.Items {
-		if item.Type != "Audio" {
-			return nil, errors.New("invalid Plex shuffle track")
-		}
-		if !seen[item.ID] && len(tracks) < 64 {
-			tracks = append(tracks, item)
-			seen[item.ID] = true
-		}
-	}
-	return tracks, nil
-}
-
 // AudioQueue returns tracks from an entire listing in server order. All returned
 // rows count toward the 10,000-item limit. Errors return no partial queue.
 func (c *Client) AudioQueue(ctx context.Context, location media.Location) ([]media.Item, error) {

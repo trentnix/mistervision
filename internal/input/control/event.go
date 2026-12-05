@@ -6,6 +6,8 @@ package control
 type Event struct {
 	Action Action
 	Labels Labels
+	// Released ends a horizontal direction held on a device that reports key-up.
+	Released bool
 }
 
 // Labels maps semantic actions to short physical input names. An empty map
@@ -24,13 +26,13 @@ func (l Labels) Name(action Action) string {
 
 var controllerLabels = Labels{
 	Up: "Up", Down: "Down", Previous: "Left", Next: "Right",
-	About: "Start", Open: "B", Back: "A", Select: "Select", Options: "X", Retry: "R", Quit: "Q",
+	About: "Start", Open: "B", Back: "A", Select: "Select", Options: "X", MusicBrowse: "Y", Retry: "R", Quit: "Q",
 	TrackPrevious: "LB", TrackNext: "RB",
 }
 
 var keyboardLabels = Labels{
 	Up: "Up", Down: "Down", Previous: "Left", Next: "Right",
-	About: "F1", Open: "Enter", Back: "Esc", Select: "Tab", Options: "O", Retry: "R", Quit: "Q",
+	About: "F1", Open: "Enter", Back: "Esc", Select: "Tab", Options: "O", MusicGenres: "G", Retry: "R", Quit: "Q",
 	TrackPrevious: "[", TrackNext: "]", SeekBackward: "J", SeekForward: "L",
 }
 

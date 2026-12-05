@@ -24,6 +24,11 @@ func sceneFromModel(m *Model, playback rendering.PlaybackPresentation, setup ren
 		Now:                  now,
 		PhotoControlsVisible: m.PhotoControlsVisible(now),
 	}
+	if m.switchingMusicView() && len(s.Content.Page.Items) > 0 {
+		// The outgoing list stays visible. A footer loading message would flash
+		// between two otherwise steady views.
+		s.Content.Loading, s.Content.Fetching = false, false
+	}
 	if item := s.Content.Item(); s.Root && item != nil {
 		s.LibraryCount = item.LibraryCount
 	}
@@ -37,18 +42,18 @@ func sceneFromModel(m *Model, playback rendering.PlaybackPresentation, setup ren
 // Request targets, generations, and retained navigation history stay in browser.
 func contentFromView(v *View) rendering.Content {
 	return rendering.Content{
-		Identity:   [4]string{v.Location.Kind, v.Location.ParentID, v.Location.Collection, v.Location.SeriesID},
-		Title:      v.Title,
-		Page:       v.Page,
-		Start:      v.Start,
-		Selected:   v.Selected,
-		Scroll:     v.Scroll,
-		Detail:     v.Detail,
-		Loading:    v.Loading,
-		Fetching:   v.fetching,
-		Error:      v.Error,
-		Continue:   v.Location.Kind == "continue",
-		CanShuffle: canShuffle(*v),
-		CanResume:  resumableVideo(v.Detail),
+		Identity:      [6]string{v.Location.Kind, v.Location.ParentID, v.Location.Collection, v.Location.SeriesID, v.Location.GenreID, v.Location.AlbumArtistID},
+		Title:         v.Title,
+		Page:          v.Page,
+		Start:         v.Start,
+		Selected:      v.Selected,
+		Scroll:        v.Scroll,
+		Detail:        v.Detail,
+		Loading:       v.Loading,
+		Fetching:      v.fetching,
+		Error:         v.Error,
+		Continue:      v.Location.Kind == "continue",
+		CanResume:     resumableVideo(v.Detail),
+		FullWidthList: v.Location.Kind == "music-genres",
 	}
 }

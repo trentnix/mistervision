@@ -1,7 +1,6 @@
 package rendering
 
 import (
-	"math"
 	"time"
 
 	"mistervision/internal/caption"
@@ -42,9 +41,12 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	if p.Notice != "" {
 		drawNotice(c, "", p.Notice, safeY(w, h), 6)
 	}
+	indicatorTop := 0
 	if p.SkipLabel != "" && p.WaitLabel == "" && !p.HasDestination && p.Notice == "" {
 		drawSegmentPrompt(c, p.SkipLabel, labels)
+		indicatorTop = safeY(w, h) + 12 + 30 + 4
 	}
+	drawTransportIndicator(c, p.Transport, p.TransportOpacity, indicatorTop)
 	if !p.ControlsVisible {
 		drawSubtitle(c, captions, p.Subtitle, h-safeY(w, h)-8)
 	}
@@ -61,7 +63,7 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 		// Match the display's 4:3 shape after logical CRT pixels are stretched.
 		boxWidth := 140
 		boxHeight := (boxWidth*h + w/2) / w
-		drawWaitBackground(c, (w-boxWidth)/2, (h-boxHeight)/2, boxWidth, boxHeight)
+		drawRoundedOverlay(c, (w-boxWidth)/2, (h-boxHeight)/2, boxWidth, boxHeight)
 		if seeking {
 			center(&status, h/2-12, "Seek to", 0xffffff, 1)
 			center(&status, h/2+5, runtime(p.DestinationTicks), 0xffffff, 1)
@@ -83,17 +85,7 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	}
 	sy := safeY(w, h)
 	bottom := h - 8 - sy
-	hints := playbackHints(labels, p.Paused)
-	if p.Seekable {
-		hints = append([]controlHint{hint(labels, control.Previous, "-30s"), hint(labels, control.Next, "+30s")}, hints...)
-	}
-	if p.QueueNavigation {
-		hints = append(hints, hint(labels, control.TrackPrevious, "Previous"), hint(labels, control.TrackNext, "Next"))
-	}
-	if p.TracksAvailable {
-		hints = append(hints, hint(labels, control.Select, "Options"))
-	}
-	rows := controlRows(w, hints)
+	rows := controlRows(w, videoControlHints(labels, p))
 	extra := max(0, len(rows)-1) * controlRowHeight
 	drawSubtitle(c, captions, p.Subtitle, bottom-50-extra)
 	c.Shade(0, bottom-46-extra, w, h-bottom+46+extra, 210)
@@ -117,15 +109,17 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	return c.Pixels
 }
 
-// drawWaitBackground shades the shared loading and seek box. Separate corner
-// radii compensate for the stretched logical pixels on low-resolution CRTs.
-func drawWaitBackground(c *ui.Canvas, x, y, w, h int) {
-	rx, ry := min(8, w/2), min(max(1, c.Height/60), h/2)
-	c.Shade(x, y+ry, w, h-2*ry, 210)
-	for row := 0; row < ry; row++ {
-		dy := (float64(ry-row) - 0.5) / float64(ry)
-		inset := int(math.Round(float64(rx) * (1 - math.Sqrt(1-dy*dy))))
-		c.Shade(x+inset, y+row, w-2*inset, 1, 210)
-		c.Shade(x+inset, y+h-1-row, w-2*inset, 1, 210)
+// videoControlHints places contextual playback actions before Stop and Play/Pause.
+func videoControlHints(labels control.Labels, p PlaybackPresentation) []controlHint {
+	var hints []controlHint
+	if p.Seekable {
+		hints = append(hints, hint(labels, control.Previous, "-30s"), hint(labels, control.Next, "+30s"))
 	}
+	if p.QueueNavigation {
+		hints = append(hints, hint(labels, control.TrackPrevious, "Previous"), hint(labels, control.TrackNext, "Next"))
+	}
+	if p.TracksAvailable {
+		hints = append(hints, hint(labels, control.Select, "Options"))
+	}
+	return append(hints, hint(labels, control.Back, "Stop"), playPauseHint(labels, p.Paused))
 }

@@ -22,6 +22,7 @@ const (
 	slotA           = 4
 	slotB           = 5
 	slotX           = 6
+	slotY           = 7
 	slotL           = 8
 	slotR           = 9
 	slotSelect      = 10
@@ -64,6 +65,7 @@ func parse(data []byte) (evdev.Profile, error) {
 		{slots[slotSelect], control.Select, "Select"}, {slots[slotStart], control.About, "Start"},
 		{slots[slotRight], control.Next, "Right"}, {slots[slotLeft], control.Previous, "Left"},
 		{slots[slotDown], control.Down, "Down"}, {slots[slotUp], control.Up, "Up"},
+		{slots[slotY], control.MusicBrowse, "Y"},
 	}
 	for _, b := range bindings {
 		if b.raw == 0 {

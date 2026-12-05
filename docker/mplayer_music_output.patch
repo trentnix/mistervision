@@ -1,0 +1,385 @@
+--- a/Makefile
++++ b/Makefile
+@@ -605,6 +605,7 @@
+                parser-mpcmd.c           \
+                pnm_loader.c             \
+                input/input.c            \
++               libao2/ao_mistervision.c \
+                libao2/ao_mpegpes.c      \
+                libao2/ao_null.c         \
+                libao2/ao_pcm.c          \
+--- a/command.c
++++ b/command.c
+@@ -3372,6 +3372,8 @@
+ 
+         case MP_CMD_GET_TIME_POS:{
+                 float pos = 0;
++                if (!mistervision_audio_announce(mpctx, 0))
++                    break;
+                 if (sh_video)
+                     pos = sh_video->pts;
+                 else if (sh_audio && mpctx->audio_out)
+--- /dev/null
++++ b/libao2/ao_mistervision.c
+@@ -0,0 +1,224 @@
++/* MiSTer music playback uses the FPGA queue directly. The Linux ALSA
++ * default PCM mirrors writes to this device but measures a dummy sound card. */
++#include "config.h"
++
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <stdio.h>
++#include <unistd.h>
++
++#include "audio_out.h"
++#include "audio_out_internal.h"
++#include "ao_mistervision.h"
++#include "libaf/af_format.h"
++#include "libavutil/channel_layout.h"
++#include "libswresample/swresample.h"
++#include "osdep/timer.h"
++
++enum {
++    RATE = 48000,
++    FRAME_BYTES = 4,
++    RAM_WORD_BYTES = 8,
++    RING_BYTES = 512 * 1024,
++    QUEUE_BYTES = RATE * FRAME_BYTES * 96 / 1000,
++};
++
++static const char device[] = "/dev/MrAudio";
++static int output = -1;
++static uint64_t written;
++static SwrContext *resampler;
++
++static const ao_info_t info = {
++    "MiSTer FPGA audio",
++    "mistervision",
++    "",
++    "",
++};
++
++LIBAO_EXTERN(mistervision)
++
++static int queued_bytes(int *write_pos)
++{
++    char text[96];
++    int read_pos, position, length;
++    ssize_t count;
++    /* Reading the character device takes a new snapshot on every open. */
++    int status = open(device, O_RDONLY);
++    if (status < 0)
++        return -1;
++    count = read(status, text, sizeof(text) - 1);
++    close(status);
++    if (count <= 0)
++        return -1;
++    text[count] = 0;
++    if (sscanf(text, "rptr: %d, wptr: %d, len: %d", &read_pos, &position, &length) != 3 ||
++        read_pos < 0 || read_pos >= RING_BYTES || position < 0 || position >= RING_BYTES ||
++        length < 0 || length >= RING_BYTES || length % FRAME_BYTES != 0)
++        return -1;
++    if (write_pos)
++        *write_pos = position;
++    return length;
++}
++
++static int write_pcm(const void *data, int length)
++{
++    ssize_t sent;
++    do {
++        sent = write(output, data, length);
++    } while (sent < 0 && errno == EINTR);
++    if (sent < 0)
++        return 0;
++    written += sent;
++    return sent;
++}
++
++static int control(int cmd, void *arg)
++{
++    return CONTROL_UNKNOWN;
++}
++
++static void drain(void)
++{
++    const unsigned start = GetTimer();
++    int pending;
++    /* MrAudio has no drop operation. A bounded queue lets the last samples
++     * finish quickly without copying a second buffer into the FPGA on stop. */
++    while ((pending = queued_bytes(NULL)) >= RAM_WORD_BYTES &&
++           GetTimer() - start < 120000)
++        usec_sleep(2000);
++}
++
++static void reset(void)
++{
++    drain();
++    if (resampler) {
++        swr_close(resampler);
++        swr_init(resampler);
++    }
++}
++
++static int init(int rate, int channels, int format, int flags)
++{
++    const uint64_t silence = 0;
++    if (rate <= 0 || rate > INT_MAX / FRAME_BYTES || queued_bytes(NULL) < 0)
++        return 0;
++    output = open(device, O_WRONLY);
++    if (output < 0)
++        return 0;
++
++    if (rate != RATE) {
++        resampler = swr_alloc_set_opts(NULL, AV_CH_LAYOUT_STEREO, AV_SAMPLE_FMT_S16, RATE,
++                                       AV_CH_LAYOUT_STEREO, AV_SAMPLE_FMT_S16, rate, 0, NULL);
++        if (!resampler || swr_init(resampler) < 0)
++            goto failed;
++    }
++    /* On first use after a core switch the FPGA aligns its reader to the
++     * writer. Announce the buffer with silence before sending track samples. */
++    if (write_pcm(&silence, sizeof(silence)) != sizeof(silence))
++        goto failed;
++    drain();
++
++    ao_data.samplerate = rate;
++    ao_data.channels = 2;
++    ao_data.format = AF_FORMAT_S16_LE;
++    ao_data.bps = rate * FRAME_BYTES;
++    ao_data.outburst = (rate / 200) * FRAME_BYTES;
++    ao_data.buffersize = (int64_t)rate * QUEUE_BYTES / RATE;
++    return 1;
++
++failed:
++    swr_free(&resampler);
++    close(output);
++    output = -1;
++    return 0;
++}
++
++static void uninit(int immed)
++{
++    int position;
++    const uint32_t silence = 0;
++    if (!immed && resampler) {
++        /* Keep resampling continuous across tracks. Flush only at the true
++         * end of the queue, after the buffer has room for the final samples. */
++        uint8_t buffer[4096];
++        uint8_t *target = buffer;
++        int frames;
++        drain();
++        frames = swr_convert(resampler, &target, sizeof(buffer) / FRAME_BYTES, NULL, 0);
++        if (frames > 0)
++            write_pcm(buffer, frames * FRAME_BYTES);
++    }
++    swr_free(&resampler);
++    /* Release a final odd stereo frame. The FPGA reads in stereo pairs. */
++    if (queued_bytes(&position) >= 0 && position % RAM_WORD_BYTES)
++        write_pcm(&silence, sizeof(silence));
++    drain();
++    close(output);
++    output = -1;
++}
++
++static void audio_pause(void)
++{
++    /* Playback stops submitting PCM while paused. The short queue drains. */
++}
++
++static void audio_resume(void)
++{
++}
++
++static int get_space(void)
++{
++    int pending = queued_bytes(NULL);
++    int frames;
++    if (pending < 0 || pending >= QUEUE_BYTES)
++        return 0;
++    frames = (int64_t)((QUEUE_BYTES - pending) / FRAME_BYTES) * ao_data.samplerate / RATE;
++    if (resampler)
++        frames -= swr_get_delay(resampler, ao_data.samplerate);
++    return frames > 0 ? frames * FRAME_BYTES : 0;
++}
++
++static int play(void *data, int length, int flags)
++{
++    length -= length % FRAME_BYTES;
++    if (length <= 0)
++        return 0;
++    if (resampler) {
++        uint8_t buffer[QUEUE_BYTES];
++        uint8_t *target = buffer;
++        const uint8_t *source = data;
++        int frames = swr_convert(resampler, &target, sizeof(buffer) / FRAME_BYTES,
++                                 &source, length / FRAME_BYTES);
++        if (frames < 0 || (frames && write_pcm(buffer, frames * FRAME_BYTES) != frames * FRAME_BYTES))
++            return 0;
++        return length;
++    }
++    return write_pcm(data, length);
++}
++
++static float get_delay(void)
++{
++    int pending = queued_bytes(NULL);
++    float delay = pending > 0 ? (float)pending / (RATE * FRAME_BYTES) : 0;
++    if (resampler)
++        delay += (float)swr_get_delay(resampler, RATE) / RATE;
++    return delay;
++}
++
++uint64_t mistervision_audio_written(void)
++{
++    return written + (resampler ? swr_get_delay(resampler, RATE) * FRAME_BYTES : 0);
++}
++
++int mistervision_audio_boundary_reached(uint64_t boundary, int exhausted)
++{
++    int pending = queued_bytes(NULL);
++    if (pending < 0)
++        return 0;
++    /* A very short successor can end before the resampler releases every
++     * sample at the boundary. Once hardware has played the last complete
++     * word, only filter latency or an unpaired frame can remain. */
++    return (exhausted && pending < RAM_WORD_BYTES) ||
++           ((uint64_t)pending <= written && written - pending >= boundary);
++}
+--- /dev/null
++++ b/libao2/ao_mistervision.h
+@@ -0,0 +1,11 @@
++#ifndef MPLAYER_AO_MISTERVISION_H
++#define MPLAYER_AO_MISTERVISION_H
++
++#include <stdint.h>
++
++extern const struct ao_functions_s audio_out_mistervision;
++
++uint64_t mistervision_audio_written(void);
++int mistervision_audio_boundary_reached(uint64_t boundary, int exhausted);
++
++#endif
+--- a/libao2/audio_out.c
++++ b/libao2/audio_out.c
+@@ -22,6 +22,7 @@
+ 
+ #include "config.h"
+ #include "audio_out.h"
++#include "ao_mistervision.h"
+ 
+ #include "mp_msg.h"
+ #include "help_mp.h"
+@@ -119,6 +120,7 @@
+ #endif
+         &audio_out_null,
+ // should not be auto-selected:
++        &audio_out_mistervision,
+         &audio_out_pcm,
+         NULL
+ };
+--- a/mistervision_audio.c
++++ b/mistervision_audio.c
+@@ -13,6 +13,8 @@
+ #include "libmpdemux/demuxer.h"
+ #include "libmpdemux/stheader.h"
+ #include "mp_msg.h"
++#include "mp_core.h"
++#include "libao2/ao_mistervision.h"
+ #include "osdep/timer.h"
+ 
+ struct audio_job {
+@@ -36,6 +38,22 @@
+         free_demuxer(demuxer);
+         free_stream(stream);
+     }
++}
++
++int mistervision_audio_announce(MPContext *context, int exhausted)
++{
++    if (context->mistervision_audio_boundary) {
++        if (!mistervision_audio_boundary_reached(context->mistervision_audio_boundary, exhausted))
++            return 0;
++        context->mistervision_audio_boundary = 0;
++        mp_msg(MSGT_GLOBAL, MSGL_INFO, "ANS_AUDIO_CHANGED=1\n");
++        // An exhausted track can reach the next EOF wait before a position poll.
++        if (exhausted)
++            mp_msg(MSGT_GLOBAL, MSGL_INFO, "ANS_TIME_POSITION=%.1f\n",
++                   playing_audio_pts(context->sh_audio, context->d_audio, context->audio_out));
++        fflush(stdout);
++    }
++    return 1;
+ }
+ 
+ int mistervision_audio_url(const char *url)
+--- a/mistervision_audio.h
++++ b/mistervision_audio.h
+@@ -3,7 +3,10 @@
+ 
+ struct AVFormatContext;
+ struct demuxer;
++struct MPContext;
+ 
++/* True once the audio position belongs to the newly committed track. */
++int mistervision_audio_announce(struct MPContext *context, int exhausted);
+ int mistervision_audio_url(const char *url);
+ void mistervision_audio_prepare(const char *url);
+ struct demuxer *mistervision_audio_take(const char *url);
+--- a/mp_core.h
++++ b/mp_core.h
+@@ -70,6 +70,7 @@
+ 
+ typedef struct MPContext {
+     int mistervision_gapless;
++    uint64_t mistervision_audio_boundary;
+     int osd_show_percentage;
+     int osd_function;
+     const ao_functions_t *audio_out;
+--- a/mplayer.c
++++ b/mplayer.c
+@@ -107,6 +107,7 @@
+ #include "mixer.h"
+ #include "mp_core.h"
+ #include "mistervision_audio.h"
++#include "libao2/ao_mistervision.h"
+ #include "mp_fifo.h"
+ #include "mp_msg.h"
+ #include "mp_strings.h"
+@@ -3825,13 +3826,15 @@
+ 
+ /*========================== PLAY AUDIO ============================*/
+ 
+-            if (mpctx->sh_audio)
+-                if (!fill_audio_out_buffers())
+-                    // at eof, all audio at least written to ao
+-                    if (!mpctx->sh_video) {
+-                        mv_audio_eof = 1;
+-                        mpctx->eof = PT_NEXT_ENTRY;
+-                    }
++            if (mpctx->sh_audio) {
++                int audio_remaining = fill_audio_out_buffers();
++                // At EOF, all samples have reached the output. Keep pumping
++                // a short successor until its preceding boundary is audible.
++                if (mistervision_audio_announce(mpctx, !audio_remaining) && !audio_remaining && !mpctx->sh_video) {
++                    mv_audio_eof = 1;
++                    mpctx->eof = PT_NEXT_ENTRY;
++                }
++            }
+ 
+             if (!mpctx->sh_video) {
+                 // handle audio-only case:
+@@ -4177,8 +4180,12 @@
+         char *next = mistervision_next_audio();
+         mv_prepared_audio = mistervision_audio_take(next);
+         if (mv_prepared_audio) {
+-            mp_msg(MSGT_GLOBAL, MSGL_INFO, "ANS_AUDIO_CHANGED=1\n");
+-            fflush(stdout);
++            if (mpctx->audio_out == &audio_out_mistervision) {
++                mpctx->mistervision_audio_boundary = mistervision_audio_written();
++            } else {
++                mp_msg(MSGT_GLOBAL, MSGL_INFO, "ANS_AUDIO_CHANGED=1\n");
++                fflush(stdout);
++            }
+             // Leave PCM in the device while the next demuxer and codec initialize.
+             uninit_player(INITIALIZED_ALL - (INITIALIZED_INPUT | INITIALIZED_AO));
+             free(mv_audio_source);

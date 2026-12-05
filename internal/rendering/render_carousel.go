@@ -5,12 +5,11 @@ import (
 	"math"
 	"unicode"
 
-	"mistervision/internal/input/control"
 	"mistervision/internal/ui"
 )
 
 const (
-	carouselNameWidth = 240
+	carouselNameWidth = 248
 	carouselNameRunes = 64
 )
 
@@ -85,17 +84,7 @@ func (p *screenPainter) carousel() [][]controlHint {
 			c.Blit(label, (w-label.Bounds().Dx())/2, rowTop+rowHeight+6, label.Bounds().Dx(), label.Bounds().Dy())
 		}
 	}
-	labels := p.scene.Controls
-	hints := []controlHint{pairedHint(labels, control.Previous, control.Next, "Browse")}
-	if v.Item() != nil {
-		hints = append(hints, hint(labels, control.Open, "Select"))
-	}
-	hints = append(hints, hint(labels, control.Select, "List"))
-	if v.Error != "" || p.scene.SelectionError != "" {
-		hints = append(hints, hint(labels, control.Retry, "Retry"))
-	}
-	hints = append(hints, hint(labels, control.About, "About"), hint(labels, control.Back, "Exit"))
-	return controlRows(w, hints)
+	return p.scene.homeControls(w)
 }
 
 // labelWidth treats empty library names as an empty carousel slot.

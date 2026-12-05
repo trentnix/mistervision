@@ -17,23 +17,26 @@ func (p *screenPainter) setup() {
 		p.profiles()
 		return
 	}
-	hints := []controlHint{}
+	var hints []controlHint
+	action := s.RetryLabel()
 	if s.Kind == SetupServers {
 		if s.ChoiceCount() > 1 {
 			hints = append(hints, pairedHint(p.scene.Controls, control.Up, control.Down, "Choose"))
 		}
-		hints = append(hints, hint(p.scene.Controls, control.Open, "Select"), hint(p.scene.Controls, control.Select, "Scan again"))
-	}
-	if action := s.RetryLabel(); action != "" {
-		hints = append(hints, hint(p.scene.Controls, control.Open, action))
+		hints = append(hints, hint(p.scene.Controls, control.Select, "Scan again"))
+		action = "Select"
 	}
 	back := "Exit"
 	if s.Back != connection.BackDefault || len(p.scene.About.Connections) > 0 {
 		back = "Back"
 	}
-	hints = append(hints, hint(p.scene.Controls, control.About, "About"), hint(p.scene.Controls, control.Back, back))
 	if s.Kind == connection.SetupConfirm {
-		hints = []controlHint{hint(p.scene.Controls, control.Open, s.Retry), hint(p.scene.Controls, control.Back, "Cancel")}
+		hints = []controlHint{hint(p.scene.Controls, control.Back, "Cancel")}
+	} else {
+		hints = append(hints, hint(p.scene.Controls, control.About, "About"), hint(p.scene.Controls, control.Back, back))
+	}
+	if action != "" {
+		hints = append(hints, hint(p.scene.Controls, control.Open, action))
 	}
 	rows := controlRows(p.width, hints)
 	bottom := controlsTop(p.bottom, rows) - 12

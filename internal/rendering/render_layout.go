@@ -3,6 +3,7 @@ package rendering
 import (
 	"fmt"
 	"image"
+	"math"
 
 	"mistervision/internal/musicviz"
 	"mistervision/internal/ui"
@@ -115,6 +116,19 @@ func (p *screenPainter) header(title string, titleY int) {
 	p.clock()
 }
 
+var musicBrowseWidths = controlWidths{
+	"Browse by Album": textWidth("Browse by Artist", 1),
+	"Show all albums": textWidth("Show all artists", 1),
+}
+
+// footerControlWidths keeps the same wrapping and alignment across music views.
+func (s Scene) footerControlWidths() controlWidths {
+	if !s.MusicLibraryRoot {
+		return nil
+	}
+	return musicBrowseWidths
+}
+
 // footer draws browsing hints, request errors, and modal notices in that order.
 func (p *screenPainter) footer(controls [][]controlHint) {
 	c := p.canvas
@@ -123,16 +137,29 @@ func (p *screenPainter) footer(controls [][]controlHint) {
 	s := p.scene
 	messageY := bottom - 14
 	if len(controls) > 0 {
-		drawControls(c, bottom, controls)
+		var hidden []string
+		if s.GenreShortcut != "" && !s.GenresAvailable {
+			if s.ClearGenreLabel != "" {
+				hidden = append(hidden, s.ClearGenreLabel)
+			} else {
+				hidden = append(hidden, "Genres")
+			}
+		}
+		if s.MusicLibraryRoot && !s.Content.Loading && s.Content.Item() == nil {
+			hidden = append(hidden, "Select")
+		}
+		s.footerControlWidths().draw(c, bottom, controls, hidden...)
 		messageY = controlsTop(bottom, controls) - 12
 	}
 	messageWidth := w - 48
 	v := &s.Content
 	if v.Detail == nil && (!s.Root || s.ListMode) && v.Page.TotalRecordCount != nil && *v.Page.TotalRecordCount > s.listRows(w, h) {
-		count := v.Count()
-		countWidth := c.MeasureText(count, 1)
-		c.Text(w-24-countWidth, messageY, count, dimColor, w-24)
-		messageWidth -= countWidth + 16
+		// Keep the numerals legible when their thin strokes land between CRT scanlines.
+		if count := p.headingText(v.Count(), messageWidth, 16, 1, dimColor); count != nil {
+			bounds := count.Bounds()
+			c.Blit(count, w-24-bounds.Dx(), messageY-3, bounds.Dx(), bounds.Dy())
+			messageWidth -= bounds.Dx() + 16
+		}
 	}
 	message := p.footerMessage()
 	if message != "" {
@@ -160,4 +187,17 @@ func (p *screenPainter) footerMessage() string {
 		return "Loading..."
 	}
 	return p.scene.SelectionError
+}
+
+// drawRoundedOverlay shades a playback panel with translucent black. Separate corner
+// radii compensate for the stretched logical pixels on low-resolution CRTs.
+func drawRoundedOverlay(c *ui.Canvas, x, y, w, h int) {
+	rx, ry := min(8, w/2), min(max(1, c.Height/60), h/2)
+	c.Shade(x, y+ry, w, h-2*ry, 210)
+	for row := 0; row < ry; row++ {
+		dy := (float64(ry-row) - 0.5) / float64(ry)
+		inset := int(math.Round(float64(rx) * (1 - math.Sqrt(1-dy*dy))))
+		c.Shade(x+inset, y+row, w-2*inset, 1, 210)
+		c.Shade(x+inset, y+h-1-row, w-2*inset, 1, 210)
+	}
 }

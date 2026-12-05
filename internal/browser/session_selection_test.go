@@ -125,3 +125,32 @@ func TestMusicBackdropCompletionReleasesPendingState(t *testing.T) {
 		})
 	}
 }
+
+func TestMusicBackdropWaitsForCoverResult(t *testing.T) {
+	cover := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	backdrop := image.NewRGBA(image.Rect(0, 0, 16, 9))
+	for _, tc := range []struct {
+		name  string
+		cover image.Image
+		err   error
+	}{
+		{"album cover", cover, nil},
+		{"missing cover", nil, nil},
+		{"failed cover", nil, errors.New("cover unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testSession(t)
+			s.selection.coverPending, s.selection.backdropPending = true, true
+			s.handleSelection(selectionResult{update: selectionUpdate{kind: selectionArtwork, art: artUpdate{kind: "Backdrop", image: backdrop}}})
+			if got := s.selection.visible().artwork; got.Primary != nil || got.Backdrop != nil {
+				t.Fatal("backdrop became visible before its role was known")
+			}
+			if !s.handleSelection(selectionResult{update: selectionUpdate{kind: selectionArtwork, art: artUpdate{kind: "Primary", image: tc.cover}, err: tc.err}}) {
+				t.Fatal("cover completion did not request a redraw")
+			}
+			if got := s.selection.visible().artwork; got.Primary != tc.cover || got.Backdrop != backdrop {
+				t.Fatal("cover completion did not reveal the resolved artwork")
+			}
+		})
+	}
+}

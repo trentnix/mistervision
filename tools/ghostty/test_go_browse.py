@@ -327,21 +327,30 @@ class BrowseIntegrationTests(BrowserFixture):
             self.assertLess(time.monotonic(), deadline, "no playback start")
             time.sleep(0.02)
         if self.scenario.player == "inline":
-            time.sleep(0.3)
-            self.assertEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
+            clean = bytes([23]) * 640 * 240 * 4
+
+            def wait_frame(expected_clean, message):
+                deadline = time.monotonic() + 5
+                while (self.read_frame() == clean) != expected_clean:
+                    self.assertLess(time.monotonic(), deadline, message)
+                    time.sleep(0.02)
+
+            wait_frame(True, "video did not take ownership of the frame")
             self.key(b"\x1b[A")
-            time.sleep(0.1)
-            self.assertNotEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
-            self.key(b"b")
-            deadline = time.monotonic() + 5
-            while not any(path == "/Sessions/Playing/Progress" and body.get("IsPaused") for path, body in self.reports):
-                self.assertLess(time.monotonic(), deadline, "video pause was not reported")
-                time.sleep(0.02)
-            self.assertEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
-            self.key(b"b")
-            time.sleep(0.1)
-            self.assertEqual(self.read_frame(), bytes([23]) * 640 * 240 * 4)
+            wait_frame(False, "playback controls did not appear")
+            for paused, action in ((True, "pause"), (False, "resume")):
+                report_start = len(self.reports)
+                self.key(b"b")
+                wait_frame(False, f"{action} badge did not appear")
+                deadline = time.monotonic() + 5
+                while not any(path == "/Sessions/Playing/Progress" and body.get("IsPaused") is paused
+                              for path, body in self.reports[report_start:]):
+                    self.assertLess(time.monotonic(), deadline, f"video {action} was not reported")
+                    time.sleep(0.02)
+                # The transport badge temporarily composites over the video.
+                wait_frame(True, f"video frame did not clear after {action}")
         self.key(b"a")
+        deadline = time.monotonic() + 5
         while not any(path == "/Sessions/Playing/Stopped" for path, _ in self.reports):
             self.assertLess(time.monotonic(), deadline, "no playback stop")
             time.sleep(0.02)
@@ -958,6 +967,29 @@ class BrowseIntegrationTests(BrowserFixture):
         self.assertFalse(any(path == "/Sessions/Playing/Stopped" for path, _ in self.reports))
         self.assertIsNone(self.process.poll())
 
+    def test_play_album_browse_tracks_and_stop(self):
+        self.start_browser(Scenario(short_album=True))
+        self.key(b"\x1b[C\x1b[Cb")
+        self.wait_request("/Items", ParentId="view-music")
+        self.key(b"o")  # Switch directly to albums.
+        self.wait_event("browser.page", kind="library-albums", failed=False)
+        self.key(b"b")
+        self.wait_event("browser.page", kind="album-tracks", failed=False)
+        self.key(b"o")  # Play Album from the track list.
+        self.wait_request("/Audio/artist-000-album0-t01/stream")
+        self.wait_event("browser.playback-ready")
+        self.key(b"a\x1b[Bb")  # Return to the album and play its second track.
+        self.wait_request("/Audio/artist-000-album0-t02/stream")
+        self.wait_event("browser.playback-ready", generation=2)
+        self.key(b"aa")  # Leave the player, then the album.
+        deadline = time.monotonic() + 5
+        while not any(path == "/Sessions/Playing/Stopped" and body.get("ItemId") == "artist-000-album0-t02"
+                      for path, body in self.reports):
+            self.assertLess(time.monotonic(), deadline, "Back did not stop the track")
+            time.sleep(.02)
+        self.assertEqual(sum(urlparse(r).path.startswith("/Audio/") for r in self.requests), 2)
+        self.assertIsNone(self.process.poll())
+
     def test_music_plays_with_browser_frame_and_stops(self):
         self.start_browser()
         self.exercise_music_playback()
@@ -1004,7 +1036,7 @@ class BrowseIntegrationTests(BrowserFixture):
         while sum(urlparse(r).path == "/Audio/artist-000-album0-t02/stream" for r in self.requests) < 2:
             self.assertLess(time.monotonic(), deadline, "Left bracket did not change tracks immediately")
             time.sleep(0.02)
-        self.key(b"a")
+        self.key(b"aa")
         deadline = time.monotonic() + 5
         while not any(path == "/Sessions/Playing/Stopped" for path, _ in self.reports):
             self.assertLess(time.monotonic(), deadline, "music did not stop")
@@ -1013,25 +1045,14 @@ class BrowseIntegrationTests(BrowserFixture):
         self.assertEqual(playing[0]["PlayMethod"], "DirectStream")
         self.assertIsNone(self.process.poll())
 
-    def test_whole_library_shuffle_and_return(self):
+    def test_music_browse_select_keeps_current_artist(self):
         self.start_browser()
         self.key(b"\x1b[C\x1b[Cb")
         self.wait_request("/Items", ParentId="view-music")
-        self.key(b"\x1b[B")  # Preserve the second artist while shuffling.
-        self.key(b"\t")
-        self.wait_request("/Items", ParentId="view-music", SortBy="Random", IncludeItemTypes="Audio")
-        self.wait_request("/Audio/artist-000-album0-t01/stream")
-        self.key(b"]")
-        self.wait_request("/Audio/artist-001-album0-t01/stream")
-        self.key(b"[")
-        deadline = time.monotonic() + 5
-        while sum(urlparse(r).path == "/Audio/artist-000-album0-t01/stream" for r in self.requests) < 2:
-            self.assertLess(time.monotonic(), deadline, "shuffle previous did not return to the played track")
-            time.sleep(.02)
-        self.key(b"a")
-        time.sleep(.2)
+        self.key(b"\x1b[B\t")
         self.key(b"b")
         self.wait_request("/Items", ParentId="artist-001")
+        self.assertFalse(any(urlparse(r).path.startswith("/Audio/") for r in self.requests))
         self.assertIsNone(self.process.poll())
 
     def test_music_advances_and_preserves_last_track(self):

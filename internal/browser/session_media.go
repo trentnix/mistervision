@@ -35,10 +35,6 @@ func (s *browserSession) navigateMedia(direction int) {
 		s.moveQueue(direction, false)
 		return
 	}
-	if s.shuffle.library != "" {
-		s.navigateShuffle(direction)
-		return
-	}
 	parent, ok := s.model.Parent()
 	if !ok || s.model.Current().Detail == nil || s.media.pending {
 		return
@@ -64,15 +60,21 @@ func (s *browserSession) navigateMedia(direction int) {
 }
 
 func (s *browserSession) startPlayback(startTicks *int64, paused bool) {
-	s.options.close()
+	s.startItemPlayback(*s.model.Current().Detail, startTicks, paused)
+}
+
+func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int64, paused bool) {
+	if selected.Type != "Audio" || !(s.playbackQueue.active && s.options.playbackMenu()) {
+		s.options.close()
+	}
 	if !s.playbackQueue.active {
-		s.remoteRequests.cancelAll()
+		s.cancelQueueRequests()
 	}
 	if !s.message.preserveOnPlayback {
 		s.message = browserMessage{}
 	}
 	s.music.levels = playback.AudioLevels{}
-	selected := *s.model.Current().Detail
+
 	if selected.Type != "Audio" {
 		s.output.Clear()
 		s.selection.cancel()
@@ -86,7 +88,7 @@ func (s *browserSession) startPlayback(startTicks *int64, paused bool) {
 	s.loadSegments(selected)
 	s.preparePostPlay(selected)
 	s.media.paused = false
-	s.publishLocalQueue()
+	s.prepareLocalQueue()
 	s.media.nextTrack = 0
 	s.model.Notice = ""
 }
@@ -94,6 +96,9 @@ func (s *browserSession) startPlayback(startTicks *int64, paused bool) {
 // handlePlayback applies decoder feedback, then handles item completion.
 // Seek handoffs stay inside the controller and do not advance queues.
 func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
+	if event.Kind == PlaybackAudioChanged {
+		return s.applyAudioChange(event)
+	}
 	if event.Kind == PlaybackCleanupDone {
 		s.controller.Handle(event, time.Now())
 		// A stopped item can become visible before its resume save completes.
@@ -143,7 +148,9 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		return false
 	}
 	s.segments.close()
-	s.options.close()
+	if !(s.playbackQueue.active && s.options.playbackMenu()) || completionErr != nil || s.controller.stoppedByUser {
+		s.options.close()
+	}
 	s.model.Notice = ""
 	if completionErr != nil {
 		s.showPlaybackError(completionErr)
@@ -180,7 +187,6 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		s.media.queued = nil
 		s.media.nextTrack = 0
 		wasAudio := s.model.MusicQueueActive()
-		s.shuffle = shuffleQueue{}
 		s.model.EndMusicQueue()
 		if ((wasAudio || s.playlistPlayback()) && s.controller.stoppedByUser) || (s.model.Current().Detail != nil && media.IsLive(*s.model.Current().Detail)) {
 			s.model.ReturnToParent()
@@ -259,7 +265,8 @@ func (s *browserSession) wantsPause() bool {
 // setPaused routes local and remote intent to playback or its pending successor.
 // While lookup runs, the current decoder also pauses so it does not keep playing
 // after the user presses Pause. A stopping decoder receives no further commands.
-func (s *browserSession) setPaused(paused bool) bool {
+func (s *browserSession) setPaused(paused bool, now time.Time) bool {
+	changed := paused != s.wantsPause()
 	switch {
 	case s.playbackQueue.switching:
 		s.playbackQueue.paused = paused
@@ -272,6 +279,9 @@ func (s *browserSession) setPaused(paused bool) bool {
 		s.controller.SetPaused(paused)
 	default:
 		return false
+	}
+	if changed {
+		s.controller.state.showTransport(paused, now)
 	}
 	return true
 }

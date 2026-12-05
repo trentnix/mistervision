@@ -62,14 +62,6 @@ type homeResult struct {
 
 func (r homeResult) apply(s *browserSession) bool { return s.handleHome(r) }
 
-type shuffleResult struct {
-	generation int
-	page       media.Page
-	err        error
-}
-
-func (r shuffleResult) apply(s *browserSession) bool { return s.handleShuffle(r) }
-
 type musicAssetsResult struct {
 	music *musicviz.Library
 	index int

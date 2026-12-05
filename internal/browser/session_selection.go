@@ -15,13 +15,26 @@ type selectionState struct {
 	key, err        string
 	current         selectionData
 	loader          *selectionLoader
+	coverPending    bool
 	backdropPending bool // Audio detail backdrop has not returned, including a missing-image result.
+}
+
+// visible returns the artwork ready to display. A music backdrop can become
+// either the background or the cover fallback. Wait for the cover lookup to
+// settle before showing the backdrop in either position.
+func (s *selectionState) visible() selectionData {
+	data := s.current
+	if s.coverPending {
+		data.artwork.Backdrop = nil
+	}
+	return data
 }
 
 // loadSelection follows the selected item and view type. An unchanged selection
 // reuses current work. A new selection publishes cached metadata and images immediately
 // and rejects later updates from the previous selection by generation.
 func (s *browserSession) loadSelection() {
+	s.prepareMusicGenres()
 	s.loadLibraryCounts()
 	item := s.model.Current().Item()
 	key := ""
@@ -52,15 +65,21 @@ func (s *browserSession) loadSelection() {
 	s.selection.generation++
 	s.selection.current = selectionData{}
 	s.selection.backdropPending = false
+	s.selection.coverPending = false
 	s.selection.err = ""
-	if item == nil || s.client == nil {
+	if item == nil || item.Type == "MusicGenre" || s.client == nil {
 		return
 	}
 	if item.ID == continueID {
 		s.seedHomeArtwork()
 	}
 	s.selection.current = s.selection.loader.snapshot(*item, root)
-	s.selection.backdropPending = !root && detail && item.Type == "Audio" && s.selection.current.artwork.Backdrop == nil
+	musicDetail := !root && detail && item.Type == "Audio"
+	if musicDetail && item.AlbumID != "" {
+		s.selection.current.artwork.Primary = s.selection.loader.cachedAlbumCover(*item)
+	}
+	s.selection.coverPending = musicDetail && s.selection.current.artwork.Primary == nil
+	s.selection.backdropPending = musicDetail && s.selection.current.artwork.Backdrop == nil
 	if item.ID == continueID && s.home.err != nil {
 		s.selection.err = messageContinueIncomplete
 	}
@@ -83,6 +102,10 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 		return true
 	}
 	backdropResolved := r.update.kind == selectionArtwork && r.update.art.kind == "Backdrop" && s.selection.backdropPending
+	coverResolved := r.update.kind == selectionArtwork && r.update.art.kind == "Primary" && s.selection.coverPending
+	if coverResolved {
+		s.selection.coverPending = false
+	}
 	if backdropResolved {
 		s.selection.backdropPending = false
 	}
@@ -92,7 +115,7 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 		// error appear to follow navigation. Keep diagnostics without a banner.
 		s.config.Diagnostics.Record("browser.artwork", slog.String("kind", r.update.art.kind), slog.Bool("failed", true))
 		if r.update.art.kind != "Photo" {
-			return backdropResolved
+			return backdropResolved || coverResolved
 		}
 	}
 	if r.update.err != nil {

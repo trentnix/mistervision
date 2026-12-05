@@ -23,8 +23,17 @@ type Scene struct {
 	Background image.Image
 
 	// OptionsAvailable exposes a contextual action without changing playback controls.
-	OptionsAvailable bool
-	Options          *OptionsMenu
+	OptionsAvailable            bool
+	BackToAlbum, AlbumListening bool
+	NowPlayingID                string
+	NowPlayingRow               *int // Absolute occurrence when the source provides a row mapping.
+	MusicShortcut               string
+	MusicLibraryRoot            bool           // The artist or album index uses fixed footer slots.
+	GenreShortcut               control.Action // Space to reserve for the Genres hint.
+	GenresAvailable             bool           // The genre catalog has choices or the filter can be cleared.
+	ClearGenreLabel             string         // Destination shown when clearing the active filter.
+	MusicJumpLetter             string         // An ellipsis means the letter index is still loading.
+	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.
 	PostPlay *PostPlayPresentation
 	// WatchedMessage gives inline saving, completion, or failure feedback on the preview.

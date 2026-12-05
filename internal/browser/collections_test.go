@@ -169,7 +169,7 @@ func TestLocalPlaylistStaysPagedWithRemoteControl(t *testing.T) {
 	s := playlistSession(t, "Audio", "Audio")
 	source := &playlistRemote{}
 	s.remote.source = source
-	s.publishLocalQueue()
+	s.prepareLocalQueue()
 	if s.playbackQueue.active || len(source.published.Entries) != 1 {
 		t.Fatal("local playlist was replaced by a remote queue")
 	}

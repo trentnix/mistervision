@@ -150,10 +150,9 @@ func (d *device) mappedAction(e event) control.Action {
 		if e.Value != 1 {
 			return ""
 		}
-		if key, ok := d.bindings.Buttons[e.Code]; ok {
-			return key
-		}
-	} else if axis := d.axes[e.Code]; axis != nil {
+		return d.buttonAction(e.Code)
+	}
+	if axis := d.axes[e.Code]; axis != nil {
 		return axis.action(e.Value)
 	} else if _, configured := d.bindings.Axes[e.Code]; configured {
 		return ""
@@ -162,4 +161,16 @@ func (d *device) mappedAction(e event) control.Action {
 		return ""
 	}
 	return action(d.name, e.Type, e.Code, e.Value)
+}
+
+// buttonAction resolves an advertised physical key. Saved MiSTer maps can
+// omit Guide, so keep its default unless a map binds it or a profile replaces it.
+func (d *device) buttonAction(code uint16) control.Action {
+	if key, ok := d.bindings.Buttons[code]; ok {
+		return key
+	}
+	if d.bindings.Replace && (code != buttonGuide || d.overrides.Replace) {
+		return ""
+	}
+	return action(d.name, 1, code, 1)
 }

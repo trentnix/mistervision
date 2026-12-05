@@ -46,8 +46,8 @@ func TestMenuBindingsAndAxisEdges(t *testing.T) {
 	if p.AxisLabels[2].Positive != "R" {
 		t.Fatal("axis code was mistaken for an LT label", p.AxisLabels)
 	}
-	if _, ok := p.Buttons[308]; ok {
-		t.Fatal("unassigned Y gained a binding")
+	if p.Buttons[308] != control.MusicBrowse {
+		t.Fatal("saved Y did not map to music browsing")
 	}
 	if err := (evdev.Config{Profiles: []evdev.Profile{{Match: "*", Replace: p.Replace, Buttons: p.Buttons, Axes: p.Axes, AxisLabels: p.AxisLabels}}}).Validate(); err != nil {
 		t.Fatal(err)
@@ -117,6 +117,35 @@ func TestSourceMissingInvalidAndIndependentReads(t *testing.T) {
 	s.unique = []uint32{1}
 	if p, err := s.Bindings(d); err != nil || p.Replace {
 		t.Fatal(p, err)
+	}
+}
+
+func TestSourceKeepsPrintedXboxXYWithPositionalMiSTerMap(t *testing.T) {
+	s := &Source{directory: t.TempDir()}
+	for _, tc := range []struct {
+		name         string
+		device       evdev.DeviceInfo
+		x, y         uint32
+		wantX, wantY control.Action
+	}{
+		{"Xbox positional map", evdev.DeviceInfo{Name: "Microsoft Xbox Controller", Vendor: 0x045e, Product: 0x02dd}, 308, 307, control.Options, control.MusicBrowse},
+		{"Xbox named map", evdev.DeviceInfo{Name: "Microsoft Xbox Controller", Vendor: 0x045e, Product: 0x02dd}, 307, 308, control.Options, control.MusicBrowse},
+		{"other controller", evdev.DeviceInfo{Name: "Other Controller", Vendor: 0x1234, Product: 0x5678}, 308, 307, control.MusicBrowse, control.Options},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(s.directory, mapName(tc.device, nil))
+			mapping := mapBytes(map[int]uint32{slotA: 305, slotB: 304, slotX: tc.x, slotY: tc.y, slotMenu: 305 | 304<<16})
+			if err := os.WriteFile(path, mapping, 0600); err != nil {
+				t.Fatal(err)
+			}
+			p, err := s.Bindings(tc.device)
+			if err != nil || p.Buttons[307] != tc.wantX || p.Buttons[308] != tc.wantY {
+				t.Fatalf("unexpected X/Y bindings: %v, %v", p.Buttons, err)
+			}
+			if p.Buttons[305] != control.Open || p.Buttons[304] != control.Back {
+				t.Fatalf("X/Y translation changed menu confirm/back: %v", p.Buttons)
+			}
+		})
 	}
 }
 

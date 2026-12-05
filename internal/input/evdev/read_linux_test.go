@@ -17,12 +17,15 @@ func TestDefaultButtonMapping(t *testing.T) {
 	}{
 		{"Microsoft Xbox Controller", 314, control.Select},
 		{"Microsoft Xbox Controller", 307, control.Options},
+		{"Microsoft Xbox Controller", 308, control.MusicBrowse},
 		{"Microsoft Xbox Controller", 305, control.Open},
 		{"Microsoft Xbox Controller", 304, control.Back},
 		{"Keyboard", 15, control.Select},
 		{"Keyboard", 24, control.Options},
 		{"Keyboard", 59, control.About},
 		{"Microsoft Xbox Controller", 315, control.About},
+		{"Microsoft Xbox Controller", buttonGuide, control.ConfirmExit},
+		{"MiSTer virtual input", buttonGuide, ""},
 		{"MiSTer virtual input", 15, ""},
 		{"MiSTer virtual input", 28, ""},
 		{"MiSTer virtual input", 103, control.Up},
@@ -203,5 +206,57 @@ func TestAboutHoldFollowsConfiguredBinding(t *testing.T) {
 	d.accept(event{Type: 1, Code: 307, Value: 0})
 	if d.about.update(d.held[307] == control.About, false, start.Add(4*time.Second)) != "" {
 		t.Fatal("long hold also opened About")
+	}
+}
+
+func TestGuideButtonWithSavedAndCustomMappings(t *testing.T) {
+	saved := Profile{Replace: true, Buttons: map[uint16]control.Action{304: control.Back, 305: control.Open}}
+	for _, tc := range []struct {
+		name    string
+		profile Profile
+		want    control.Action
+	}{
+		{name: "saved", want: control.ConfirmExit},
+		{name: "remapped", profile: Profile{Match: "*", Buttons: map[uint16]control.Action{buttonGuide: control.About}}, want: control.About},
+		{name: "disabled", profile: Profile{Match: "*", Buttons: map[uint16]control.Action{buttonGuide: ""}}},
+		{name: "replaced", profile: Profile{Match: "*", Replace: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Profiles: []Profile{tc.profile}}
+			d := device{name: "Microsoft Xbox Controller", held: make(map[uint16]control.Action)}
+			d.overrides = cfg.bindings(d.name)
+			d.bindings = cfg.bindingsOn(d.name, saved)
+			labels := d.labels(advertised(buttonGuide))
+			if tc.want != "" && labels.Name(tc.want) != "Guide" || tc.want == "" && len(labels) != 0 {
+				t.Fatal("incorrect binding label", labels)
+			}
+			for _, step := range []struct {
+				value int32
+				want  control.Action
+			}{{1, tc.want}, {2, ""}, {1, ""}, {0, ""}, {1, tc.want}} {
+				if got := d.accept(event{Type: 1, Code: buttonGuide, Value: step.value}); got != step.want {
+					t.Fatalf("Guide value %d mapped to %q, want %q", step.value, got, step.want)
+				}
+			}
+		})
+	}
+}
+
+func TestHorizontalReleaseFollowsAggregateHold(t *testing.T) {
+	var nav navigation
+	now := time.Now()
+	key := control.Next
+	held := map[control.Action]bool{key: true}
+	nav.update(held, held, now)
+	if len(nav.horizontalReleases(held)) != 0 {
+		t.Fatal("still-held direction reported a release")
+	}
+	released := nav.horizontalReleases(nil)
+	if len(released) != 1 || released[0] != key {
+		t.Fatalf("direction did not report its release: %v", released)
+	}
+	nav.update(nil, nil, now.Add(time.Second))
+	if len(nav.horizontalReleases(nil)) != 0 {
+		t.Fatal("direction repeated a release")
 	}
 }

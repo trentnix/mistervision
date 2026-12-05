@@ -1,5 +1,7 @@
 package playback
 
+import "mistervision/internal/media"
+
 // Callbacks receives feedback from one playback attempt. Every callback is
 // optional. Except for CleanupDone, callbacks run synchronously on Run's
 // goroutine and must return promptly without waiting for Run to end. Callers
@@ -7,6 +9,11 @@ package playback
 type Callbacks struct {
 	// Position receives absolute server positions in 100-nanosecond ticks.
 	Position func(int64)
+	// AudioDuration gives the current track's total in 100-nanosecond ticks.
+	// An audio handoff can deliver the total in AudioChanged instead.
+	AudioDuration func(int64)
+	// AudioChanged identifies a prepared queue occurrence that has begun playing.
+	AudioChanged func(string, media.Item)
 	// TrackInfo publishes source metadata before the decoder start gate.
 	TrackInfo func(VideoTracks)
 	// Subtitle reports completion of an asynchronous text selection.

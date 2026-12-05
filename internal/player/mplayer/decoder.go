@@ -49,11 +49,12 @@ func (d Decoder) Args(item media.Item, source string) []string {
 		source = "/dev/fd/3"
 	}
 	if item.Type == "Audio" {
-		filter := "volume=-3,lavcresample=48000"
+		// Keep music output and resampling open across natural track changes.
+		filter := "volume=-3"
 		if d.export != "" {
 			filter += ",export=" + d.export + ":512"
 		}
-		return []string{"-slave", "-quiet", "-nojoystick", "-noconsolecontrols", "-novideo", "-ao", "alsa", "-af", filter, source}
+		return []string{"-slave", "-quiet", "-nojoystick", "-noconsolecontrols", "-novideo", "-ao", "mistervision,alsa", "-identify", "-demuxer", "lavf", "-af", filter, source}
 	}
 	dar := player.DisplayAspectRatio(item)
 	filter := fmt.Sprintf("mistervision=%d:%d:%.9f:%d", d.Width, d.Height, dar, d.Picture)
@@ -94,6 +95,27 @@ func (d Decoder) Refresh(c player.Control) {
 }
 
 var _ player.Decoder = Decoder{}
+
+// EnableAudioContinuation opts in once the decoder has begun playing audio.
+func (d Decoder) EnableAudioContinuation(c player.Control) error {
+	_, err := io.WriteString(c.Stdin, "pausing_keep_force mistervision_audio_next enable\n")
+	return err
+}
+
+// PrepareAudio asks MPlayer to decode the start of the upcoming loopback source.
+func (d Decoder) PrepareAudio(c player.Control, source string) error {
+	_, err := fmt.Fprintf(c.Stdin, "pausing_keep_force mistervision_audio_prep %s\n", source)
+	return err
+}
+
+// ContinueAudio replies to the EOF request with an opaque loopback URL or a stop.
+func (d Decoder) ContinueAudio(c player.Control, source string) error {
+	if source == "" {
+		source = "end"
+	}
+	_, err := fmt.Fprintf(c.Stdin, "mistervision_audio_next %s\n", source)
+	return err
+}
 
 // Seek moves audio by a signed offset in seconds while preserving pause state.
 func (d Decoder) Seek(c player.Control, seconds int) error {

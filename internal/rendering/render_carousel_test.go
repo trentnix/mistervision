@@ -1,10 +1,12 @@
 package rendering
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"mistervision/internal/media"
 	"mistervision/internal/ui"
 )
 
@@ -71,5 +73,55 @@ func TestCarouselWideGlyphPressure(t *testing.T) {
 				t.Fatalf("%q exceeds high-density title width: %v", carouselName(name), im.Source.Bounds())
 			}
 		}
+	}
+}
+
+func TestCarouselSingleLineTitlesShareBaseline(t *testing.T) {
+	for _, size := range []struct {
+		height, rasterWidth, rasterHeight int
+		wide                              bool
+	}{
+		{240, 640, 240, false}, {288, 640, 288, false}, {480, 640, 480, false}, {240, 960, 720, true},
+	} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			r := NewRendererForRaster(size.rasterWidth, size.rasterHeight)
+			if size.wide {
+				r.SetDisplayAspect(16.0 / 9)
+			}
+			s := Scene{Root: true, Content: Content{Page: media.Page{Items: []media.Item{
+				{CollectionType: "music"},
+				{Name: "Science Fiction & Fantasy"},
+			}}}}
+			var first, last int
+			for i, title := range []string{"Music", "Music (Movies)", "Music Playing"} {
+				s.Content.Page.Items[0].Name = title
+				f := r.Render(640, size.height, s)
+				p := screenPainter{canvas: r.canvas, cache: &r.cache, width: 640, height: size.height}
+				label := p.centeredHeadingText(title, carouselNameWidth, 34, 2, titleColor)
+				if single := p.centeredHeadingText(title, carouselNameWidth, 34, 1, titleColor); label.Bounds() != single.Bounds() {
+					t.Fatalf("%q wraps on the carousel", title)
+				}
+				x := (f.UIWidth-size.rasterWidth)/2 + (320-label.Bounds().Dx()/2)*size.rasterWidth/640
+				top, bottom := f.UIHeight, -1
+				// Compare the shared capital M. The following letters and
+				// parentheses can extend below its baseline.
+				for y := f.UIHeight / 4; y < f.UIHeight*3/4; y++ {
+					for xx := x; xx < x+28*size.rasterWidth/640; xx++ {
+						pixel := (y*f.UIWidth + xx) * 4
+						if f.UI[pixel+2] > 144 && f.UI[pixel+1] > 112 && f.UI[pixel] < 80 {
+							top, bottom = min(top, y), max(bottom, y)
+						}
+					}
+				}
+				if bottom < top {
+					t.Fatalf("missing title %q", title)
+				}
+				if i == 0 {
+					first, last = top, bottom
+				} else if top != first || bottom != last {
+					t.Errorf("%q moved from rows %d–%d to %d–%d", title, first, last, top, bottom)
+				}
+			}
+		})
 	}
 }

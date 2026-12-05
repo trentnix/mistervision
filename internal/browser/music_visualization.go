@@ -17,6 +17,7 @@ type musicPresentation struct {
 	labelUntil time.Time
 	levels     playback.AudioLevels
 	levelTime  time.Time
+	assetIndex int
 	loading    bool
 	error      string
 }
@@ -25,8 +26,8 @@ func (s *browserSession) cycleMusicBackground() {
 	if s.music.library == nil {
 		return
 	}
-	art := s.selection.current.artwork
-	index := s.music.backgroundIndex(art.Backdrop != nil, art.Primary != nil, false)
+	art := s.selection.visible().artwork
+	index := s.music.backgroundIndex(art.Backdrop != nil, art.Primary != nil, s.selection.coverPending || s.selection.backdropPending)
 	// Artwork is the slot before the configured presets. Skip missing images
 	// rather than presenting an empty background or a disc without its cover.
 	for range len(s.music.library.Config.Backgrounds) + 1 {
@@ -35,14 +36,16 @@ func (s *browserSession) cycleMusicBackground() {
 			index = musicviz.ArtworkBackground
 		}
 		if index == musicviz.ArtworkBackground {
-			if art.Backdrop == nil {
+			if art.Backdrop == nil || art.Primary == nil {
 				continue
 			}
-		} else if s.music.library.Config.Backgrounds[index].Type == "spinning" && art.Primary == nil {
+		} else if s.music.library.Config.Backgrounds[index].NeedsCover() && art.Primary == nil {
 			continue
 		}
 		s.music.backdrop = index == musicviz.ArtworkBackground
-		if index >= 0 {
+		if s.music.backdrop {
+			s.music.index = s.music.fallbackPreset()
+		} else {
 			s.music.index = index
 		}
 		s.music.manual = true
@@ -50,30 +53,53 @@ func (s *browserSession) cycleMusicBackground() {
 	}
 	s.music.labelUntil = time.Now().Add(1500 * time.Millisecond)
 	s.music.error = ""
-	s.loadMusicAssets()
+	s.loadMusicAssets(index)
 }
 
 // backgroundIndex preserves the listener's choice across playback sessions.
 // Artwork-dependent choices fall back only while their required image is absent.
 func (m *musicPresentation) backgroundIndex(backdrop, cover, pending bool) int {
-	if m.manual && !m.backdrop && m.library != nil && m.library.Config.Backgrounds[m.index].Type != "spinning" {
-		return m.index
-	}
-	if m.manual && !m.backdrop && cover {
-		return m.index
-	}
-	if backdrop || pending {
-		return musicviz.ArtworkBackground
-	}
 	if m.library == nil {
 		return m.index
 	}
 	index := m.library.Index(m.library.Config.Default)
-	if m.library.Config.Backgrounds[index].Type != "spinning" || cover {
+	if m.manual {
+		index = m.index
+		if m.backdrop {
+			index = musicviz.ArtworkBackground
+		}
+	}
+	if index >= 0 && (cover || !m.library.Config.Backgrounds[index].NeedsCover()) {
 		return index
 	}
-	for i, preset := range m.library.Config.Backgrounds {
-		if preset.Type != "spinning" {
+	if backdrop && cover {
+		return musicviz.ArtworkBackground
+	}
+	if backdrop || cover {
+		for i, preset := range m.library.Config.Backgrounds {
+			if preset.Type == "none" {
+				return i
+			}
+		}
+		// Custom cycles can omit None. Keep the available image on screen.
+		return musicviz.ArtworkBackground
+	}
+	if pending {
+		return musicviz.ArtworkBackground
+	}
+	return m.fallbackPreset()
+}
+
+// fallbackPreset prefers EQ when artwork is missing, then another usable preset
+// in the listener's configured cycle.
+func (m *musicPresentation) fallbackPreset() int {
+	for i, p := range m.library.Config.Backgrounds {
+		if p.Type == "eq-bars" {
+			return i
+		}
+	}
+	for i, p := range m.library.Config.Backgrounds {
+		if !p.NeedsCover() {
 			return i
 		}
 	}
@@ -81,11 +107,17 @@ func (m *musicPresentation) backgroundIndex(backdrop, cover, pending bool) int {
 	return musicviz.ArtworkBackground
 }
 
-func (s *browserSession) loadMusicAssets() {
-	if s.music.library == nil || s.music.loading || s.music.library.Ready(s.music.index) {
+// loadMusicAssets follows the displayed preset, including a fallback chosen
+// because the current track lacks artwork. Only one worker updates the library.
+func (s *browserSession) loadMusicAssets(index int) {
+	if s.music.assetIndex != index {
+		s.music.assetIndex = index
+		s.music.error = ""
+	}
+	library := s.music.library
+	if library == nil || index < 0 || s.music.loading || s.music.error != "" || library.Ready(index) {
 		return
 	}
-	library, index := s.music.library, s.music.index
 	s.music.loading = true
 	go func() {
 		loaded, err := library.LoadAssets(index)
@@ -100,11 +132,8 @@ func (s *browserSession) handleMusicAssets(r musicAssetsResult) bool {
 	}
 	if r.err == nil {
 		s.music.library = r.music
-	} else if r.index == s.music.index {
+	} else if r.index == s.music.assetIndex {
 		s.music.error = messageMusicBackgroundFailed
-	}
-	if r.index != s.music.index {
-		s.loadMusicAssets()
 	}
 	return true
 }

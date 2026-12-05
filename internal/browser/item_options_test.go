@@ -77,11 +77,14 @@ func TestMusicOptionsPagedQueueKeepsDuplicateOccurrence(t *testing.T) {
 	parent.Selected = 0
 	parent.Page = media.Page{Items: tracks[2:], TotalRecordCount: &total}
 	s.dispatchKey(control.Select)
-	s.dispatchKey(control.Open)
 	if !s.options.busy {
 		t.Fatal("paged queue did not load asynchronously")
 	}
 	receiveOptionsResult(t, s).apply(s)
+	if s.playbackQueue.queue.Repeat() != remote.RepeatNone {
+		t.Fatal("loading a queue changed repeat")
+	}
+	s.dispatchKey(control.Open)
 	if s.options.busy || !s.playbackQueue.active || s.playbackQueue.queue.Len() != 4 || s.playbackQueue.queue.Repeat() != remote.RepeatAll {
 		t.Fatal("full queue not adopted")
 	}
@@ -92,8 +95,13 @@ func TestMusicOptionsPagedQueueKeepsDuplicateOccurrence(t *testing.T) {
 
 func TestMusicOptionsIgnoreCanceledQueueResult(t *testing.T) {
 	s := setupMusicSession(t)
+	s.model.Stack[0].Start = 1
+	s.client = optionsServer{}
 	s.dispatchKey(control.Select)
-	r := musicOptionsResult{generation: s.options.generation, connection: s.connection.generation, items: []media.Item{{ID: "first", Type: "Audio"}}}
+	if !s.options.busy {
+		t.Fatal("expected paged lookup")
+	}
+	r := musicOptionsResult{generation: s.options.generation, connection: s.connection.generation, queue: localMusicQueue{items: []media.Item{{ID: "first", Type: "Audio"}}}}
 	s.dispatchKey(control.Back)
 	if r.apply(s) || s.playbackQueue.active {
 		t.Fatal("closed menu adopted stale queue")
@@ -106,7 +114,7 @@ func TestMusicOptionsHeldActionsDoNotToggle(t *testing.T) {
 	for _, key := range []control.Action{control.Select, control.Open, control.Back} {
 		s.dispatchKey(key.Repeat())
 	}
-	if !s.options.visible || s.playbackQueue.active {
+	if !s.options.visible || !s.playbackQueue.active || s.playbackQueue.queue.Index() != 0 {
 		t.Fatal("held buttons changed menu state")
 	}
 }

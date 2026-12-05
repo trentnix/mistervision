@@ -4,6 +4,7 @@ import ctypes.util
 from pathlib import Path
 import shutil
 import select
+import struct
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
@@ -222,10 +223,16 @@ class VideoTests(unittest.TestCase):
                                  "--audio-only", "--audio", "null", "--audio-levels"],
                                 input=clip, capture_output=True, timeout=8)
         self.assertEqual(result.returncode, 0, result.stderr)
-        levels = [tuple(map(float, line.split(b"=")[1].split(b",")))
+        levels = [tuple(map(float, line.split(b"=")[1].split(b",")[:2]))
                   for line in result.stdout.splitlines() if line.startswith(b"ANS_AUDIO_LEVELS=")]
         active = [(left, right) for left, right in levels if left > 0.1]
         self.assertGreater(len(active), 5)
+        windows = [bytes.fromhex(line.rsplit(b",", 1)[1].decode()) for line in result.stdout.splitlines()
+                   if line.startswith(b"ANS_AUDIO_LEVELS=") and line.count(b",") == 2]
+        self.assertTrue(windows)
+        self.assertTrue(all(len(window) == 256 for window in windows))
+        traces = [struct.unpack("<128h", window) for window in windows]
+        self.assertTrue(any(min(trace) < 0 < max(trace) for trace in traces))
         for left, right in active:
             self.assertAlmostEqual(left, 0.3535, delta=0.03)
             self.assertAlmostEqual(right, 0.0707, delta=0.015)

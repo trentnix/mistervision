@@ -40,12 +40,8 @@ func (s *browserSession) stopRemote() {
 	}
 	s.remote.generation++
 	s.remote.source = nil
-	s.remoteRequests.cancelAll()
-	s.playbackQueue.active = false
-	s.playbackQueue.switching = false
-	s.playbackQueue.queue = remote.Queue{}
-	s.playbackQueue.items = nil
-	s.playbackQueue.localRows = nil
+	s.cancelQueueRequests()
+	s.playbackQueue = playbackQueue{}
 }
 
 type remoteCommandResult struct {
@@ -64,8 +60,7 @@ func (s *browserSession) publishRemoteQueue() {
 	if s.remote.source == nil {
 		return
 	}
-	state := s.playbackQueue.queue.Snapshot()
-	s.remote.source.Publish(state)
+	s.remote.source.Publish(s.playbackQueue.queue.Snapshot())
 	if s.controller.running {
 		s.controller.sendCommand(playback.Report)
 	}

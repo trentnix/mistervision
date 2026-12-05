@@ -38,8 +38,7 @@
     "profiles": []
   },
   "music_visuals": {
-    "default_background": "Starfield",
-    "show_audio_meters": true
+    "default_background": "Artist Background"
   },
   "diagnostics": {
     "enabled": false,

@@ -29,6 +29,7 @@ type browserSession struct {
 	remote           remoteSession
 	controlSource    remote.Source // Supplied by the authenticated connection and reusable after update cancellation.
 	remoteRequests   remoteRequests
+	localQueue       localQueueLookup
 	playbackQueue    playbackQueue
 	message          browserMessage
 	startupNotices   []string // Pending until browsing can show each notice.
@@ -47,8 +48,9 @@ type browserSession struct {
 	counts           libraryCountState
 	selection        selectionState
 	media            mediaNavigation
-	shuffle          shuffleQueue
 	music            musicPresentation
+	musicJump        musicJump
+	musicGenres      *musicGenreLoad
 	events           chan workerResult
 	controller       *PlaybackController
 	driver           playbackDriver
@@ -96,7 +98,10 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 	s.music.library = config.MusicVisuals
 	if s.music.library != nil {
 		s.music.index = s.music.library.Index(s.music.library.Config.Default)
-		s.loadMusicAssets()
+		if s.music.index < 0 {
+			s.music.index = s.music.fallbackPreset()
+		}
+		s.loadMusicAssets(s.music.index)
 	}
 	s.ticker = time.NewTicker(s.frameInterval)
 	return s
@@ -105,6 +110,8 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 // close runs after the application context is canceled, so decoder callbacks
 // cannot block shutdown while the event loop is no longer receiving results.
 func (s *browserSession) close() {
+	s.musicJump.reset()
+	s.resetMusicGenres()
 	s.segments.close()
 	s.postPlay.close()
 	s.options.close()

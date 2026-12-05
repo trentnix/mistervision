@@ -124,36 +124,30 @@ func TestMusicArtworkBackgroundCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.music.library = library
-	s.music.index = library.Index(library.Config.Default)
-	s.music.loading = true // Keep asset workers out of selection tests.
 	art := image.NewRGBA(image.Rect(0, 0, 16, 9))
-	s.selection.current.artwork.Backdrop = art
-	s.selection.current.artwork.Primary = art
-	if got := s.music.backgroundIndex(true, true, false); got != musicviz.ArtworkBackground {
-		t.Fatal("artwork was not the initial background")
-	}
-	for i := range len(library.Config.Backgrounds) {
-		s.cycleMusicBackground()
-		if got := s.music.backgroundIndex(true, true, false); got != i {
-			t.Fatalf("cycle %d: got %d", i, got)
-		}
-	}
-	s.cycleMusicBackground()
-	if got := s.music.backgroundIndex(true, true, false); got != musicviz.ArtworkBackground {
-		t.Fatal("cycle did not return to artwork")
-	}
-	// Without either image, cycle from the default effect through each usable
-	// preset exactly once. No extra blank artwork slot or spinning disc appears.
-	s.selection.current.artwork.Backdrop = nil
-	s.selection.current.artwork.Primary = nil
-	seen := map[int]bool{}
-	for range len(library.Config.Backgrounds) - 1 {
-		s.cycleMusicBackground()
-		got := s.music.backgroundIndex(false, false, false)
-		if got < 0 || library.Config.Backgrounds[got].Type == "spinning" || seen[got] {
-			t.Fatalf("unavailable or duplicate option: %d", got)
-		}
-		seen[got] = true
+	none, eq := library.Index("None"), library.Index("EQ Bars")
+	for _, tc := range []struct {
+		name            string
+		cover, backdrop image.Image
+		cycle           []int
+	}{
+		{"both", art, art, []int{musicviz.ArtworkBackground, none, eq}},
+		{"cover", art, nil, []int{none, eq}},
+		{"backdrop", nil, art, []int{none, eq}},
+		{"neither", nil, nil, []int{eq, none}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s.music = musicPresentation{library: library}
+			s.selection.current.artwork.Primary = tc.cover
+			s.selection.current.artwork.Backdrop = tc.backdrop
+			for i := 0; i <= len(tc.cycle); i++ {
+				want := tc.cycle[i%len(tc.cycle)]
+				if got := s.music.backgroundIndex(tc.backdrop != nil, tc.cover != nil, false); got != want {
+					t.Fatalf("step %d: got %d, want %d", i, got, want)
+				}
+				s.cycleMusicBackground()
+			}
+		})
 	}
 }
 
@@ -163,7 +157,7 @@ func TestMusicBackgroundRemembersChoiceAcrossPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, preset := range library.Config.Backgrounds {
-		if preset.Type == "spinning" {
+		if preset.NeedsCover() {
 			continue
 		}
 		m := musicPresentation{library: library, index: i, manual: true}
@@ -180,11 +174,34 @@ func TestMusicBackgroundRemembersChoiceAcrossPlayback(t *testing.T) {
 	if got := m.backgroundIndex(false, false, true); got != musicviz.ArtworkBackground {
 		t.Fatal("artwork loading flashed an effect")
 	}
-	if got := m.backgroundIndex(false, false, false); got != library.Index(library.Config.Default) {
+	if got := m.backgroundIndex(false, false, false); got != library.Index("EQ Bars") {
 		t.Fatal("missing background did not use the default effect")
 	}
-	if got := m.backgroundIndex(true, false, false); got != musicviz.ArtworkBackground {
+	if got := m.backgroundIndex(true, false, false); got != library.Index("None") {
 		t.Fatal("fallback erased the artwork preference")
+	}
+}
+
+func TestAutomaticArtistBackdropFallback(t *testing.T) {
+	library, err := musicviz.Load(filepath.Join(t.TempDir(), "missing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := musicPresentation{library: library}
+	eq := library.Index("EQ Bars")
+	for _, tc := range []struct {
+		backdrop, cover, pending bool
+		want                     int
+	}{
+		{false, false, true, musicviz.ArtworkBackground}, {false, true, false, library.Index("None")}, {true, false, true, library.Index("None")}, {true, true, false, musicviz.ArtworkBackground}, {true, false, false, library.Index("None")}, {false, false, false, eq},
+	} {
+		if got := m.backgroundIndex(tc.backdrop, tc.cover, tc.pending); got != tc.want {
+			t.Fatalf("%+v: got %d", tc, got)
+		}
+	}
+	library.Config.Backgrounds = library.Config.Backgrounds[:1]
+	if m.backgroundIndex(false, false, false) != library.Index("None") {
+		t.Fatal("custom cycle without EQ did not use its available preset")
 	}
 }
 
@@ -193,21 +210,53 @@ func TestMusicSpinningRequiresCoverNotBackdrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := musicPresentation{library: library, index: 0, manual: true}
-	if got := m.backgroundIndex(false, true, false); got != 0 {
+	library.Config.Backgrounds = append(library.Config.Backgrounds, musicviz.Preset{Name: "Now Spinning", Type: "spinning"})
+	spin := library.Index("Now Spinning")
+	m := musicPresentation{library: library, index: spin, manual: true}
+	if got := m.backgroundIndex(false, true, false); got != spin {
 		t.Fatal("spinning with a cover incorrectly required a backdrop")
 	}
-	if got := m.backgroundIndex(true, false, false); got != musicviz.ArtworkBackground {
+	if got := m.backgroundIndex(true, false, false); got != library.Index("None") {
 		t.Fatal("missing cover did not fall back to available backdrop")
 	}
-	if got := m.backgroundIndex(false, false, false); got != library.Index(library.Config.Default) {
+	if got := m.backgroundIndex(false, false, false); got != library.Index("EQ Bars") {
 		t.Fatal("missing cover did not fall back to default effect")
 	}
-	if got := m.backgroundIndex(true, true, false); got != 0 {
+	if got := m.backgroundIndex(true, true, false); got != spin {
 		t.Fatal("fallback erased the spinning preference")
 	}
 	library.Config.Default = "Now Spinning"
-	if got := m.backgroundIndex(false, false, false); got < 0 || library.Config.Backgrounds[got].Type == "spinning" {
+	if got := m.backgroundIndex(false, false, false); got < 0 || library.Config.Backgrounds[got].NeedsCover() {
 		t.Fatal("unavailable configured default did not fall back safely")
+	}
+}
+
+func TestMusicAssetLoaderLoadsEffectiveFallback(t *testing.T) {
+	s := setupMusicSession(t)
+	s.ctx = t.Context()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "fallback.png"), artPNG(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"default_background":"Spinning","backgrounds":[{"name":"Spinning","type":"spinning"},{"name":"Fallback","type":"image","files":["fallback.png"]}]}`
+	library, err := musicviz.ParsePresets(settings.Section{Path: filepath.Join(dir, "settings.json"), Data: []byte(data)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.music.library = library
+	s.music.index = library.Index("Spinning")
+	fallback := s.music.backgroundIndex(false, false, false)
+	if fallback != library.Index("Fallback") || library.Ready(fallback) {
+		t.Fatal("fixture did not select the unloaded fallback")
+	}
+	s.loadMusicAssets(fallback)
+	select {
+	case result := <-s.events:
+		result.apply(s)
+	case <-time.After(2 * time.Second):
+		t.Fatal("effective fallback never loaded")
+	}
+	if !s.music.library.Ready(fallback) || s.music.index != library.Index("Spinning") || s.music.error != "" {
+		t.Fatal("fallback did not load without replacing the configured preference")
 	}
 }

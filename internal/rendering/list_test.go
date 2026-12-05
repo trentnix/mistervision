@@ -28,6 +28,19 @@ func TestListAnimationPreservesPositionWhenWindowMoves(t *testing.T) {
 	}
 }
 
+func TestChangedListStartsAtItsOwnSelection(t *testing.T) {
+	scene := Scene{Content: Content{Identity: [6]string{"items", "music"}, Selected: 8, Scroll: 5}, Now: time.Unix(100, 0)}
+	var anim animationState
+	anim.advance(scene, 6)
+	scene.Now = scene.Now.Add(time.Second)
+	anim.advance(scene, 6)
+	scene.Content = Content{Identity: [6]string{"library-albums", "music"}}
+	scene.Now = scene.Now.Add(16 * time.Millisecond)
+	if frame := anim.advance(scene, 6); frame.Row != 0 || frame.ScrollOffset != 0 {
+		t.Fatalf("new list inherited the previous selection: %+v", frame)
+	}
+}
+
 // Page retention must not change a frame, including during fractional scrolling.
 func TestListWindowRebasePreservesPixelsAndClipsRows(t *testing.T) {
 	for _, height := range []int{240, 288} {

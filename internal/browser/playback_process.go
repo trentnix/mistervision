@@ -10,14 +10,16 @@ import (
 // playbackProcess holds one decoder's command queue and lifecycle resources. Only the controller
 // closes its gate and cleanup signal. Completion comes back as an event.
 type playbackProcess struct {
-	controls chan playback.Control // Commands are never shared with another decoder.
-	id       int
-	cancel   context.CancelFunc
-	done     chan struct{}         // Bridge closes when playback.Run returns.
-	cleanup  chan struct{}         // Closing allows server cleanup to run asynchronously.
-	gate     chan struct{}         // Closing permits a prepared replacement to start decoding.
-	tracks   *playback.VideoTracks // Immutable metadata received before the start gate.
-	ready    bool                  // Preparation succeeded. The decoder may still be waiting on its gate.
+	nextAudio    chan playback.AudioEntry // Latest natural successor, when supported.
+	nextAudioKey string
+	controls     chan playback.Control // Commands are never shared with another decoder.
+	id           int
+	cancel       context.CancelFunc
+	done         chan struct{}         // Bridge closes when playback.Run returns.
+	cleanup      chan struct{}         // Closing allows server cleanup to run asynchronously.
+	gate         chan struct{}         // Closing permits a prepared replacement to start decoding.
+	tracks       *playback.VideoTracks // Immutable metadata received before the start gate.
+	ready        bool                  // Preparation succeeded. The decoder may still be waiting on its gate.
 }
 
 func (p *playbackProcess) stop() {

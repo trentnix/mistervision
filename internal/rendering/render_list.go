@@ -3,6 +3,7 @@ package rendering
 import (
 	"image"
 	"math"
+	"strings"
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
@@ -25,23 +26,12 @@ func (p *screenPainter) list() [][]controlHint {
 	if live {
 		art.Primary = nil
 	}
-	var hints []controlHint
-	if v.Item() != nil {
-		hints = append(hints, hint(s.Controls, control.Open, "Select"))
-	}
-	if v.CanShuffle {
-		hints = append(hints, hint(s.Controls, control.Select, "Shuffle all"))
-	}
-	back := "Back"
+	var controls [][]controlHint
 	if s.Root {
-		hints = append(hints, hint(s.Controls, control.Select, "Carousel"))
-		back = "Exit"
+		controls = s.homeControls(w)
+	} else {
+		controls = s.listControls(w)
 	}
-	if v.Error != "" || s.SelectionError != "" {
-		hints = append(hints, hint(s.Controls, control.Retry, "Retry"))
-	}
-	hints = append(hints, hint(s.Controls, control.Back, back))
-	controls := controlRows(w, hints)
 	top := sy + 21
 	if s.Root {
 		top += 24 // Leave the shared home status and viewer row unobstructed.
@@ -64,7 +54,7 @@ func (p *screenPainter) list() [][]controlHint {
 		p.header(s.title(), p.safeY)
 	}
 	width := w - 48
-	if !s.Root || live || art.Primary != nil {
+	if (!s.Root && !v.FullWidthList) || live || art.Primary != nil {
 		width = w - 48 - listSideWidth - 10
 	}
 	// Borrow a vertical slice of the frame to clip moving rows without an
@@ -84,9 +74,21 @@ func (p *screenPainter) list() [][]controlHint {
 	for index := max(0, int(math.Floor(scroll))); index < min(len(v.Page.Items), int(math.Ceil(scroll))+rows); index++ {
 		item := v.Page.Items[index]
 		y := int(math.Round((float64(index) - scroll) * float64(rowHeight)))
-		title, line := p.listRowText(item, width, index == v.Selected, live)
+		rowWidth := width
+		var marker *ui.RasterImage
+		if item.ID != "" && item.ID == s.NowPlayingID && (s.NowPlayingRow == nil || *s.NowPlayingRow == v.Start+index) {
+			marker = p.textImage("Now Playing", width, 16, 1, titleColor, true)
+			if marker != nil {
+				rowWidth -= marker.Bounds().Dx() + 8
+			}
+		}
+		title, line := p.listRowText(item, rowWidth, index == v.Selected, live)
 		geometry := p.placeListText(line != nil, rowHeight)
 
+		if marker != nil {
+			box := marker.Bounds()
+			list.Blit(marker, 24+width-box.Dx(), y+geometry.titleY, box.Dx(), box.Dy())
+		}
 		if title != nil {
 			list.Blit(title, 24, y+geometry.titleY, title.Bounds().Dx(), title.Bounds().Dy())
 		}
@@ -101,6 +103,48 @@ func (p *screenPainter) list() [][]controlHint {
 		p.channelGuide()
 	}
 	return controls
+}
+
+// listControls lays out the hints for the current list and input bindings.
+func (s Scene) listControls(width int) [][]controlHint {
+	var selectItem controlHint
+	if s.Content.Item() != nil || s.MusicLibraryRoot {
+		selectItem = hint(s.Controls, control.Open, "Select")
+	}
+	var shortcuts []controlHint
+	if s.AlbumListening && s.OptionsAvailable {
+		shortcuts = append(shortcuts, hint(s.Controls, control.Select, "Playback"))
+	}
+	genreLabel := "Genres"
+	if s.ClearGenreLabel != "" {
+		genreLabel = s.ClearGenreLabel
+	}
+	if s.GenreShortcut != "" {
+		shortcuts = append(shortcuts, hint(s.Controls, s.GenreShortcut, genreLabel))
+	}
+	if s.MusicShortcut != "" {
+		key := control.MusicBrowse
+		if s.Controls.Name(key) == "" {
+			key = control.Options
+		}
+		shortcuts = append(shortcuts, hint(s.Controls, key, s.MusicShortcut))
+	}
+	back := "Back"
+	if s.AlbumListening {
+		back = "Stop & back"
+	}
+	if s.Content.Error != "" || s.SelectionError != "" {
+		shortcuts = append(shortcuts, hint(s.Controls, control.Retry, "Retry"))
+	}
+	backHint := hint(s.Controls, control.Back, back)
+	navigation := []controlHint{backHint, selectItem}
+	widths := s.footerControlWidths()
+	rows := widths.rows(width, append(shortcuts, navigation...))
+	if len(rows) > 1 && selectItem.key != "" && backHint.key != "" {
+		// Keep Back and Select together below the contextual shortcuts.
+		return widths.rows(width, shortcuts, navigation)
+	}
+	return rows
 }
 
 // listTextPlacement fixes each line's baseline independently of a row's letters.
@@ -134,6 +178,18 @@ func (p *screenPainter) listRowText(item media.Item, width int, selected, live b
 	}
 	title := p.textImage(itemTitle(item), width, 18, 1, color, true)
 	s, col := subtitle(item)
+	if p.scene.Content.Identity[0] == "library-albums" && item.Type == "MusicAlbum" {
+		artist := item.AlbumArtist
+		if artist == "" {
+			artist = strings.Join(item.Artists, ", ")
+		}
+		if artist != "" {
+			if s != "" {
+				artist += " · " + s
+			}
+			s = artist
+		}
+	}
 	if p.scene.Root {
 		s = ""
 		if item.LibraryCount != nil {

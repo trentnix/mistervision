@@ -10,22 +10,25 @@ import (
 	playerapi "mistervision/internal/player"
 )
 
+const decoderStartupTimeout = 30 * time.Second
+
 // playbackSession owns one server play session. Its loop updates decoder
 // state and queues snapshots to progressReporter without waiting for HTTP.
 type playbackSession struct {
-	trace           *playbackTrace
-	meter           playerapi.Meter // Borrowed from Run, which closes it after decoder cleanup.
-	tracks          VideoTracks
-	client          media.Playback
-	item            media.Item
-	start           int64
-	stream          media.PreparedStream
-	liveTV          bool
-	state           media.PlayState
-	played, started bool
-	reporter        *progressReporter
-	preferences     *Preferences
-	preferenceKey   string
+	trace                 *playbackTrace
+	tracks                VideoTracks
+	client                media.Playback
+	item                  media.Item
+	start                 int64
+	audioDurationReported bool
+	audioHandoffPending   bool
+	stream                media.PreparedStream
+	liveTV                bool
+	state                 media.PlayState
+	played, started       bool
+	reporter              *progressReporter
+	preferences           *Preferences
+	preferenceKey         string
 }
 
 // rememberChoices saves only choices used by a running recorded video.
@@ -39,11 +42,16 @@ func (s *playbackSession) rememberChoices() {
 // finish follows decoder, output, and source cleanup. Stop/save and stream
 // release remain ordered, but an explicit handoff lets them outlive Run.
 func (s *playbackSession) finish(failed bool, async <-chan struct{}, cleanupDone func()) bool {
-	reportFailed := s.reporter.finish(s.state, s.started, s.played, failed, async)
+	var reportFailed bool
+	if s.reporter != nil {
+		reportFailed = s.reporter.finish(s.state, s.started, s.played, failed, async)
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		<-s.reporter.done
+		if s.reporter != nil {
+			<-s.reporter.done
+		}
 		s.releaseStream()
 		if cleanupDone != nil {
 			cleanupDone()
@@ -57,7 +65,7 @@ func (s *playbackSession) finish(failed bool, async <-chan struct{}, cleanupDone
 }
 
 // releaseStream gives backend cleanup its own deadline even when the playback
-// context or final progress report timed out. Only finish invokes this method.
+// context or final progress report timed out.
 func (s *playbackSession) releaseStream() {
 	if s.stream.Release == nil {
 		return
@@ -127,11 +135,11 @@ func (s *playbackSession) control(p *playerProcess, callbacks Callbacks, control
 		}
 		s.state.IsPaused = paused
 		s.trace.record("playback.pause", slog.Bool("paused", paused))
-		if !s.started {
+		if !s.started || s.audioHandoffPending {
 			if paused {
 				startup.Stop()
 			} else {
-				startup.Reset(30 * time.Second)
+				startup.Reset(decoderStartupTimeout)
 			}
 		}
 		if callbacks.Paused != nil {
@@ -166,17 +174,17 @@ func (s *playbackSession) control(p *playerProcess, callbacks Callbacks, control
 }
 
 // monitor consumes process completion exactly once. Cancellation and startup
-// timeout terminate and reap the decoder before returning to Run's cleanup.
-func (s *playbackSession) monitor(ctx context.Context, cancel context.CancelFunc, p *playerProcess, request Request) error {
+// timeout reap the decoder before returning the final track to Run for cleanup.
+func (s *playbackSession) monitor(ctx context.Context, cancel context.CancelFunc, p *playerProcess, request Request, meter playerapi.Meter, continuation *audioContinuation) (*playbackSession, error) {
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	report := time.NewTicker(10 * time.Second)
 	defer report.Stop()
-	startup := time.NewTimer(30 * time.Second)
+	startup := time.NewTimer(decoderStartupTimeout)
 	defer startup.Stop()
 	var audioTimer *time.Ticker
 	var audioTick <-chan time.Time
-	if s.meter != nil {
+	if meter != nil {
 		audioTimer = time.NewTicker(50 * time.Millisecond)
 		audioTick = audioTimer.C
 		defer audioTimer.Stop()
@@ -190,8 +198,23 @@ func (s *playbackSession) monitor(ctx context.Context, cancel context.CancelFunc
 	}
 	controls := request.Controls
 	videoStarted := p.videoStarted
+	var nextAudio <-chan AudioEntry
+	var preparedAudio <-chan *preparedAudio
+	if continuation != nil {
+		nextAudio, preparedAudio = continuation.entries, continuation.results
+	}
 	for {
 		select {
+		case entry, ok := <-nextAudio:
+			if !ok {
+				nextAudio = nil
+			}
+			continuation.prepare(entry)
+		case next := <-preparedAudio:
+			continuation.accept(next)
+			if s.started && continuation.ready == next {
+				continuation.prime(p)
+			}
 		case text := <-p.captions:
 			if s.liveTV && request.Callbacks.Caption != nil {
 				request.Callbacks.Caption(text)
@@ -222,7 +245,7 @@ func (s *playbackSession) monitor(ctx context.Context, cancel context.CancelFunc
 		case <-audioTick:
 			levels := AudioLevels{}
 			if !s.state.IsPaused {
-				levels = s.meter.Levels()
+				levels = meter.Levels()
 			}
 			if request.Callbacks.Levels != nil {
 				request.Callbacks.Levels(levels)
@@ -260,8 +283,8 @@ func (s *playbackSession) monitor(ctx context.Context, cancel context.CancelFunc
 			if request.Callbacks.Buffering != nil {
 				request.Callbacks.Buffering(waiting)
 			}
-		case seconds := <-p.positions:
-			s.update(seconds, request.Callbacks.Position, startup)
+		case feedback := <-p.progress:
+			s = s.applyProgress(ctx, p, request.Callbacks, startup, continuation, feedback, true)
 		case <-poll.C:
 			p.poll()
 		case <-report.C:
@@ -271,41 +294,92 @@ func (s *playbackSession) monitor(ctx context.Context, cancel context.CancelFunc
 			s.trace.record("playback.startup-timeout")
 			cancel()
 			s.trace.decoderExit(<-p.done)
-			return ErrStartupTimeout
+			return s, ErrStartupTimeout
 		case <-ctx.Done():
 			cancel()
 			s.trace.decoderExit(<-p.done)
-			return nil
+			return s, nil
 		case err := <-p.done:
 			s.trace.decoderExit(err)
 			// Reap first, then apply all progress already parsed from the final output.
-			s.drain(p, request.Callbacks.Position, startup)
+			for len(p.progress) > 0 {
+				s = s.applyProgress(ctx, p, request.Callbacks, startup, continuation, <-p.progress, false)
+			}
+			select {
+			case format := <-p.videoFormat:
+				s.trace.videoFormat("playback.decoder-input", format)
+			default:
+			}
 			if ctx.Err() != nil {
-				return nil
+				return s, nil
 			}
 			if !s.started {
-				return ErrNotStarted
+				return s, ErrNotStarted
 			}
 			if err != nil {
-				return ErrInterrupted
+				return s, ErrInterrupted
 			}
 			s.played = s.played || !s.liveTV && s.item.RunTimeTicks > 0 && s.state.PositionTicks >= s.item.RunTimeTicks-2*10000000
-			return nil
+			return s, nil
 		}
 	}
 }
 
-// drain applies queued positions after the decoder has been reaped so the
-// final report includes progress received immediately before process exit.
-func (s *playbackSession) drain(p *playerProcess, position func(int64), startup *time.Timer) {
-	for {
-		select {
-		case format := <-p.videoFormat:
-			s.trace.videoFormat("playback.decoder-input", format)
-		case seconds := <-p.positions:
-			s.update(seconds, position, startup)
-		default:
-			return
+// applyProgress receives positions and source changes in decoder order.
+// A final drain can apply feedback without sending commands to a reaped process.
+func (s *playbackSession) applyProgress(ctx context.Context, p *playerProcess, callbacks Callbacks, startup *time.Timer, continuation *audioContinuation, value playerapi.Feedback, running bool) *playbackSession {
+	switch value.Kind {
+	case playerapi.FeedbackPosition:
+		duration := s.audioDuration(value.Duration)
+		if !s.started && continuation != nil {
+			if continuation.active != nil {
+				if ctx.Err() != nil {
+					return s
+				}
+				continuation.startTrack(ctx, s, duration, callbacks)
+				duration = 0 // The handoff already sent the track with its duration.
+			} else if running {
+				_ = continuation.decoder.EnableAudioContinuation(p.control)
+				continuation.prime(p)
+			}
+		}
+		if duration > 0 && callbacks.AudioDuration != nil {
+			callbacks.AudioDuration(duration)
+		}
+		s.update(value.Position, callbacks.Position, startup)
+	case playerapi.FeedbackAudioNext:
+		if running && continuation != nil {
+			continuation.reply(ctx, p, s.started)
+			if continuation.accepted != nil {
+				// The previous track no longer has a startup deadline. Guard
+				// the interval before the player acknowledges the successor.
+				s.audioHandoffPending = true
+				if !s.state.IsPaused {
+					startup.Reset(decoderStartupTimeout)
+				}
+			}
+		}
+	case playerapi.FeedbackAudioChanged:
+		if continuation != nil && ctx.Err() == nil {
+			s = continuation.advance(s, p.source, startup)
+			if running {
+				p.poll()
+			}
 		}
 	}
+	return s
+}
+
+// audioDuration reports the total when it first becomes known for this track.
+// Decoder estimates are for presentation. Server reporting uses catalog metadata.
+func (s *playbackSession) audioDuration(seconds float64) int64 {
+	if s.item.Type != "Audio" || s.audioDurationReported {
+		return 0
+	}
+	duration := s.item.RunTimeTicks
+	if duration <= 0 && seconds > 0 && seconds < 1e9 {
+		duration = int64(seconds * 10000000)
+	}
+	s.audioDurationReported = duration > 0
+	return duration
 }

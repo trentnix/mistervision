@@ -20,20 +20,20 @@ func (p *screenPainter) profiles() {
 	selected := max(0, min(s.Selected, len(s.Profiles)-1))
 	var hints []controlHint
 	if s.Kind == SetupPIN && !s.PINChecking {
-		hints = append(hints, pairedHint(p.scene.Controls, control.Up, control.Down, "Move"), pairedHint(p.scene.Controls, control.Previous, control.Next, "Move"))
+		hints = append(hints, pairedHint(p.scene.Controls, control.Previous, control.Next, "Move"), pairedHint(p.scene.Controls, control.Up, control.Down, "Move"))
 	} else if s.Kind == SetupProfiles && len(s.Profiles) > 1 {
 		hints = append(hints, pairedHint(p.scene.Controls, control.Previous, control.Next, "Choose"))
-	}
-	if !s.PINChecking {
-		hints = append(hints, hint(p.scene.Controls, control.Open, "Select"))
-	}
-	if s.Kind == SetupProfiles && s.AddUser {
-		hints = append(hints, hint(p.scene.Controls, control.Select, "Add user"))
 	}
 	if s.Kind == SetupProfiles && s.Forget {
 		hints = append(hints, hint(p.scene.Controls, control.Down, "Forget user"))
 	}
+	if s.Kind == SetupProfiles && s.AddUser {
+		hints = append(hints, hint(p.scene.Controls, control.Select, "Add user"))
+	}
 	hints = append(hints, hint(p.scene.Controls, control.Back, "Back"))
+	if !s.PINChecking {
+		hints = append(hints, hint(p.scene.Controls, control.Open, "Select"))
+	}
 	rows := controlRows(p.width, hints)
 	bottom := controlsTop(p.bottom, rows) - 12
 	top := p.safeY + 8

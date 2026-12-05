@@ -22,6 +22,9 @@ type Request struct {
 	// Controls supplies decoder actions. Nil or closed disables actions
 	// without stopping playback. The caller owns the channel.
 	Controls <-chan Control
+	// NextAudio carries the latest natural successor. A zero value withdraws it.
+	// Only decoders with AudioContinuation consume it.
+	NextAudio <-chan AudioEntry
 	// AsyncCleanup permits final reporting and tuner release to outlive Run
 	// when this channel can be received from at teardown. Nil keeps cleanup
 	// synchronous. Sending or closing enables the handoff. Decoder and local

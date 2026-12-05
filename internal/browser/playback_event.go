@@ -3,19 +3,22 @@ package browser
 import (
 	"time"
 
+	"mistervision/internal/media"
 	"mistervision/internal/playback"
 )
 
 // PlaybackEvent carries decoder feedback without browser navigation or artwork.
 type PlaybackEvent struct {
-	Caption  string // Latest live caption screen. Empty clears the preceding screen.
+	Item     media.Item // Audio item committed by a decoder handoff.
+	Key      string     // Occurrence key for PlaybackAudioChanged.
+	Caption  string     // Latest live caption screen. Empty clears the preceding screen.
 	Picture  playback.PictureResult
 	Tracks   playback.VideoTracks
 	Subtitle playback.SubtitleResult
 	Kind     PlaybackEventKind
 	ID       int // Decoder generation assigned by the launch bridge.
 	Levels   playback.AudioLevels
-	Ticks    int64 // Position including the requested stream offset.
+	Ticks    int64 // Total audio duration or position including the requested stream offset.
 	Value    bool  // Used by PlaybackPaused and PlaybackBuffering.
 	Err      error // Used by PlaybackEnded.
 }
@@ -37,6 +40,8 @@ const (
 	PlaybackSubtitle
 	PlaybackPicture
 	PlaybackCaption
+	PlaybackAudioChanged
+	PlaybackAudioDuration
 )
 
 // Handle applies feedback from a tracked decoder. It returns true only when the
@@ -129,6 +134,10 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 			c.state.BufferingKnown = true
 		case PlaybackPosition:
 			c.updatePosition(event.Ticks, now)
+		case PlaybackAudioDuration:
+			if c.item.Type == "Audio" && !c.stoppedByUser && c.item.RunTimeTicks <= 0 && event.Ticks > 0 {
+				c.item.RunTimeTicks = event.Ticks
+			}
 		}
 	}
 	return false

@@ -7,7 +7,7 @@ import "mistervision/internal/input/control"
 func (p *screenPainter) exitConfirmation() {
 	c, s, w, h := p.canvas, p.scene, p.width, p.height
 
-	rows := controlRows(w, []controlHint{hint(s.Controls, control.Open, "Exit"), hint(s.Controls, control.Back, "Cancel")})
+	rows := controlRows(w, []controlHint{hint(s.Controls, control.Back, "Cancel"), hint(s.Controls, control.Open, "Exit")})
 	// Use the shared dense list text path to retain sharp outlines and ink
 	// bounds at both native CRT and HDMI raster densities.
 	size := max(8, int(14/(float64(h)*4/float64(w*3))+0.5))
