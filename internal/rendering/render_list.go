@@ -14,6 +14,7 @@ const (
 	listSideWidth     = 215
 	listTitleSize     = 18
 	listSecondarySize = 16
+	returnToPlayer    = "Return to player"
 )
 
 // list draws a paginated item list and returns its configured button badges.
@@ -80,7 +81,7 @@ func (p *screenPainter) list() [][]controlHint {
 		y := int(math.Round((float64(index) - scroll) * float64(rowHeight)))
 		rowWidth := width
 		var marker *ui.RasterImage
-		if item.ID != "" && item.ID == s.NowPlayingID && (s.NowPlayingRow == nil || *s.NowPlayingRow == v.Start+index) {
+		if s.isNowPlaying(item.ID, v.Start+index) {
 			marker = p.textImage("Now Playing", width, listSecondarySize, 1, titleColor, true)
 			if marker != nil {
 				rowWidth -= marker.Bounds().Dx() + 8
@@ -114,11 +115,24 @@ func (p *screenPainter) list() [][]controlHint {
 	return controls
 }
 
+// isNowPlaying matches the playing occurrence when an album repeats a song.
+func (s Scene) isNowPlaying(id string, row int) bool {
+	return id != "" && id == s.NowPlayingID && (s.NowPlayingRow == nil || *s.NowPlayingRow == row)
+}
+
 // listControls lays out the hints for the current list and input bindings.
 func (s Scene) listControls(width int) [][]controlHint {
 	var selectItem controlHint
-	if s.Content.Item() != nil || s.MusicLibraryRoot {
-		selectItem = hint(s.Controls, control.Open, "Select")
+	item := s.Content.Item()
+	if item != nil || s.MusicLibraryRoot {
+		action := "Select"
+		if s.AlbumListening && item != nil && item.Type == "Audio" {
+			action = "Play"
+			if s.isNowPlaying(item.ID, s.Content.Start+s.Content.Selected) {
+				action = returnToPlayer
+			}
+		}
+		selectItem = hint(s.Controls, control.Open, action)
 	}
 	var shortcuts []controlHint
 	if s.AlbumListening && s.OptionsAvailable {

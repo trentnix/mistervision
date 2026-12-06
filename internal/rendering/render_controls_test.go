@@ -571,3 +571,33 @@ func footerBadgePositions(frame []byte, start, width int) []image.Point {
 	}
 	return positions
 }
+
+func TestAlbumPlaybackFooterIdentifiesPlayingOccurrenceAndKeepsItsWidth(t *testing.T) {
+	playingRow := 5
+	s := Scene{
+		AlbumListening: true, OptionsAvailable: true, NowPlayingID: "song", NowPlayingRow: &playingRow,
+		Content: Content{Start: playingRow, Page: media.Page{Items: []media.Item{
+			{ID: "song", Type: "Audio", Name: "First occurrence"},
+			{ID: "song", Type: "Audio", Name: "Second occurrence"},
+		}}},
+	}
+	for _, width := range []int{640, 320} {
+		s.Content.Selected = 0
+		current := s.listControls(width)
+		s.Content.Selected = 1
+		other := s.listControls(width)
+		if len(current) != len(other) {
+			t.Fatal("focus changed the footer row count")
+		}
+		row := len(current) - 1
+		last := len(current[row]) - 1
+		currentHint, otherHint := current[row][last], other[row][last]
+		if currentHint != (controlHint{"B", returnToPlayer}) || otherHint != (controlHint{"B", "Play"}) {
+			t.Fatalf("wrong album action for repeated song: %+v / %+v", currentHint, otherHint)
+		}
+		widths := s.footerControlWidths()
+		if widths.hintWidth(currentHint) != widths.hintWidth(otherHint) {
+			t.Fatal("focus changed the footer hint width")
+		}
+	}
+}

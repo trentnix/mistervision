@@ -10,7 +10,7 @@ Natural playback can continue between album tracks and prepared music queue entr
 
 At the music library root, press Y on the controller or O on the keyboard to switch between artists and albums. MiSTerVision remembers the view across launches. Inside an album, the same button plays the whole album from the first track in disc and track order. Follow the on-screen hint if your controller uses a different mapping.
 
-The album list marks the current track with **Now Playing**. Select that track to reopen the player at the same position, or select another track to play it. Leaving the album stops playback.
+The album list marks the current track with **Now Playing**. On that track, **Return to player** opens the player at the same position. On another track, **Play** starts that song. Leaving the album stops playback.
 
 Select/Tab opens **Playback** from the player or the playing album’s track list. **Repeat** cycles through Off, All, and One. **Shuffle** changes upcoming tracks in the current queue. Turning it off restores their original order.
 
