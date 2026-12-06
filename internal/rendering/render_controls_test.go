@@ -233,6 +233,54 @@ func TestTrackMenuAndSubtitlesUseSharedOverlay(t *testing.T) {
 	}
 }
 
+func TestTrackMenuPreviewShowsArtworkWithoutPreviewText(t *testing.T) {
+	r := NewRenderer()
+	art := image.NewRGBA(image.Rect(0, 0, 16, 9))
+	for i := range art.Pix {
+		art.Pix[i] = 255
+	}
+	item := media.Item{Name: "First title", Overview: "First description", Type: "Movie"}
+	s := Scene{
+		Content:       Content{Detail: &item},
+		Artwork:       Artwork{Backdrop: art},
+		PreviewTracks: &TrackMenu{Tabs: []string{"Audio"}, Rows: []TrackRow{{Label: "English", Active: true}}},
+	}
+	before := bytes.Clone(r.Render(640, 240, s).UI)
+	item.Name, item.Overview = "Second title", "Second description"
+	if !bytes.Equal(before, r.Render(640, 240, s).UI) {
+		t.Fatal("preview text showed through the track picker")
+	}
+	s.Artwork.Backdrop = nil
+	if bytes.Equal(before, r.Render(640, 240, s).UI) {
+		t.Fatal("track picker hid the preview artwork")
+	}
+}
+
+func TestTrackMenuKeepsSharedFooter(t *testing.T) {
+	const width = 640
+	for _, height := range []int{240, 288} {
+		for _, delay := range []string{"", "Subtitle delay: +0.5s"} {
+			menu := &TrackMenu{Rows: []TrackRow{{Label: "English", Active: true}}, Delay: delay}
+			actual := renderVideoOverlay(width, height, PlaybackPresentation{Tracks: menu}, time.Time{})
+			expected := ui.NewOverlay(width, height)
+			hints := []controlHint{{"Left/Right", "Tabs"}}
+			if delay != "" {
+				hints = append(hints, controlHint{"LB", "Earlier"}, controlHint{"RB", "Later"})
+			}
+			hints = append(hints, controlHint{"A", "Back"}, controlHint{"B", "Apply"})
+			sy := safeY(width, height)
+			bottom := height - 8 - sy
+			controls := controlRows(width, hints)
+			top := controlsTop(bottom, controls)
+			expected.Shade(12, top, width-24, height-sy+8-top, 225)
+			drawControls(expected, bottom, controls)
+			if offset := top * width * 4; !bytes.Equal(actual[offset:], expected.Pixels[offset:]) {
+				t.Fatalf("footer moved or changed at %d lines, delay %q", height, delay)
+			}
+		}
+	}
+}
+
 func TestViewTabsSharePanelBoundsAndOpacity(t *testing.T) {
 	now := time.Unix(100, 0)
 	p := PlaybackPresentation{Tracks: &TrackMenu{Rows: []TrackRow{{Index: -1, Label: "Off", Active: true}, {Index: 1, Label: "English"}}}}
@@ -241,19 +289,19 @@ func TestViewTabsSharePanelBoundsAndOpacity(t *testing.T) {
 		for tab := 0; tab < 3; tab++ {
 			p.Tracks.Tab = tab
 			frame := renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, control.KeyboardLabels(), &caption.Renderer{})
-			// At x=13 only the panel background is drawn, so this column captures
-			// both its vertical extent and opacity independently of the tab's text.
+			// At the panel's left edge, the alpha channel captures its
+			// extent and opacity independently of the rows and tabs.
 			column := make([]byte, height)
 			for y := 0; y < height; y++ {
-				column[y] = frame[(y*640+13)*4+3]
+				column[y] = frame[(y*640+60)*4+3]
 			}
 			if tab == 0 {
 				want = column
 			} else if !bytes.Equal(column, want) {
 				t.Fatal("View tabs use different panel bounds or opacity")
 			}
-			if frame[((height/4)*640+13)*4+3] != 225 {
-				t.Fatal("panel no longer covers the full View area")
+			if column[height/2] != 225 || frame[((height/2)*640+24)*4+3] != 0 {
+				t.Fatal("track picker did not leave space around its translucent panel")
 			}
 		}
 	}

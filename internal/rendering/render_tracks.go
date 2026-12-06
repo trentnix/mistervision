@@ -6,31 +6,25 @@ import (
 	"mistervision/internal/ui"
 )
 
-// drawTrackMenu uses the shared overlay canvas on every video output.
+// drawTrackMenu uses the same layout on the preview and during playback.
 func drawTrackMenu(c *ui.Canvas, menu *TrackMenu, labels control.Labels) {
-	// Keep this menu's larger type local so captions and playback controls retain
-	// their own sizing when the menu closes.
-	body := *c
+	body, heading := *c, *c
 	if face, ok := c.Typeface.(*browsingTypeface); ok {
-		larger := *face
-		larger.bodyHeight = 10
-		body.Typeface = &larger
-	}
-	c = &body
-	heading := body
-	if face, ok := body.Typeface.(*browsingTypeface); ok {
-		bold := *face
-		bold.bodyHeight = 11
-		bold.bold = true
-		heading.Typeface = &bold
+		regular, bold := *face, *face
+		regular.bodyHeight = 10
+		bold.bodyHeight, bold.bold = 11, true
+		body.Typeface, heading.Typeface = &regular, &bold
 	}
 	w, h := c.Width, c.Height
+	width := min(520, w-48)
+	left := (w - width) / 2
 	sy := safeY(w, h)
-	bottom := h - 8 - sy
+	top := max(sy+2, (h-250)/2)
 	tabs := menu.Tabs
 	if tabs == nil {
 		tabs = []string{"Subtitles", "Audio", "Picture"}
 	}
+
 	var hints []controlHint
 	if len(tabs) > 1 {
 		hints = append(hints, pairedHint(labels, control.Previous, control.Next, "Tabs"))
@@ -42,54 +36,80 @@ func drawTrackMenu(c *ui.Canvas, menu *TrackMenu, labels control.Labels) {
 	if len(menu.Rows) > 0 {
 		hints = append(hints, hint(labels, control.Open, "Apply"))
 	}
+
+	// Keep the existing footer width, wrapping, and baseline outside the card.
+	badgeBottom := h - 8 - sy
 	controls := controlRows(w, hints)
-	c.Shade(12, sy-4, w-24, h-2*sy+12, 225)
-	tabY := sy + 4
-	for i, title := range tabs {
-		x := w*(2*i+1)/(2*len(tabs)) - heading.MeasureText(title, 1)/2
-		color := uint32(dimColor)
-		if menu.Tab == i {
-			color = 0xffffff
-			c.Rect(x-6, tabY+17, heading.MeasureText(title, 1)+12, 2, titleColor)
-		}
-		heading.Text(x, tabY, title, color, w-24)
-	}
-	top := tabY + 30
-	footer := controlsTop(bottom, controls) - 6
-	if menu.Delay != "" {
-		footer -= 16
-		center(c, footer, menu.Delay, dimColor, 1)
-	}
-	if menu.Message != "" {
-		lines := messageLines(menu.Message, w-48, 4)
-		footer -= len(lines)*14 + 4
+	footer := controlsTop(badgeBottom, controls) - 6
+	cardBottom := min(h-top, footer-4)
+	c.Shade(left, top, width, cardBottom-top, 225)
+	c.Rect(left, top, width, 34, 0x121e30)
+	drawTrackTabs(&heading, left+8, top+5, width-16, tabs, menu.Tab)
+	c.Shade(12, footer, w-24, h-sy+8-footer, 225)
+	drawControls(c, badgeBottom, controls)
+
+	listTop := top + 41
+	listBottom := cardBottom - 6
+	lines := messageLines(menu.Message, width-32, 3)
+	if len(menu.Rows) == 0 {
+		y := (listTop + listBottom - len(lines)*14) / 2
 		for i, line := range lines {
-			center(c, footer+i*14, line, titleColor, 1)
+			center(&body, y+i*14, line, dimColor, 1)
 		}
+		return
 	}
+	listBottom -= len(lines) * 14
+	for i, line := range lines {
+		center(&body, listBottom+i*14, line, dimColor, 1)
+	}
+	if menu.Delay != "" {
+		listBottom -= 16
+		center(&body, listBottom, menu.Delay, titleColor, 1)
+	}
+	drawTrackRows(&body, left+12, listTop, width-24, listBottom, menu)
+}
+
+// drawTrackTabs gives each category a fixed slot so changing tabs keeps the
+// panel and its contents in place.
+func drawTrackTabs(c *ui.Canvas, x, y, width int, tabs []string, active int) {
+	for i, title := range tabs {
+		left, right := x+i*width/len(tabs)+3, x+(i+1)*width/len(tabs)-3
+		textColor := uint32(dimColor)
+		if i == active {
+			c.Rect(left, y+22, right-left, 2, titleColor)
+			textColor = titleColor
+		}
+		c.Text(max(left+4, (left+right-c.MeasureText(title, 1))/2), y+5, title, textColor, right-4)
+	}
+}
+
+// drawTrackRows keeps the selected choice visible independently of row focus.
+func drawTrackRows(c *ui.Canvas, x, top, width, bottom int, menu *TrackMenu) {
 	const rowHeight = 24
-	rows := max(1, (footer-top)/rowHeight)
-	start := max(0, min(menu.Selected-rows/2, len(menu.Rows)-rows))
-	for i := start; i < min(len(menu.Rows), start+rows); i++ {
+	visible := max(1, (bottom-top)/rowHeight)
+	start := max(0, min(menu.Selected-visible/2, len(menu.Rows)-visible))
+	end := min(len(menu.Rows), start+visible)
+	const selectedLabel = "Selected"
+	labelRight := x + width - 32
+	labelX := labelRight - c.MeasureText(selectedLabel, 1)
+	for i := start; i < end; i++ {
 		y := top + (i-start)*rowHeight
 		row := menu.Rows[i]
 		if i == menu.Selected {
-			c.Rect(20, y, w-40, rowHeight-2, 0x0d377c)
+			c.Rect(x, y, width, rowHeight-2, 0x173b70)
+			c.Rect(x, y, 3, rowHeight-2, 0x8bc6ff)
 		}
-		// An applied choice keeps its marker when focus moves to another row.
-		// Reserve one column so every label starts at the same position.
 		if row.Active {
-			c.Rect(29, y+8, 6, 5, 0xffffff)
+			c.Text(labelX, y+5, selectedLabel, 0xffffff, labelRight)
 		}
-		c.Text(46, y+5, row.Label, 0xffffff, w-44)
+		c.Text(x+12, y+5, row.Label, 0xffffff, labelX-18)
 	}
 	if start > 0 {
-		c.Text(w-32, top, "^", titleColor, w-16)
+		c.BitmapText(x+width-16, top+6, "^", titleColor, x+width)
 	}
-	if start+rows < len(menu.Rows) {
-		c.Text(w-32, top+(rows-1)*rowHeight, "v", titleColor, w-16)
+	if end < len(menu.Rows) {
+		c.BitmapText(x+width-16, top+(end-start-1)*rowHeight+6, "v", titleColor, x+width)
 	}
-	drawControls(c, bottom, controls)
 }
 
 // drawSubtitle positions a cached Unicode cue above playback controls.
