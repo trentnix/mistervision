@@ -84,7 +84,7 @@ func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int6
 	if selected.Type == "Audio" {
 		s.model.StartMusicQueue()
 	}
-	s.controller.Start(selected, startTicks, paused, time.Now())
+	s.controller.Start(selected, startTicks, paused, s.previewTracks.take(selected.ID), time.Now())
 	s.loadSegments(selected)
 	s.preparePostPlay(selected)
 	s.media.paused = false

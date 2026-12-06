@@ -17,6 +17,11 @@ type TrackOptions struct {
 	Picture   PictureMode
 }
 
+// TrackOverride replaces saved stream choices when new playback starts. A nil
+// field keeps the saved choice or the default. -1 selects the server default
+// audio or turns subtitles off.
+type TrackOverride struct{ Audio, Subtitle *int }
+
 // VideoTracks describes the source and the current decoder's subtitle capability.
 // Streams and Text are immutable after publication to the browser.
 type VideoTracks struct {
@@ -53,6 +58,14 @@ func videoTracks(item media.Item, choices trackPreparation) (VideoTracks, error)
 		t.TrackOptions = choices.saved.restore(t)
 	} else if choices.explicit != nil {
 		t.TrackOptions = *choices.explicit
+	}
+	if choices.explicit == nil {
+		if index := choices.override.Audio; index != nil {
+			t.Selection.AudioIndex = *index
+		}
+		if index := choices.override.Subtitle; index != nil {
+			t.Selection.SubtitleIndex = *index
+		}
 	}
 	t.LivePicture = choices.livePicture
 	if t.Picture != PictureOriginal && t.Picture != PictureZoom43 {

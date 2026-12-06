@@ -96,7 +96,7 @@ func (s *browserSession) handleMusicLibraryKey(key control.Action) bool {
 	}
 	switch action := s.musicAction(); action {
 	case browseArtists, browseAlbums:
-		if s.model.switchingMusicView() {
+		if s.model.switchingView() {
 			return false
 		}
 		s.switchMusicView(action == browseAlbums)
@@ -203,7 +203,7 @@ func (s *browserSession) switchMusicView(albums bool) {
 	s.model.albumView = albums
 	req := s.model.Load(0)
 	req.Location.Kind = kind
-	s.model.musicViewGeneration = req.Generation
+	s.model.viewSwitchGeneration = req.Generation
 	if dir := s.config.StateDir; dir != "" {
 		if err := serverstate.WriteFile(filepath.Join(dir, "music-browse-view"), []byte(kind)); err != nil {
 			s.model.Notice = messageMusicViewSaveFailed

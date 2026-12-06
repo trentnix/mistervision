@@ -31,7 +31,7 @@ func (d *playbackDriver) send(event PlaybackEvent) {
 	}
 }
 
-func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions) playbackProcess {
+func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions, initial playback.TrackOverride) playbackProcess {
 	d.sequence++
 	id := d.sequence
 	ctx, stop := context.WithCancel(d.ctx)
@@ -65,6 +65,8 @@ func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *
 	// controller choices so seeking never reloads an older saved selection.
 	if prepared {
 		request.Tracks = &tracks
+	} else {
+		request.Initial = initial
 	}
 	request.Callbacks.Caption = func(text string) {
 		d.send(PlaybackEvent{Kind: PlaybackCaption, ID: id, Caption: text})

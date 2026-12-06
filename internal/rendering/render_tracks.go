@@ -38,8 +38,12 @@ func drawTrackMenu(c *ui.Canvas, menu *TrackMenu, labels control.Labels) {
 	controls := controlRows(w, hints)
 	c.Shade(12, sy-4, w-24, h-2*sy+12, 225)
 	tabY := sy + 4
-	for i, title := range []string{"Subtitles", "Audio", "Picture"} {
-		x := w*(2*i+1)/6 - heading.MeasureText(title, 1)/2
+	tabs := menu.Tabs
+	if tabs == nil {
+		tabs = []string{"Subtitles", "Audio", "Picture"}
+	}
+	for i, title := range tabs {
+		x := w*(2*i+1)/(2*len(tabs)) - heading.MeasureText(title, 1)/2
 		color := uint32(dimColor)
 		if menu.Tab == i {
 			color = 0xffffff

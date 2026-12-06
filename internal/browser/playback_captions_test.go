@@ -5,6 +5,7 @@ import (
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
+	"mistervision/internal/playback"
 )
 
 func TestLiveCaptionsToggleWithoutRestartAndKeepMenuState(t *testing.T) {
@@ -47,7 +48,7 @@ func TestLiveCaptionsToggleWithoutRestartAndKeepMenuState(t *testing.T) {
 		t.Fatal("caption toggle interrupted stream")
 	}
 	c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
-	c.Start(media.Item{ID: "next-channel", Type: "TvChannel"}, nil, false, f.now)
+	c.Start(media.Item{ID: "next-channel", Type: "TvChannel"}, nil, false, playback.TrackOverride{}, f.now)
 	if c.captions.available || c.captions.enabled || c.captions.text != "" {
 		t.Fatal("new channel inherited captions")
 	}

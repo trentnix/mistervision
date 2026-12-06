@@ -36,6 +36,10 @@ type Scene struct {
 	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.
 	PostPlay *PostPlayPresentation
+	// PreviewTracksAvailable offers audio and subtitle choices before playback.
+	// PreviewTracks is the open picker, or nil.
+	PreviewTracksAvailable bool
+	PreviewTracks          *TrackMenu
 	// WatchedMessage gives inline saving, completion, or failure feedback on the preview.
 	WatchedMessage string
 

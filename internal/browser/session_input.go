@@ -44,7 +44,8 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	playing := !s.playbackQueue.albumList && (s.model.MusicQueueActive() || s.controller.running && (!s.controller.stoppedByUser || s.model.Current().Detail != nil))
 	repeated := key.IsRepeat()
 	key = key.Base()
-	if repeated && (key == control.MusicBrowse || key == control.MusicGenres || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
+	menu := s.options.visible || s.previewTracks.visible
+	if repeated && (key == control.MusicBrowse || key == control.MusicGenres || key == control.Options || key == control.Select || (menu && key != control.Up && key != control.Down)) {
 		return false
 	}
 	if s.watched.busy {
@@ -52,6 +53,12 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	}
 	if s.options.visible {
 		return s.handleOptionsKey(key)
+	}
+	if s.previewTracks.visible {
+		if s.previewTracksAvailable() {
+			return s.handlePreviewTracksKey(key)
+		}
+		s.previewTracks.visible = false
 	}
 	music := s.playbackQueue.albumList || s.model.Current().Detail != nil && s.model.Current().Detail.Type == "Audio" && playing
 	if (music && key == control.Select || !music && key == control.Options) && s.optionsAvailable() {
@@ -168,6 +175,11 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	if key == control.Back && s.remoteRequests.resolving {
 		s.cancelQueueRequests()
 	}
+	if (key == control.Up || key == control.Down) && !repeated && s.previewTracksAvailable() {
+		s.watched.close()
+		s.openPreviewTracks()
+		return true
+	}
 	return s.handleBrowseKey(key)
 }
 
@@ -244,7 +256,7 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 		// A stopping decoder still owns audio or video output.
 		return false
 	}
-	if s.handleMusicLibraryKey(key) {
+	if s.handleMusicLibraryKey(key) || s.handleFileLibraryKey(key) {
 		return true
 	}
 	if key == control.Retry && s.model.Current().Detail == nil && (s.model.Current().Location.Kind == "continue" || (s.model.Current().Item() != nil && s.model.Current().Item().ID == continueID)) {

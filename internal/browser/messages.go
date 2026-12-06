@@ -96,6 +96,7 @@ const titleRemotePlayback = "Remote playback"
 const (
 	messageQueueLoading        = "Loading album or playlist..."
 	messageMusicViewSaveFailed = "Could not save music browsing preference."
+	messageFileViewSaveFailed  = "Could not save folder browsing preference."
 	messageQueueOptionsFailed  = "Could not load the playback queue."
 	messageWatchedSaving       = "Saving watched state..."
 	messageWatchedFailed       = "Could not change watched state."

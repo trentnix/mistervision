@@ -8,7 +8,9 @@ type TrackRow struct {
 }
 
 // TrackMenu is an immutable render snapshot, independent of the input device.
+// Nil Tabs selects the playback tabs: Subtitles, Audio, and Picture.
 type TrackMenu struct {
+	Tabs          []string
 	Tab, Selected int
 	Rows          []TrackRow
 	Delay         string

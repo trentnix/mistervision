@@ -28,6 +28,9 @@ func (p *screenPainter) details() [][]controlHint {
 	if v.CanResume {
 		hints = append(hints, hint(labels, control.Select, "Restart"))
 	}
+	if p.scene.PreviewTracksAvailable {
+		hints = append(hints, pairedHint(labels, control.Up, control.Down, "Audio/Subtitles"))
+	}
 	if p.scene.OptionsAvailable {
 		label := "Mark watched"
 		if v.Detail.UserData.Played {

@@ -50,7 +50,12 @@ func renderSceneWithMusic(c *ui.Canvas, cache *sceneCache, s Scene, anim Animati
 		default:
 			controls = p.list()
 		}
-		p.footer(controls)
+		// The picker supplies its own hints. Preview hints would show through its shade.
+		if s.PreviewTracks != nil && s.Content.Detail != nil {
+			drawTrackMenu(c, s.PreviewTracks, s.Controls)
+		} else {
+			p.footer(controls)
+		}
 	}
 	if s.MusicJumpLetter != "" {
 		p.musicJump(s.MusicJumpLetter)

@@ -7,12 +7,13 @@ import "mistervision/internal/media"
 type trackPreparation struct {
 	explicit        *TrackOptions
 	saved           *videoPreference
+	override        TrackOverride
 	clientSubtitles bool
 	livePicture     bool
 }
 
 func prepareTrackChoices(c accountIdentity, config Config, request Request) trackPreparation {
-	t := trackPreparation{explicit: request.Tracks}
+	t := trackPreparation{explicit: request.Tracks, override: request.Initial}
 	if config.Preferences != nil && t.explicit == nil && request.Item.Type != "Audio" && !media.IsLive(request.Item) {
 		t.saved = config.Preferences.load(preferenceKey(c, request.Item.ID))
 	}

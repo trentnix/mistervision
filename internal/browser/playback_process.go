@@ -48,6 +48,7 @@ type playbackLaunch func(
 	gate <-chan struct{},
 	prepare bool,
 	tracks playback.TrackOptions,
+	initial playback.TrackOverride,
 ) playbackProcess
 
 // allowStart transfers a prepared decoder from waiting to running. The controller
