@@ -572,6 +572,11 @@ class BrowseIntegrationTests(BrowserFixture):
         self.key(b"b")
         self.wait_request("/Videos/movie-tricky-0/stream", startTimeTicks=0)
         clean = bytes([23]) * 640 * 240 * 4
+        # Playback controls only change the bottom half. View also changes
+        # the upper half, regardless of where its panel edges fall.
+        upper_half = slice(0, len(clean) // 2)
+        clean_upper_half = clean[upper_half]
+
         def wait_frame(predicate, message):
             deadline = time.monotonic() + 2
             while not predicate(self.read_frame()):
@@ -582,7 +587,7 @@ class BrowseIntegrationTests(BrowserFixture):
         for tab in range(3):
             self.key(b"\x1b[A")  # Show playback controls before entering View.
             self.key(b"\t" + b"\x1b[C" * (tab > 0))
-            wait_frame(lambda frame: frame[(40 * 640 + 13) * 4] < 10, "View did not open")
+            wait_frame(lambda frame: frame[upper_half] != clean_upper_half, "View did not open")
             self.key(b"\x1b[B\x1b[Aa")
             wait_frame(lambda frame: frame == clean, "Back revealed playback controls")
         self.assertIsNone(self.process.poll())
