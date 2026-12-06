@@ -10,7 +10,11 @@ import (
 	"mistervision/internal/ui"
 )
 
-const listSideWidth = 215
+const (
+	listSideWidth     = 215
+	listTitleSize     = 18
+	listSecondarySize = 16
+)
 
 // list draws a paginated item list and returns its configured button badges.
 func (p *screenPainter) list() [][]controlHint {
@@ -77,7 +81,7 @@ func (p *screenPainter) list() [][]controlHint {
 		rowWidth := width
 		var marker *ui.RasterImage
 		if item.ID != "" && item.ID == s.NowPlayingID && (s.NowPlayingRow == nil || *s.NowPlayingRow == v.Start+index) {
-			marker = p.textImage("Now Playing", width, 16, 1, titleColor, true)
+			marker = p.textImage("Now Playing", width, listSecondarySize, 1, titleColor, true)
 			if marker != nil {
 				rowWidth -= marker.Bounds().Dx() + 8
 			}
@@ -86,8 +90,13 @@ func (p *screenPainter) list() [][]controlHint {
 		geometry := p.placeListText(line != nil, rowHeight)
 
 		if marker != nil {
+			// Use a flat-bottomed glyph to align the two font sizes.
+			// The song title's descenders must not move the marker.
+			titleBaseline := p.listText("H", 64, listTitleSize, 0xffffff, true).Bounds().Max.Y
+			markerBaseline := p.listText("H", 64, listSecondarySize, 0xffffff, true).Bounds().Max.Y
 			box := marker.Bounds()
-			list.Blit(marker, 24+width-box.Dx(), y+geometry.titleY, box.Dx(), box.Dy())
+			markerY := y + geometry.titleY + titleBaseline - markerBaseline
+			list.Blit(marker, 24+width-box.Dx(), markerY, box.Dx(), box.Dy())
 		}
 		if title != nil {
 			list.Blit(title, 24, y+geometry.titleY, title.Bounds().Dx(), title.Bounds().Dy())
@@ -154,8 +163,8 @@ type listTextPlacement struct{ titleY, subtitleY, barHeight int }
 // without descenders retain that space instead of moving their subtitle upward.
 // Full label images preserve accents and glyph bottoms at every raster density.
 func (p *screenPainter) placeListText(hasSubtitle bool, rowHeight int) listTextPlacement {
-	title := p.listText("Ag", 64, 18, 0xffffff, true).Bounds()
-	line := p.listText("Ag", 64, 16, 0xffffff, false).Bounds()
+	title := p.listText("Ag", 64, listTitleSize, 0xffffff, true).Bounds()
+	line := p.listText("Ag", 64, listSecondarySize, 0xffffff, false).Bounds()
 	if !hasSubtitle {
 		return listTextPlacement{titleY: 3 - title.Min.Y, barHeight: rowHeight - 2}
 	}
@@ -176,7 +185,7 @@ func (p *screenPainter) listRowText(item media.Item, width int, selected, live b
 	if selected {
 		color = 0xffffff
 	}
-	title := p.textImage(itemTitle(item), width, 18, 1, color, true)
+	title := p.textImage(itemTitle(item), width, listTitleSize, 1, color, true)
 	s, col := subtitle(item)
 	if p.scene.Content.Identity[0] == "library-albums" && item.Type == "MusicAlbum" {
 		artist := item.AlbumArtist
@@ -207,6 +216,6 @@ func (p *screenPainter) listRowText(item media.Item, width int, selected, live b
 		s, col = continueSubtitle(item), titleColor
 	}
 	const indent = 10
-	line := p.textImage(s, width-indent, 16, 1, col, false)
+	line := p.textImage(s, width-indent, listSecondarySize, 1, col, false)
 	return title, line
 }
