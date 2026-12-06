@@ -141,7 +141,8 @@ Without a saved MiSTer map, gamepads use the left stick for navigation by defaul
 | `about` | Toggle About while browsing. Hold for two seconds on Linux input devices to confirm exit from any screen. Default: Start or F1. |
 | `select` | Switch the home view, restart resumable video from details, open video options, or open music repeat/shuffle settings. |
 | `options` | Cycle music backgrounds, mark a movie/episode watched or unwatched on its preview, or skip the indicated segment during video playback. Default: controller X or keyboard O. |
-| `music-browse` | Switch between artists and albums at the music library root. Play the album from its track list. The default controller button is Y. Keyboards and controllers without a music-browse binding use the options button. |
+| `music-browse` | Switch between artists and albums at the music library root. Play the album from its track list. Show or hide track info during playback. The default controller button is Y. Keyboards and controllers without this binding use the options button for browsing and Play Album. |
+| `music-track-info` | Show or hide the track text, timing, and progress bar during music playback. Default is I on a keyboard. Map this action to give track info its own controller button. |
 | `music-genres` | Open the genre picker, or clear the active filter in the picker or an empty filtered list. Default: G on a keyboard. If the controller has a separate `music-browse` button, its options button opens Genres by default. |
 | `retry` | Retry or refresh the current request. |
 | `quit` | Exit the application. |

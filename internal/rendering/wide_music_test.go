@@ -381,8 +381,9 @@ func TestMusicControlsOverlayPreservesVisualization(t *testing.T) {
 				r.SetDisplayAspect(size.aspect)
 				s := Scene{Audio: true, Music: library, MusicIndex: library.Index(preset),
 					Controls: control.KeyboardLabels(), OptionsAvailable: true,
-					Content: Content{Detail: &media.Item{Type: "Audio", Name: "Track", Album: "Album", Artists: []string{"Artist"}}},
-					Artwork: Artwork{Primary: cover}}
+					Playback: PlaybackPresentation{PositionTicks: 900000000, DurationTicks: 1500000000},
+					Content:  Content{Detail: &media.Item{Type: "Audio", Name: "Track", Album: "Album", Artists: []string{"Artist"}}},
+					Artwork:  Artwork{Primary: cover}}
 				s.MusicFrame.Bands[10] = 0.5
 				frame := r.Render(640, size.logical, s)
 				base := bytes.Clone(frame.UI)
@@ -399,6 +400,25 @@ func TestMusicControlsOverlayPreservesVisualization(t *testing.T) {
 				s.Playback.ControlsVisible = false
 				if !bytes.Equal(base, r.Render(640, size.logical, s).UI) {
 					t.Fatal("dismissing controls did not restore the original frame")
+				}
+				s.HideMusicTrackInfo = true
+				hidden := r.Render(640, size.logical, s).UI
+				if bytes.Equal(base, hidden) {
+					t.Fatal("track info stayed visible")
+				}
+				if !bytes.Equal(base[:cut], hidden[:cut]) {
+					t.Fatal("hiding track info changed the visualization")
+				}
+				// The area below the cover or EQ should have no track text,
+				// timer, or progress bar.
+				for i := cut; i < len(hidden); i += 4 {
+					if hidden[i] != 0 || hidden[i+1] != 0 || hidden[i+2] != 0 {
+						t.Fatalf("track info still visible at row %d", i/(frame.UIWidth*4))
+					}
+				}
+				s.HideMusicTrackInfo = false
+				if !bytes.Equal(base, r.Render(640, size.logical, s).UI) {
+					t.Fatal("showing track info did not restore the original frame")
 				}
 			})
 		}

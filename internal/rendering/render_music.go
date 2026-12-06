@@ -20,22 +20,12 @@ func (p *screenPainter) music() {
 	s := p.scene
 
 	progressY := bottom - 3
-	info := p.musicInfo()
-	duration := s.Playback.DurationTicks
-	if duration <= 0 {
-		duration = v.Detail.RunTimeTicks
-	}
-	timingText := runtime(s.Playback.PositionTicks)
-	if duration > 0 {
-		timingText += " / " + runtime(duration)
-	}
-	timing := p.musicLabel(timingText)
 	// Use the font's fixed rows and full glyph rasters. Descenders and
 	// missing metadata must not move the song title or the artwork.
 	band := p.listText("Ag", 64, musicInfoSize, 0xffffff, true).Bounds()
 	rowPitch := band.Dy() + musicInfoGap
 	timingY := progressY - 8 - band.Max.Y
-	infoY := timingY - len(info)*rowPitch
+	infoY := timingY - musicInfoRows*rowPitch
 	artworkBottom := infoY + band.Min.Y - 6 - musicArtworkGap
 	// Only transient background feedback needs a header strip.
 	labelY := sy + 10
@@ -100,17 +90,29 @@ func (p *screenPainter) music() {
 	if foreground != nil {
 		c.Image(foreground, 24, sy+28, w-48, max(1, artworkBottom-(sy+28)))
 	}
-	for row, line := range info {
-		if line != nil {
-			box := line.Bounds()
-			c.Blit(line, 24, infoY+row*rowPitch, box.Dx(), box.Dy())
+	if !s.HideMusicTrackInfo {
+		for row, line := range p.musicInfo() {
+			if line != nil {
+				box := line.Bounds()
+				c.Blit(line, 24, infoY+row*rowPitch, box.Dx(), box.Dy())
+			}
 		}
-	}
-	box := timing.Bounds()
-	c.Blit(timing, w-24-box.Dx(), timingY, box.Dx(), box.Dy())
-	c.Rect(24, progressY, w-48, 3, 0x303030)
-	if duration > 0 {
-		c.Rect(24, progressY, int(min(s.Playback.PositionTicks, duration)*int64(w-48)/duration), 3, titleColor)
+
+		duration := s.Playback.DurationTicks
+		if duration <= 0 {
+			duration = v.Detail.RunTimeTicks
+		}
+		timingText := runtime(s.Playback.PositionTicks)
+		if duration > 0 {
+			timingText += " / " + runtime(duration)
+		}
+		timing := p.musicLabel(timingText)
+		box := timing.Bounds()
+		c.Blit(timing, w-24-box.Dx(), timingY, box.Dx(), box.Dy())
+		c.Rect(24, progressY, w-48, 3, 0x303030)
+		if duration > 0 {
+			c.Rect(24, progressY, int(min(s.Playback.PositionTicks, duration)*int64(w-48)/duration), 3, titleColor)
+		}
 	}
 	if s.Playback.ControlsVisible {
 		p.musicControls()
@@ -128,18 +130,27 @@ func (p *screenPainter) musicControls() {
 	if s.BackToAlbum {
 		back = "Album"
 	}
-	var actions []controlHint
-	if s.OptionsAvailable {
-		actions = append(actions, hint(s.Controls, control.Select, "Playback"))
+	transport := []controlHint{
+		hint(s.Controls, control.Previous, "-10s"), hint(s.Controls, control.Next, "+10s"),
+		hint(s.Controls, control.TrackPrevious, "Previous"), hint(s.Controls, control.TrackNext, "Next"),
 	}
+	if s.OptionsAvailable {
+		transport = append(transport, hint(s.Controls, control.Select, "Playback"))
+	}
+	var actions []controlHint
 	if s.Music != nil {
 		actions = append(actions, hint(s.Controls, control.Options, "Background"))
 	}
-	actions = append(actions, hint(s.Controls, control.Back, back), playPauseHint(s.Controls, s.Playback.Paused))
-	rows := controlRows(p.width, []controlHint{
-		hint(s.Controls, control.Previous, "-10s"), hint(s.Controls, control.Next, "+10s"),
-		hint(s.Controls, control.TrackPrevious, "Previous"), hint(s.Controls, control.TrackNext, "Next"),
-	}, actions)
+	infoAction := control.MusicTrackInfo
+	if s.Controls.Name(infoAction) == "" {
+		infoAction = control.MusicBrowse
+	}
+	infoLabel := "Hide track info"
+	if s.HideMusicTrackInfo {
+		infoLabel = "Show track info"
+	}
+	actions = append(actions, hint(s.Controls, infoAction, infoLabel), hint(s.Controls, control.Back, back), playPauseHint(s.Controls, s.Playback.Paused))
+	rows := controlRows(p.width, transport, actions)
 	top := controlsTop(p.bottom, rows) - 3
 	c.Shade(0, top, p.width, p.height-top, 210)
 	drawControls(c, p.bottom, rows)
@@ -157,6 +168,7 @@ func musicBackdropLabel(artists []string, album string) string {
 }
 
 const (
+	musicInfoRows   = 3
 	musicInfoSize   = 16
 	musicInfoGap    = 4
 	musicArtworkGap = 34
@@ -164,9 +176,9 @@ const (
 
 // musicInfo keeps a fixed row for the artist, song, and album. A missing
 // field has no label and does not change the other rows' positions.
-func (p *screenPainter) musicInfo() [3]*ui.RasterImage {
+func (p *screenPainter) musicInfo() [musicInfoRows]*ui.RasterImage {
 	item := p.scene.Content.Detail
-	return [3]*ui.RasterImage{
+	return [musicInfoRows]*ui.RasterImage{
 		p.musicLabel(strings.Join(item.Artists, ", ")),
 		p.musicLabel(`"` + item.Name + `"`),
 		p.musicLabel(item.Album),

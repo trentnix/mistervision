@@ -63,6 +63,7 @@ type Scene struct {
 	MusicIndex           int
 	MusicFrame           musicviz.Frame
 	MusicLabel           bool
+	HideMusicTrackInfo   bool // Hide the track text, timing, and progress bar during music playback.
 	MusicMessage         string
 	Shuffle              bool
 	Audio                bool

@@ -30,7 +30,7 @@ On MiSTer, tap Left or Right in the artist or album index to page through the li
 
 On widescreen displays, artist and album artwork and music playback backgrounds fill the display. Animated backgrounds use the same proportional center crop as the carousel. Album artwork and controls keep their centered layout. Bold white track information sits at the lower left in artist, quoted song title, and album order. Timing aligns with the right edge of the progress bar. Effects render at logical resolution before scaling, so higher HDMI resolution does not increase effect simulation work.
 
-X/O cycles backgrounds. The selected name appears briefly, and the MTV-style track information stays in place. A manual selection carries over to the next track until the app closes.
+X/O cycles backgrounds and briefly shows the selected name. Y/I shows or hides the artist, song, album, elapsed time, duration, and progress bar during playback. Artwork and effects keep their positions. Track info starts visible. Both choices carry over across tracks until the app closes.
 
 | Background | Behavior |
 | --- | --- |

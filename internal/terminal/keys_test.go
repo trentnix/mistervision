@@ -31,8 +31,8 @@ func TestFragmentedInputAndEscape(t *testing.T) {
 func TestPlaybackBindingsAndEnhancedRepeatEvents(t *testing.T) {
 	var d Decoder
 	now := time.Now()
-	got := d.Feed([]byte("jJlL[]\x1b[5~\x1b[6~"), now)
-	want := []control.Action{control.SeekBackward, control.SeekBackward, control.SeekForward, control.SeekForward, control.TrackPrevious, control.TrackNext, control.TrackPrevious, control.TrackNext}
+	got := d.Feed([]byte("iI\x1b[105;1:2ujJlL[]\x1b[5~\x1b[6~"), now)
+	want := []control.Action{control.MusicTrackInfo, control.MusicTrackInfo, control.MusicTrackInfo.Repeat(), control.SeekBackward, control.SeekBackward, control.SeekForward, control.SeekForward, control.TrackPrevious, control.TrackNext, control.TrackPrevious, control.TrackNext}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got)
 	}
