@@ -1,5 +1,11 @@
 package rendering
 
+// TrackSummary describes the audio and subtitle choices pending on a preview.
+// Empty labels leave the confirmation line hidden.
+type TrackSummary struct {
+	Audio, Subtitles string
+}
+
 // TrackRow is one display choice. Index is a server stream index or picture mode.
 type TrackRow struct {
 	Index  int

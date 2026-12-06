@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"mistervision/internal/media"
+	"mistervision/internal/playback"
 )
 
 // selectionState owns the selected metadata, images, and request lifetime.
@@ -87,9 +88,17 @@ func (s *browserSession) loadSelection() {
 	generation := s.selection.generation
 	work, stop := context.WithCancel(s.ctx)
 	s.selection.cancel = stop
-	loader := s.selection.loader
+	loader, client := s.selection.loader, s.client
+	prefs := s.driver.config.Preferences
 	go loader.load(work, selected, root, detail, func(update selectionUpdate) {
-		s.send(work, selectionResult{generation: generation, update: update})
+		result := selectionResult{generation: generation, update: update}
+		if !postPlay && update.kind == selectionDetails && update.err == nil &&
+			update.detail.ID == selected.ID && isVideoPreview(update.detail) {
+			if tracks, err := playback.ResolvePreviewTracks(client, prefs, *update.detail); err == nil {
+				result.tracks = &tracks
+			}
+		}
+		s.send(work, result)
 	})
 }
 
@@ -122,6 +131,9 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 		switch r.update.kind {
 		case selectionDetails:
 			s.selection.err = messageDetailsFailed
+			if isVideoPreview(s.model.Current().Detail) {
+				s.previewTracks().message = messagePreviewTracksUnavailable
+			}
 		default:
 			s.selection.err = messagePhotoFailed
 		}
@@ -137,6 +149,14 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 				}
 			} else if s.model.Current().Detail != nil {
 				s.model.Current().Detail = r.update.detail
+				if isVideoPreview(r.update.detail) {
+					preview := s.previewTracks()
+					if r.tracks == nil {
+						preview.message = messagePreviewTracksUnavailable
+					} else {
+						preview.setTracks(*r.tracks)
+					}
+				}
 			}
 		}
 	}

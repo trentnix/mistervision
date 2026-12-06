@@ -92,7 +92,7 @@ MiSTer and inline Ghostty change picture mode within the running player, includi
 
 ### Subtitles and audio tracks
 
-On a video preview, press Y on the default controller or T on the keyboard when the **Tracks** hint appears. Use Left/Right to switch tabs, Up/Down to highlight an option, and B or Enter to apply it. A or Esc returns to the preview. Play, Resume, and Restart apply the pending choices. Leaving the preview discards them. The picker shows the saved selection when the source still matches.
+On a video preview, press Y on the default controller or T on the keyboard when the **Tracks** hint appears. Use Left/Right to switch tabs, Up/Down to highlight an option, and B or Enter to apply it. A or Esc returns to the preview. Play, Resume, and Restart apply the pending choices. The preview shows the language and role of saved or pending tracks above the buttons when they differ from the defaults. If you turn subtitles off in Tracks, the preview confirms that change with **Subtitles off**. Leaving the preview discards pending choices. The picker shows the saved selection when the source still matches.
 
 Audio lists Server default plus selectable server tracks. Subtitles includes Off. Audio changes and image subtitles such as PGS/VobSub request a new stream at the current position while preserving pause state. Changing or disabling server-burned subtitles also replaces the stream.
 

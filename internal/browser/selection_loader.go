@@ -13,6 +13,7 @@ import (
 // selectionCatalog supplies only the metadata used by selection workers.
 type selectionCatalog interface {
 	Details(context.Context, string) (media.Item, error)
+	PlaybackDetails(context.Context, string) (media.Item, error)
 	Mosaic(context.Context, media.Item) (media.Page, error)
 }
 
@@ -80,7 +81,11 @@ func (l *selectionLoader) load(ctx context.Context, item media.Item, root, detai
 	}
 
 	if detail {
-		updated, err := l.client.Details(ctx, item.ID)
+		details := l.client.Details
+		if isVideoPreview(&item) {
+			details = l.client.PlaybackDetails
+		}
+		updated, err := details(ctx, item.ID)
 		if ctx.Err() != nil {
 			return
 		}

@@ -1,9 +1,12 @@
 package browser
 
 import (
-	"context"
-	"errors"
-	"time"
+	"slices"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
@@ -14,17 +17,18 @@ import (
 // previewTrackPicker belongs to one detail selection. Its choices live only
 // until the user leaves that preview or starts playback from it.
 type previewTrackPicker struct {
-	model      *Model
-	generation int
-	itemID     string
-	visible    bool
-	load       *previewTrackLoad
-	tracks     playback.VideoTracks
-	choice     media.TrackSelection
-	tabs       []previewTrackTab
-	titles     []string
-	tab        int
-	message    string
+	model            *Model
+	generation       int
+	itemID           string
+	visible          bool
+	tracks           playback.VideoTracks
+	choice           media.TrackSelection
+	tabs             []previewTrackTab
+	titles           []string
+	tab              int
+	message          string
+	showSubtitlesOff bool
+	summary          rendering.TrackSummary
 }
 
 type previewTrackTab struct {
@@ -33,40 +37,32 @@ type previewTrackTab struct {
 	selected int
 }
 
-type previewTrackLoad struct{ cancel context.CancelFunc }
-
 // previewTracks returns the current picker, discarding work if its view ended.
 // Refreshing details on the same view does not advance the navigation generation.
 func (s *browserSession) previewTracks() *previewTrackPicker {
 	p := &s.preview
-	if p.model != nil {
-		item := s.model.Current().Detail
-		if p.model != s.model || p.generation != s.model.Generation ||
-			item == nil || p.itemID != item.ID || s.setup.Kind != rendering.SetupHidden {
-			p.reset()
-		}
+	item := s.model.Current().Detail
+	if !isVideoPreview(item) || s.setup.Kind != rendering.SetupHidden {
+		p.reset()
+	} else if p.model != s.model || p.generation != s.model.Generation || p.itemID != item.ID {
+		*p = previewTrackPicker{model: s.model, generation: s.model.Generation, itemID: item.ID, message: messageLoadingPreviewTracks}
 	}
 	return p
 }
 
-func (p *previewTrackPicker) close() {
-	p.visible = false
-	if p.load != nil {
-		p.load.cancel()
-		p.load = nil
-	}
+func (p *previewTrackPicker) reset() {
+	*p = previewTrackPicker{}
 }
 
-func (p *previewTrackPicker) reset() {
-	p.close()
-	*p = previewTrackPicker{}
+func isVideoPreview(item *media.Item) bool {
+	return item != nil && item.Type != "Audio" && !media.IsLive(*item) && playback.Supported(*item)
 }
 
 // previewTrackShortcut reserves a slot on a playable video preview and exposes
 // the action as soon as details confirm an alternate audio or subtitle track.
 func (s *browserSession) previewTrackShortcut() (control.Action, bool) {
 	item := s.model.Current().Detail
-	if item == nil || item.Type == "Audio" || media.IsLive(*item) || !playback.Supported(*item) {
+	if !isVideoPreview(item) {
 		return "", false
 	}
 	action := control.PreviewTracks
@@ -83,44 +79,22 @@ func (s *browserSession) previewTrackShortcut() (control.Action, bool) {
 func (s *browserSession) openPreviewTracks() {
 	p := s.previewTracks()
 	p.visible = true
-	if len(p.tabs) > 0 {
+	if p.message == messagePreviewTracksUnavailable {
+		p.message = messageLoadingPreviewTracks
+		s.selection.key = ""
+		s.loadSelection()
+	}
+}
+
+// setTracks serves both the confirmation and picker from the same detail load.
+// Preserve draft selections if artwork or metadata refreshes on the same view.
+func (p *previewTrackPicker) setTracks(tracks playback.VideoTracks) {
+	if p.choice != p.tracks.Selection {
 		return
 	}
-	work, cancel := context.WithTimeout(s.ctx, 12*time.Second)
-	load := &previewTrackLoad{cancel}
-	item := s.model.Current().Detail.ID
-	p.model, p.generation, p.itemID = s.model, s.model.Generation, item
-	p.load, p.message = load, messageLoadingPreviewTracks
-	client, prefs := s.client, s.driver.config.Preferences
-	go func() {
-		defer cancel()
-		tracks, err := playback.LoadPreviewTracks(work, client, prefs, item)
-		s.send(s.ctx, previewTrackResult{load, tracks, err})
-	}()
-}
-
-type previewTrackResult struct {
-	load   *previewTrackLoad
-	tracks playback.VideoTracks
-	err    error
-}
-
-func (r previewTrackResult) apply(s *browserSession) bool {
-	p := s.previewTracks()
-	if p.load == nil || p.load != r.load {
-		return false
-	}
-	p.load = nil
-	if errors.Is(r.err, media.ErrUnauthorized) {
-		s.requireSignIn(r.err)
-		return true
-	}
-	if r.err != nil {
-		p.message = messagePreviewTracksUnavailable
-		return true
-	}
-	subtitles, audio := r.tracks.HasChoices()
-	p.tracks, p.choice = r.tracks, r.tracks.Selection
+	subtitles, audio := tracks.HasChoices()
+	p.tracks, p.choice = tracks, tracks.Selection
+	p.tabs, p.titles = nil, nil
 	if subtitles {
 		p.addTab(0, "Subtitles")
 	}
@@ -128,10 +102,11 @@ func (r previewTrackResult) apply(s *browserSession) bool {
 		p.addTab(1, "Audio")
 	}
 	p.message = messagePreviewTrackChoice
+	p.tab = max(0, min(p.tab, len(p.tabs)-1))
 	if len(p.tabs) == 0 {
 		p.message = messagePreviewNoTrackChoices
 	}
-	return true
+	p.updateSummary()
 }
 
 func (p *previewTrackPicker) addTab(kind int, title string) {
@@ -148,7 +123,7 @@ func (p *previewTrackPicker) addTab(kind int, title string) {
 
 func (p *previewTrackPicker) key(key control.Action) bool {
 	if key == control.Back {
-		p.close()
+		p.visible = false
 		return true
 	}
 	if len(p.tabs) == 0 {
@@ -167,12 +142,16 @@ func (p *previewTrackPicker) key(key control.Action) bool {
 	case control.Open:
 		index := tab.rows[tab.selected].Index
 		if tab.kind == 0 {
+			if p.choice.SubtitleIndex != index {
+				p.showSubtitlesOff = index < 0
+			}
 			p.choice.SubtitleIndex = index
 		} else {
 			p.choice.AudioIndex = index
 		}
 		// Replace the published slice so earlier render snapshots stay immutable.
 		tab.rows = audioSubtitleRows(p.tracks.Streams, p.choice, tab.kind)
+		p.updateSummary()
 	default:
 		return false
 	}
@@ -188,6 +167,47 @@ func (p *previewTrackPicker) presentation() *rendering.TrackMenu {
 	}
 	tab := p.tabs[p.tab]
 	return &rendering.TrackMenu{Tabs: p.titles, Tab: p.tab, Selected: tab.selected, Rows: tab.rows, Message: p.message}
+}
+
+// updateSummary displays nondefault choices and confirms turning subtitles off.
+func (p *previewTrackPicker) updateSummary() {
+	p.summary = rendering.TrackSummary{}
+	if stream, ok := p.tracks.Stream("Audio", p.choice.AudioIndex); ok {
+		p.summary.Audio = previewTrackLabel(stream, "Audio")
+	}
+	if stream, ok := p.tracks.Stream("Subtitle", p.choice.SubtitleIndex); ok {
+		p.summary.Subtitles = previewTrackLabel(stream, "Subtitles")
+	} else if p.showSubtitlesOff && p.choice.SubtitleIndex < 0 {
+		p.summary.Subtitles = "Subtitles off"
+	}
+}
+
+// previewTrackLabel summarizes the language and role on the video preview.
+func previewTrackLabel(stream media.MediaStream, kind string) string {
+	name := strings.TrimSpace(stream.Language)
+	if tag, err := language.Parse(name); err == nil {
+		name = ""
+		if tag != language.Und {
+			name = display.English.Languages().Name(tag)
+		}
+	}
+
+	words := strings.FieldsFunc(strings.ToLower(stream.Title+" "+stream.DisplayTitle), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	role := ""
+	switch {
+	case stream.IsForced || slices.Contains(words, "forced"):
+		role = "forced"
+	case slices.Contains(words, "sdh"):
+		role = "SDH"
+	case slices.Contains(words, "commentary"):
+		role = "commentary"
+	}
+	if prefix := strings.TrimSpace(name + " " + role); prefix != "" {
+		return prefix + " " + strings.ToLower(kind)
+	}
+	return kind
 }
 
 // initial freezes only the edited choices. Saved picture mode and untouched

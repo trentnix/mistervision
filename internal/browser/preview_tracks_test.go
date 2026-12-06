@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"image"
 	"testing"
 	"time"
 
@@ -20,6 +21,10 @@ func (c previewCatalog) Identity() media.Identity {
 }
 func (c previewCatalog) PlaybackDetails(context.Context, string) (media.Item, error) {
 	return c.item, nil
+}
+
+func (c previewCatalog) ImageKind(context.Context, media.Item, string) (image.Image, error) {
+	return nil, nil
 }
 
 func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
@@ -49,16 +54,12 @@ func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
 			if got, available := s.previewTrackShortcut(); got != tc.action || !available {
 				t.Fatalf("preview shortcut = %q, want %q", got, tc.action)
 			}
-			// Apply the worker outcome without exercising library artwork I/O.
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			s.ctx = ctx
-			load := &previewTrackLoad{cancel: func() {}}
-			s.preview = previewTrackPicker{model: s.model, generation: s.model.Generation, itemID: item.ID, visible: true, load: load}
-			tracks, err := playback.LoadPreviewTracks(ctx, previewCatalog{item: item}, nil, item.ID)
-			if err != nil || !(previewTrackResult{load: load, tracks: tracks}).apply(s) {
-				t.Fatalf("could not load track choices: %v", err)
+			tracks, err := playback.ResolvePreviewTracks(previewCatalog{item: item}, nil, item)
+			if err != nil {
+				t.Fatalf("could not resolve track choices: %v", err)
 			}
+			s.previewTracks().setTracks(tracks)
+			s.openPreviewTracks()
 			menu := s.preview.presentation()
 			if menu == nil || len(menu.Tabs) != 1 || menu.Tabs[0] != "Subtitles" || !menu.Rows[0].Active {
 				t.Fatalf("single meaningful tab should start on Off: %+v", menu)
@@ -69,11 +70,17 @@ func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
 			if len(f.calls) != 1 {
 				t.Fatal("applying a track started playback")
 			}
+			if got := s.previewTracks().summary; got.Audio != "" || got.Subtitles != "English subtitles" {
+				t.Fatalf("wrong pending summary: %+v", got)
+			}
 			s.selection.key = ""
 			s.loadSelection() // Refreshing artwork or details is not navigation.
 			if tc.discard {
 				if !s.dispatchKey(control.Back) || !s.dispatchKey(control.Open) {
 					t.Fatal("could not reopen the preview")
+				}
+				if got := s.previewTracks().summary; got.Audio != "" || got.Subtitles != "" {
+					t.Fatalf("reopened preview retained its pending summary: %+v", got)
 				}
 			}
 			s.dispatchKey(tc.start)
@@ -96,26 +103,35 @@ func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
 	}
 }
 
-func TestOpeningPreviewTracksDoesNotStartPlayback(t *testing.T) {
+func TestPreviewSummaryLoadsWithTheItemBeforeOpeningTracks(t *testing.T) {
 	s := testSession(t)
+	s.ctx = t.Context()
 	s.controller.running = false
 	item := media.Item{ID: "movie", Type: "Movie", MediaStreams: []media.MediaStream{
 		{Type: "Audio", Index: 1, Language: "eng"}, {Type: "Audio", Index: 2, Language: "jpn"},
 	}}
-	s.client = previewCatalog{item: item}
+	client := previewCatalog{item: item}
+	s.client = client
+	s.selection.loader = newSelectionLoader(client, 640, 240, selectionCaches{})
 	s.model.Stack = append(s.model.Stack, View{Detail: &item})
-	if !s.dispatchKey(control.MusicBrowse) || !s.preview.visible || s.controller.running {
-		t.Fatal("Y did not open the preview picker")
-	}
+	s.loadSelection()
+	t.Cleanup(func() { s.selection.cancel() })
 	select {
 	case result := <-s.events:
 		if !result.apply(s) {
-			t.Fatal("track lookup was ignored")
+			t.Fatal("preview details were ignored")
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("track lookup did not return")
+		t.Fatal("preview details did not return")
 	}
-	menu := s.preview.presentation()
+	p := s.previewTracks()
+	if p.visible || p.summary.Audio != "" || p.summary.Subtitles != "" {
+		t.Fatalf("unedited preview showed default choices: %+v", p.summary)
+	}
+	if !s.dispatchKey(control.MusicBrowse) || !p.visible || s.controller.running {
+		t.Fatal("Y did not open the preview picker without starting playback")
+	}
+	menu := p.presentation()
 	if len(menu.Tabs) != 1 || menu.Tabs[0] != "Audio" || menu.Rows[0].Label != "Server default" {
 		t.Fatalf("incorrect audio-only picker: %+v", menu)
 	}
@@ -123,21 +139,93 @@ func TestOpeningPreviewTracksDoesNotStartPlayback(t *testing.T) {
 
 func TestPreviewTrackResultDiscardsOldViewOfSameTitle(t *testing.T) {
 	s := testSession(t)
-	s.controller.running = false
 	item := media.Item{ID: "movie", Type: "Movie", MediaStreams: []media.MediaStream{
 		{Type: "Audio", Index: 1}, {Type: "Subtitle", Index: 2},
 	}}
 	s.model.Stack = append(s.model.Stack, View{Detail: &item})
-	canceled := false
-	load := &previewTrackLoad{cancel: func() { canceled = true }}
-	s.preview = previewTrackPicker{model: s.model, generation: s.model.Generation, itemID: item.ID, visible: true, load: load}
+	p := s.previewTracks()
+	tracks := playback.VideoTrackMetadata(item)
+	tracks.Selection.AudioIndex = 1
+	p.setTracks(tracks)
+	if p.summary.Audio == "" {
+		t.Fatal("preview did not load")
+	}
+	late := selectionResult{
+		generation: s.selection.generation,
+		update:     selectionUpdate{kind: selectionDetails, detail: &item},
+		tracks:     &p.tracks,
+	}
 	s.model.ReturnToParent()
 	s.model.push(View{Detail: &item})
-	result := previewTrackResult{load: load, tracks: playback.VideoTrackMetadata(item)}
-	if result.apply(s) || s.preview.visible || len(s.preview.tabs) != 0 {
-		t.Fatal("a late lookup populated a newly opened preview")
+	s.selection.generation++
+	if late.apply(s) || s.previewTracks().summary.Audio != "" {
+		t.Fatal("late metadata populated a newly opened preview")
 	}
-	if !canceled {
-		t.Fatal("the old preview did not cancel its lookup")
+}
+
+func TestPreviewSummaryReflectsEffectiveTrackChoices(t *testing.T) {
+	const audioName = "Original theatrical stereo from the restored archival master"
+	const subtitleName = "Full dialogue, lyrics, and descriptive sound cues (SDH)"
+	saved := media.TrackSelection{AudioIndex: -1, SubtitleIndex: 8}
+	p := previewTrackPicker{
+		tracks: playback.VideoTracks{TrackOptions: playback.TrackOptions{Selection: saved}, Streams: []media.MediaStream{
+			{Type: "Audio", Index: 4, Language: "jpn", Title: audioName},
+			{Type: "Subtitle", Index: 8, Language: "eng", Title: subtitleName},
+		}},
+		choice: saved,
+	}
+	p.addTab(0, "Subtitles")
+	p.addTab(1, "Audio")
+	if p.tabs[0].rows[1].Label != subtitleName || p.tabs[1].rows[1].Label != audioName {
+		t.Fatal("the picker should retain the long track names")
+	}
+	p.key(control.Next)
+	p.key(control.Down)
+	p.key(control.Open)
+	if p.summary.Audio != "Japanese audio" || p.summary.Subtitles != "English SDH subtitles" {
+		t.Fatalf("summary did not show the short audio and subtitle labels: %+v", p.summary)
+	}
+	p.key(control.Previous)
+	p.key(control.Up)
+	p.key(control.Open)
+	if p.summary.Subtitles != "Subtitles off" {
+		t.Fatalf("disabled subtitles: %+v", p.summary)
+	}
+	p.key(control.Down)
+	p.key(control.Open)
+	p.key(control.Next)
+	p.key(control.Up)
+	p.key(control.Open)
+	if p.summary.Audio != "" || p.summary.Subtitles != "English SDH subtitles" {
+		t.Fatalf("reverting both choices did not restore the original summary: %+v", p.summary)
+	}
+}
+
+func TestPreviewOnlyConfirmsSubtitlesOffAfterAnActualChange(t *testing.T) {
+	tracks := playback.VideoTrackMetadata(media.Item{MediaStreams: []media.MediaStream{
+		{Type: "Subtitle", Index: 3, Language: "eng"},
+	}})
+	var p previewTrackPicker
+	p.setTracks(tracks)
+	p.key(control.Open)
+	if p.summary.Subtitles != "" {
+		t.Fatalf("already-off subtitles showed a confirmation: %+v", p.summary)
+	}
+	p.key(control.Down)
+	p.key(control.Open)
+	p.key(control.Up)
+	p.key(control.Open)
+	p.key(control.Back)
+	if p.summary.Audio != "" || p.summary.Subtitles != "Subtitles off" {
+		t.Fatalf("turning subtitles off did not show a confirmation: %+v", p.summary)
+	}
+	p.setTracks(tracks)
+	if p.summary.Subtitles != "Subtitles off" {
+		t.Fatal("refreshing the preview erased the off confirmation")
+	}
+	p.reset()
+	p.setTracks(tracks)
+	if p.summary.Subtitles != "" {
+		t.Fatal("reopening the preview repeated the off confirmation")
 	}
 }

@@ -30,7 +30,9 @@ func (s *browserSession) draw() error {
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
 	scene.PreviewTrackAction, scene.PreviewTracksAvailable = s.previewTrackShortcut()
-	scene.PreviewTracks = s.previewTracks().presentation()
+	preview := s.previewTracks()
+	scene.PreviewTracks = preview.presentation()
+	scene.PreviewTrackSummary = preview.summary
 	scene.MusicShortcut = s.musicAction().label()
 	scene.GenreShortcut = s.musicGenreShortcut()
 	scene.GenresAvailable = s.musicGenreBinding() != ""

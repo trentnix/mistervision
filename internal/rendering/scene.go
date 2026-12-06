@@ -40,6 +40,7 @@ type Scene struct {
 	PreviewTrackAction     control.Action
 	PreviewTracksAvailable bool
 	PreviewTracks          *TrackMenu
+	PreviewTrackSummary    TrackSummary
 	// WatchedMessage gives inline saving, completion, or failure feedback on the preview.
 	WatchedMessage string
 
