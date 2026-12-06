@@ -41,7 +41,7 @@ func TestSegmentPromptFollowsPosition(t *testing.T) {
 		t.Fatal("skip visible while seeking")
 	}
 	c.clearSeek()
-	c.Start(c.item, nil, false, f.now)
+	c.Start(c.item, nil, false, playback.TrackOverride{}, f.now)
 	if len(c.segments) != 0 {
 		t.Fatal("new item inherited segments")
 	}

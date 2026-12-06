@@ -82,7 +82,8 @@ type Page struct {
 // artist's releases, and "album-tracks"
 // follows disc and track order. GenreID filters library artists and albums.
 // AlbumArtistID narrows a "library-albums" query within the same library.
-// SeriesID scopes seasons and episodes. Plural collection and playlist kinds
+// "library-folders" lists a home-video library root by folder instead of
+// every file. SeriesID scopes seasons and episodes. Plural collection and playlist kinds
 // list containers, while their singular forms list members in server order.
 // The browser owns the synthetic "continue" location and never sends it to List.
 type Location struct{ Kind, ParentID, Collection, SeriesID, GenreID, AlbumArtistID string }

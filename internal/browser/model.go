@@ -50,7 +50,8 @@ type Model struct {
 	Notice                      string
 	musicQueue                  bool
 	albumView                   bool
-	musicViewGeneration         int // Pending artist/album switch; expires on navigation.
+	allFilesView                bool // Home-video libraries list every file instead of folders.
+	viewSwitchGeneration        int  // Pending library view switch; expires on navigation.
 	photoControlsUntil          time.Time
 }
 
@@ -77,9 +78,9 @@ func (m *Model) Load(start int) *Request {
 	return &Request{m.Generation, v.Location, start}
 }
 
-// switchingMusicView reports whether the current list is waiting for the other music view.
-func (m *Model) switchingMusicView() bool {
-	return m.musicViewGeneration != 0 && m.musicViewGeneration == m.Generation
+// switchingView reports whether the current list is waiting for another library view.
+func (m *Model) switchingView() bool {
+	return m.viewSwitchGeneration != 0 && m.viewSwitchGeneration == m.Generation
 }
 
 // Apply accepts only the active listing request. A foreground result selects
@@ -89,10 +90,10 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		return false
 	}
 	v := m.Current()
-	if m.switchingMusicView() {
+	if m.switchingView() {
 		// The response replaces the outgoing view and its selection together.
 		*v = View{Title: v.Title, Location: req.Location, GenreName: v.GenreName, Loading: true}
-		m.musicViewGeneration = 0
+		m.viewSwitchGeneration = 0
 	}
 	waiting := v.Loading
 	v.Loading, v.fetching = false, false
@@ -206,7 +207,7 @@ func (m *Model) Key(key control.Action) *Request {
 		m.Current().Loading = false
 		return nil
 	}
-	if m.switchingMusicView() {
+	if m.switchingView() {
 		return nil
 	}
 	if key == control.Retry {
@@ -266,6 +267,10 @@ func (m *Model) Key(key control.Action) *Request {
 			case "music":
 				if m.albumView {
 					next.Location.Kind = "library-albums"
+				}
+			case "homevideos":
+				if !m.allFilesView {
+					next.Location.Kind = "library-folders"
 				}
 			case "livetv", "playlists":
 				next.Location.Kind = item.CollectionType

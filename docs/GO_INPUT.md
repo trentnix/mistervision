@@ -132,7 +132,7 @@ Without a saved MiSTer map, gamepads use the left stick for navigation by defaul
 
 | Action | Meaning |
 | --- | --- |
-| `up`, `down` | Select rows. Toggle controls during video/music. |
+| `up`, `down` | Select rows. Open audio and subtitle choices from video details. Toggle controls during video/music. |
 | `previous`, `next` | Change home cards, jump list screens, or navigate photos. Seek during video/music playback. |
 | `track-previous`, `track-next` | Change music tracks or queued videos. Navigate list screens/photos outside playback. |
 | `seek-backward`, `seek-forward` | Seek music by 10 seconds or recorded video by 30 seconds. Ignored for Live TV. |
@@ -141,7 +141,7 @@ Without a saved MiSTer map, gamepads use the left stick for navigation by defaul
 | `about` | Toggle About while browsing. Hold for two seconds on Linux input devices to confirm exit from any screen. Default: Start or F1. |
 | `select` | Switch the home view, restart resumable video from details, open video options, or open music repeat/shuffle settings. |
 | `options` | Cycle music backgrounds, mark a movie/episode watched or unwatched on its preview, or skip the indicated segment during video playback. Default: controller X or keyboard O. |
-| `music-browse` | Switch between artists and albums at the music library root. Play the album from its track list. The default controller button is Y. Keyboards and controllers without a music-browse binding use the options button. |
+| `music-browse` | Switch between artists and albums at the music library root. Switch between folders and all files at a home-video library root. Play the album from its track list. The default controller button is Y. Keyboards and controllers without a music-browse binding use the options button. |
 | `music-genres` | Open the genre picker, or clear the active filter in the picker or an empty filtered list. Default: G on a keyboard. If the controller has a separate `music-browse` button, its options button opens Genres by default. |
 | `retry` | Retry or refresh the current request. |
 | `quit` | Exit the application. |

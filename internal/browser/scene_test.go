@@ -75,7 +75,7 @@ func TestMusicViewSwitchKeepsTheVisibleFrameSteady(t *testing.T) {
 	}
 	steady := bytes.Clone(renderer.Render(640, 240, snapshot()).UI)
 	request := m.Load(0)
-	m.musicViewGeneration = request.Generation
+	m.viewSwitchGeneration = request.Generation
 	if got := renderer.Render(640, 240, snapshot()).UI; !bytes.Equal(got, steady) {
 		t.Fatal("a pending music view changed the visible frame")
 	}

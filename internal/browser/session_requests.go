@@ -161,6 +161,7 @@ func (s *browserSession) handleAuth(r authResult) bool {
 		}
 		s.model = New()
 		s.restoreMusicView()
+		s.restoreFileView()
 		s.restoreNavigation()
 		s.setVisibleRows()
 		s.selection.key = ""

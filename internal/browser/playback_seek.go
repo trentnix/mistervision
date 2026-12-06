@@ -71,7 +71,7 @@ func (c *PlaybackController) launchPendingSeek(target int64) {
 	c.pendingTarget = target
 	gate := make(chan struct{})
 	// The offset belongs to this request. Later retargets must not mutate it.
-	c.pending = c.launch(c.item, &target, gate, true, c.trackOptions)
+	c.pending = c.launch(c.item, &target, gate, true, c.trackOptions, playback.TrackOverride{})
 	c.pending.gate = gate
 }
 

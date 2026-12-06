@@ -29,7 +29,14 @@ func (s *browserSession) draw() error {
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
+	// Remote commands and loads can replace the preview while the picker is open.
+	if scene.PreviewTracksAvailable = s.previewTracksAvailable(); scene.PreviewTracksAvailable {
+		scene.PreviewTracks = s.previewTracksPresentation()
+	}
 	scene.MusicShortcut = s.musicAction().label()
+	if scene.MusicShortcut == "" {
+		scene.MusicShortcut = s.fileLibraryShortcut()
+	}
 	scene.GenreShortcut = s.musicGenreShortcut()
 	scene.GenresAvailable = s.musicGenreBinding() != ""
 	scene.ClearGenreLabel = s.model.musicGenreClearLabel()

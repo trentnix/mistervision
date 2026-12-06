@@ -38,6 +38,11 @@ func itemsQuery(user, parent, collection string, start, limit int) url.Values {
 
 func libraryItemsQuery(user string, loc Location, start, limit int) url.Values {
 	q := itemsQuery(user, loc.ParentID, loc.Collection, start, limit)
+	if loc.Kind == "library-folders" {
+		// At a library root, a type filter makes Jellyfin list every nested
+		// file. Without it, the root returns its top-level folders and files.
+		q.Del("IncludeItemTypes")
+	}
 	if loc.Kind == "library-albums" {
 		q.Set("Recursive", "true")
 		q.Set("IncludeItemTypes", "MusicAlbum")

@@ -173,7 +173,7 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 		t.Fatal("could not request the artist view again")
 	}
 	s.model.Key(control.Back)
-	if result.apply(s) || len(s.model.Stack) != 1 || s.model.switchingMusicView() {
+	if result.apply(s) || len(s.model.Stack) != 1 || s.model.switchingView() {
 		t.Fatal("a late artist page reopened a canceled switch")
 	}
 }
