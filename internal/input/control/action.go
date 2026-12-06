@@ -35,6 +35,8 @@ const (
 	MusicBrowse Action = "music-browse"
 	// MusicTrackInfo toggles track info during music playback.
 	MusicTrackInfo Action = "music-track-info"
+	// PreviewTracks opens subtitle and audio choices before video playback.
+	PreviewTracks Action = "preview-tracks"
 	// MusicGenres opens the genre list from a music library.
 	MusicGenres Action = "music-genres"
 	// Retry retries the current request.
@@ -60,7 +62,7 @@ const (
 // ToggleControls is synthesized during playback. Repeats come from input readers.
 func (a Action) ValidBinding() bool {
 	switch a {
-	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicTrackInfo, MusicGenres, Retry, Quit,
+	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicTrackInfo, MusicGenres, PreviewTracks, Retry, Quit,
 		TrackPrevious, TrackNext, SeekBackward, SeekForward:
 		return true
 	}

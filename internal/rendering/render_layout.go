@@ -138,6 +138,9 @@ func (p *screenPainter) footer(controls [][]controlHint) {
 	messageY := bottom - 14
 	if len(controls) > 0 {
 		var hidden []string
+		if s.PreviewTrackAction != "" && !s.PreviewTracksAvailable {
+			hidden = append(hidden, previewTracksHint)
+		}
 		if s.GenreShortcut != "" && !s.GenresAvailable {
 			if s.ClearGenreLabel != "" {
 				hidden = append(hidden, s.ClearGenreLabel)

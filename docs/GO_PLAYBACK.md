@@ -92,6 +92,8 @@ MiSTer and inline Ghostty change picture mode within the running player, includi
 
 ### Subtitles and audio tracks
 
+On a video preview, press Y on the default controller or T on the keyboard when the **Tracks** hint appears. Use Left/Right to switch tabs, Up/Down to highlight an option, and B or Enter to apply it. A or Esc returns to the preview. Play, Resume, and Restart apply the pending choices. Leaving the preview discards them. The picker shows the saved selection when the source still matches.
+
 Audio lists Server default plus selectable server tracks. Subtitles includes Off. Audio changes and image subtitles such as PGS/VobSub request a new stream at the current position while preserving pause state. Changing or disabling server-burned subtitles also replaces the stream.
 
 Jellyfin burns selected ASS and SSA tracks into the video to preserve positioned signs, styling, and karaoke timing. For ordinary text tracks, MiSTer and inline Ghostty download subtitles as SubRip and draw them through the shared overlay. Switching downloadable text tracks or Off normally needs no decoder restart. Plex embedded tracks require server burn-in and reload, while Plex sidecar text uses the shared overlay. A failed download keeps the previous text. FFplay requests server burn-in for text too, because shared overlay pixels cannot reach its separate window.

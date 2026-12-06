@@ -11,6 +11,7 @@ import (
 )
 
 type controllerLaunch struct {
+	request  playback.Request
 	tracks   playback.TrackOptions
 	offset   *int64
 	gate     <-chan struct{}
@@ -27,13 +28,16 @@ type controllerFixture struct {
 func newControllerFixture(t *testing.T) *controllerFixture {
 	t.Helper()
 	f := &controllerFixture{now: time.Unix(100, 0)}
-	f.c = newPlaybackController(func(item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions) playbackProcess {
+	f.c = newPlaybackController(func(request playback.Request) playbackProcess {
 		controls := make(chan playback.Control, 16)
-		call := &controllerLaunch{tracks: tracks, offset: offset, gate: gate, controls: controls, cleanup: make(chan struct{})}
+		call := &controllerLaunch{request: request, offset: request.StartTicks, gate: request.Start, controls: controls, cleanup: make(chan struct{})}
+		if request.Tracks != nil {
+			call.tracks = *request.Tracks
+		}
 		f.calls = append(f.calls, call)
 		return playbackProcess{controls: controls, id: len(f.calls), cancel: func() { call.canceled = true }, cleanup: call.cleanup}
 	})
-	f.c.Start(media.Item{ID: "movie", Type: "Movie", Name: "Movie", RunTimeTicks: 6000000000}, nil, false, f.now)
+	f.c.Start(playback.Request{Item: media.Item{ID: "movie", Type: "Movie", Name: "Movie", RunTimeTicks: 6000000000}}, false, f.now)
 	f.c.Handle(PlaybackEvent{Kind: PlaybackPosition, ID: 1, Ticks: 20000000}, f.now)
 	return f
 }
@@ -77,7 +81,7 @@ func TestImmediateReopenUsesPositionPendingSave(t *testing.T) {
 		if saved {
 			f.c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 1}, f.now)
 		}
-		f.c.Start(f.c.item, nil, false, f.now)
+		f.c.Start(playback.Request{Item: f.c.item}, false, f.now)
 		offset := f.calls[1].offset
 		if saved && offset != nil {
 			t.Fatal("completed cleanup should allow the normal server resume lookup")
@@ -95,7 +99,7 @@ func TestImmediateReopenUsesPositionPendingSave(t *testing.T) {
 func TestFirstVideoFrameClearsLoadingBeforePosition(t *testing.T) {
 	f := newControllerFixture(t)
 	c := f.c
-	c.Start(media.Item{ID: "movie", Type: "Movie"}, nil, false, f.now)
+	c.Start(playback.Request{Item: media.Item{ID: "movie", Type: "Movie"}}, false, f.now)
 	c.Key(control.ToggleControls, f.now)
 	c.Handle(PlaybackEvent{Kind: PlaybackVideoStarted, ID: 1}, f.now)
 	if c.Snapshot(f.now).WaitLabel != "Loading..." {
@@ -369,7 +373,7 @@ func TestUpTogglesControlsDuringPlaybackAndSeek(t *testing.T) {
 
 func TestUpTogglesMusicControls(t *testing.T) {
 	f := newControllerFixture(t)
-	f.c.Start(media.Item{Type: "Audio"}, nil, false, f.now)
+	f.c.Start(playback.Request{Item: media.Item{Type: "Audio"}}, false, f.now)
 	f.c.Key(control.ToggleControls, f.now)
 	if !f.c.Snapshot(f.now).ControlsVisible {
 		t.Fatal("controls not revealed")
@@ -428,7 +432,7 @@ func TestStartupAppliesLatestPauseIntentOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newControllerFixture(t)
 			c := f.c
-			c.Start(c.item, nil, !paused, f.now)
+			c.Start(playback.Request{Item: c.item}, !paused, f.now)
 			c.SetPaused(paused)
 			c.Tick(f.now)
 			if len(c.active.controls) != 0 {

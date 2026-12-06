@@ -50,7 +50,11 @@ func renderSceneWithMusic(c *ui.Canvas, cache *sceneCache, s Scene, anim Animati
 		default:
 			controls = p.list()
 		}
-		p.footer(controls)
+		if s.Content.Detail != nil && s.PreviewTracks != nil {
+			drawTrackMenu(c, s.PreviewTracks, s.Controls)
+		} else {
+			p.footer(controls)
+		}
 	}
 	if s.MusicJumpLetter != "" {
 		p.musicJump(s.MusicJumpLetter)

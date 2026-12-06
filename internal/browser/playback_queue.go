@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"mistervision/internal/media"
+	"mistervision/internal/playback"
 	"mistervision/internal/remote"
 )
 
@@ -159,7 +160,7 @@ func (s *browserSession) startQueueItem() {
 		start = &zero
 	}
 	s.publishRemoteQueue()
-	s.startItemPlayback(item, start, q.paused)
+	s.startItemPlayback(playback.Request{Item: item, StartTicks: start}, q.paused)
 }
 
 // showQueueItem updates navigation and artwork for a decoder start or handoff.

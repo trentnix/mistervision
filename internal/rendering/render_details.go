@@ -11,6 +11,8 @@ import (
 	"mistervision/internal/ui"
 )
 
+const previewTracksHint = "Tracks"
+
 // details draws metadata and reserves space for the preview's button badges.
 func (p *screenPainter) details() [][]controlHint {
 	c := p.canvas
@@ -34,6 +36,9 @@ func (p *screenPainter) details() [][]controlHint {
 			label = "Mark unwatched"
 		}
 		hints = append(hints, hint(labels, control.Options, label))
+	}
+	if p.scene.PreviewTrackAction != "" {
+		hints = append(hints, hint(labels, p.scene.PreviewTrackAction, previewTracksHint))
 	}
 	if v.Error != "" || p.scene.SelectionError != "" {
 		hints = append(hints, hint(labels, control.Retry, "Retry"))

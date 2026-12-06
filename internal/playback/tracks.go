@@ -38,14 +38,36 @@ func (t VideoTracks) Stream(kind string, index int) (media.MediaStream, bool) {
 	return media.MediaStream{}, false
 }
 
-func videoTracks(item media.Item, choices trackPreparation) (VideoTracks, error) {
-	t := VideoTracks{SourceID: item.ID, Streams: item.MediaStreams, ClientSubtitles: choices.clientSubtitles, TrackOptions: TrackOptions{Selection: media.TrackSelection{AudioIndex: -1, SubtitleIndex: -1}}}
+// VideoTrackMetadata selects the source and streams shared by preview and
+// playback. It borrows the server's immutable item metadata.
+func VideoTrackMetadata(item media.Item) VideoTracks {
+	t := VideoTracks{SourceID: item.ID, Streams: item.MediaStreams, TrackOptions: TrackOptions{Selection: media.TrackSelection{AudioIndex: -1, SubtitleIndex: -1}}}
 	if len(item.MediaSources) > 0 {
 		t.SourceID = item.MediaSources[0].ID
 		if len(item.MediaSources[0].MediaStreams) > 0 {
 			t.Streams = item.MediaSources[0].MediaStreams
 		}
 	}
+	return t
+}
+
+// HasChoices reports which tabs offer a meaningful pre-playback choice.
+func (t VideoTracks) HasChoices() (subtitles, audio bool) {
+	audioCount := 0
+	for _, stream := range t.Streams {
+		switch stream.Type {
+		case "Subtitle":
+			subtitles = true
+		case "Audio":
+			audioCount++
+		}
+	}
+	return subtitles, audioCount > 1
+}
+
+func videoTracks(item media.Item, choices trackPreparation) (VideoTracks, error) {
+	t := VideoTrackMetadata(item)
+	t.ClientSubtitles = choices.clientSubtitles
 	if len(t.Streams) > 256 {
 		return t, errors.New("too many media streams")
 	}
@@ -53,6 +75,11 @@ func videoTracks(item media.Item, choices trackPreparation) (VideoTracks, error)
 		t.TrackOptions = choices.saved.restore(t)
 	} else if choices.explicit != nil {
 		t.TrackOptions = *choices.explicit
+	}
+	if choices.explicit == nil {
+		if err := t.applyInitial(choices.initial); err != nil {
+			return t, err
+		}
 	}
 	t.LivePicture = choices.livePicture
 	if t.Picture != PictureOriginal && t.Picture != PictureZoom43 {

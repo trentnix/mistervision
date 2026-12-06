@@ -29,6 +29,8 @@ func (s *browserSession) draw() error {
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
+	scene.PreviewTrackAction, scene.PreviewTracksAvailable = s.previewTrackShortcut()
+	scene.PreviewTracks = s.previewTracks().presentation()
 	scene.MusicShortcut = s.musicAction().label()
 	scene.GenreShortcut = s.musicGenreShortcut()
 	scene.GenresAvailable = s.musicGenreBinding() != ""

@@ -22,6 +22,7 @@ type browserSession struct {
 	seekInput        seekRepeat
 	segments         segmentRequest
 	postPlay         postPlay
+	preview          previewTrackPicker
 	options          itemOptions
 	watched          watchedChange
 	update           updateWork
@@ -79,8 +80,8 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 		media:      mediaNavigation{cancel: func() {}},
 	}
 	s.driver = playbackDriver{feedback: feedback, ctx: ctx, config: player, output: output, events: make(chan PlaybackEvent, 16)}
-	s.controller = newPlaybackController(func(item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions) playbackProcess {
-		return s.driver.launch(s.client, item, offset, gate, prepared, tracks)
+	s.controller = newPlaybackController(func(request playback.Request) playbackProcess {
+		return s.driver.launch(s.client, request)
 	})
 	s.setVisibleRows()
 	s.about.Build = config.Build
@@ -116,6 +117,7 @@ func (s *browserSession) close() {
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
+	s.preview.reset()
 	s.ticker.Stop()
 	s.guide.reset()
 	s.counts.reset()

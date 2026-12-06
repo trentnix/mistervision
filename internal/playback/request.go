@@ -12,6 +12,9 @@ type Request struct {
 	// Tracks carries current choices across replacements. Nil restores saved
 	// choices, or uses defaults when none have been saved. Text is immutable.
 	Tracks *TrackOptions
+	// InitialTracks applies only to a new local start. Schedule replacements
+	// with Tracks so seeks use the running player's confirmed choices.
+	InitialTracks *InitialTracks
 	// StartTicks overrides the saved position in 100-nanosecond ticks. Nil
 	// resumes normally. A pointer to zero restarts. Audio and Live TV ignore it.
 	StartTicks *int64

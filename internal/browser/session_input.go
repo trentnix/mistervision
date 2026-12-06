@@ -44,7 +44,8 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	playing := !s.playbackQueue.albumList && (s.model.MusicQueueActive() || s.controller.running && (!s.controller.stoppedByUser || s.model.Current().Detail != nil))
 	repeated := key.IsRepeat()
 	key = key.Base()
-	if repeated && (key == control.MusicBrowse || key == control.MusicTrackInfo || key == control.MusicGenres || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
+	preview := s.previewTracks()
+	if repeated && (key == control.MusicBrowse || key == control.MusicTrackInfo || key == control.MusicGenres || key == control.PreviewTracks || key == control.Options || key == control.Select || ((s.options.visible || preview.visible) && key != control.Up && key != control.Down)) {
 		return false
 	}
 	if s.watched.busy {
@@ -52,6 +53,9 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	}
 	if s.options.visible {
 		return s.handleOptionsKey(key)
+	}
+	if preview.visible {
+		return preview.key(key)
 	}
 	music := s.playbackQueue.albumList || s.model.Current().Detail != nil && s.model.Current().Detail.Type == "Audio" && playing
 	if (music && key == control.Select || !music && key == control.Options) && s.optionsAvailable() {
@@ -253,6 +257,12 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 	if s.handleMusicLibraryKey(key) {
 		return true
 	}
+	if s.client != nil && s.model.Notice == "" {
+		if action, available := s.previewTrackShortcut(); available && key == action {
+			s.openPreviewTracks()
+			return true
+		}
+	}
 	if key == control.Retry && s.model.Current().Detail == nil && (s.model.Current().Location.Kind == "continue" || (s.model.Current().Item() != nil && s.model.Current().Item().ID == continueID)) {
 		s.refreshHome()
 		return true
@@ -260,11 +270,11 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 	depth := len(s.model.Stack)
 	if key == control.Select && s.model.Notice == "" && resumableVideo(s.model.Current().Detail) {
 		start := int64(0)
-		s.startPlayback(&start, false)
+		s.startPreviewPlayback(&start)
 		return false
 	}
 	if key == control.Open && s.model.Notice == "" && s.model.Current().Detail != nil && playback.Supported(*s.model.Current().Detail) {
-		s.startPlayback(nil, false)
+		s.startPreviewPlayback(nil)
 		return false
 	}
 	if key == control.Retry {
