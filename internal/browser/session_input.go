@@ -44,7 +44,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	playing := !s.playbackQueue.albumList && (s.model.MusicQueueActive() || s.controller.running && (!s.controller.stoppedByUser || s.model.Current().Detail != nil))
 	repeated := key.IsRepeat()
 	key = key.Base()
-	if repeated && (key == control.MusicBrowse || key == control.MusicGenres || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
+	if repeated && (key == control.MusicBrowse || key == control.MusicTrackInfo || key == control.MusicGenres || key == control.Options || key == control.Select || (s.options.visible && key != control.Up && key != control.Down)) {
 		return false
 	}
 	if s.watched.busy {
@@ -121,9 +121,15 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 		}
 	}
 	if playing {
-		if music && key == control.Options {
-			s.cycleMusicBackground()
-			return true
+		if music {
+			switch key {
+			case control.Options:
+				s.cycleMusicBackground()
+				return true
+			case control.MusicBrowse, control.MusicTrackInfo:
+				s.music.hideTrackInfo = !s.music.hideTrackInfo
+				return true
+			}
 		}
 		if key == control.Back && music && s.returnToAlbum() {
 			return true

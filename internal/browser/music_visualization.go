@@ -7,7 +7,7 @@ import (
 	"mistervision/internal/playback"
 )
 
-// musicPresentation owns effect selection and the latest disposable audio
+// musicPresentation owns music display preferences and the latest audio
 // measurement. Effect animation itself belongs to rendering.RasterRenderer.
 type musicPresentation struct {
 	library    *musicviz.Library
@@ -20,6 +20,8 @@ type musicPresentation struct {
 	assetIndex int
 	loading    bool
 	error      string
+
+	hideTrackInfo bool // Retained across tracks and playback sessions.
 }
 
 func (s *browserSession) cycleMusicBackground() {

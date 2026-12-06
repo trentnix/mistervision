@@ -30,8 +30,11 @@ const (
 	// Options changes the music background, toggles watched state on a video
 	// preview, or skips the indicated segment during video playback.
 	Options Action = "options"
-	// MusicBrowse switches artist and album views or plays the current album.
+	// MusicBrowse switches artist and album views, plays the current album,
+	// or toggles track info during playback.
 	MusicBrowse Action = "music-browse"
+	// MusicTrackInfo toggles track info during music playback.
+	MusicTrackInfo Action = "music-track-info"
 	// MusicGenres opens the genre list from a music library.
 	MusicGenres Action = "music-genres"
 	// Retry retries the current request.
@@ -57,7 +60,7 @@ const (
 // ToggleControls is synthesized during playback. Repeats come from input readers.
 func (a Action) ValidBinding() bool {
 	switch a {
-	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicGenres, Retry, Quit,
+	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicTrackInfo, MusicGenres, Retry, Quit,
 		TrackPrevious, TrackNext, SeekBackward, SeekForward:
 		return true
 	}

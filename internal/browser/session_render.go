@@ -92,6 +92,7 @@ func (s *browserSession) draw() error {
 		scene.MusicMessage = ""
 	}
 	scene.MusicLabel = now.Before(s.music.labelUntil)
+	scene.HideMusicTrackInfo = s.music.hideTrackInfo
 	signal := s.music.levels
 	if now.Sub(s.music.levelTime) > 250*time.Millisecond || !s.controller.running {
 		signal = playback.AudioLevels{}

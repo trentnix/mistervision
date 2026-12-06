@@ -59,6 +59,35 @@ func TestSessionRoutesUpWithoutRepeatingToggle(t *testing.T) {
 	}
 }
 
+func TestSessionTogglesTrackInfoOnlyDuringMusicPlayback(t *testing.T) {
+	s := testSession(t)
+	s.model.Stack = append(s.model.Stack, View{Detail: &media.Item{Type: "Movie"}})
+	s.controller.running = true
+	s.controller.state.PlayingVideo = true
+	s.dispatchKey(control.MusicTrackInfo)
+	if s.music.hideTrackInfo {
+		t.Fatal("video playback changed music track info")
+	}
+
+	s.model.Current().Detail = &media.Item{Type: "Audio"}
+	s.controller.state.PlayingVideo = false
+	s.model.StartMusicQueue()
+	if !s.dispatchKey(control.MusicBrowse) || !s.music.hideTrackInfo {
+		t.Fatal("controller music-browse binding did not hide track info")
+	}
+	if s.dispatchKey(control.MusicBrowse.Repeat()) || !s.music.hideTrackInfo {
+		t.Fatal("held controller button toggled track info")
+	}
+
+	s.model.Current().Detail = &media.Item{Type: "Audio", Name: "Next track"}
+	if !s.dispatchKey(control.MusicTrackInfo) || s.music.hideTrackInfo {
+		t.Fatal("keyboard shortcut did not restore track info on the next track")
+	}
+	if s.dispatchKey(control.MusicTrackInfo.Repeat()) || s.music.hideTrackInfo {
+		t.Fatal("held keyboard shortcut toggled track info")
+	}
+}
+
 func TestSessionCancelRejectsLateNeighbor(t *testing.T) {
 	s := testSession(t)
 	s.controller.running = false
