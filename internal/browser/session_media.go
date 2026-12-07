@@ -93,6 +93,8 @@ func (s *browserSession) startItemPlayback(request playback.Request, paused bool
 	}
 	s.controller.Start(request, paused, time.Now())
 	s.loadSegments(selected)
+	s.chapters.visible = false
+	s.loadChapters(&selected, request.StartTicks)
 	s.preparePostPlay(selected)
 	s.media.paused = false
 	s.prepareLocalQueue()
@@ -155,6 +157,7 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		return false
 	}
 	s.segments.close()
+	s.chapters.reset()
 	if !(s.playbackQueue.active && s.options.playbackMenu()) || completionErr != nil || s.controller.stoppedByUser {
 		s.options.close()
 	}

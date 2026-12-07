@@ -12,7 +12,7 @@ import (
 )
 
 // PageSize is the requested number of items per library page.
-const PageSize = 64
+const PageSize = media.BrowsePageSize
 
 // View retains one navigation screen. Start is the absolute index of the first
 // retained row. Selected and Scroll index that window. Target and PendingStart

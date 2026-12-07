@@ -28,6 +28,8 @@ func characterAction(c rune) control.Action {
 		return control.MusicTrackInfo
 	case 't', 'T':
 		return control.PreviewTracks
+	case 'c', 'C':
+		return control.Chapters
 	case 'r', 'R':
 		return control.Retry
 	case 'j', 'J':

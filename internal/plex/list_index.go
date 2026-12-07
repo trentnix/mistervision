@@ -8,12 +8,14 @@ import (
 	"mistervision/internal/media"
 )
 
-// MusicInitials indexes the actual row order. Plex's first-character group
+// IndexList indexes the actual row order. Plex's first-character group
 // counts can disagree with the boundaries in the sorted list.
-func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media.MusicInitial, error) {
+func (c *Client) IndexList(ctx context.Context, loc media.Location) (media.ListIndex, error) {
 	section, ok := sectionID(loc.ParentID)
-	if !ok || loc.Collection != "music" || (loc.Kind != "items" && loc.Kind != "library-albums") {
-		return nil, errors.New("invalid Plex music index location")
+	// Mixed photo results group albums and photos within each response, so
+	// changing the batch size can move rows even with identical sort options.
+	if !ok || loc.Collection == "photos" || (loc.Kind != "items" && loc.Kind != "library-albums") {
+		return media.IndexCatalogList(ctx, c, loc)
 	}
 	const limit = 1000
 	q := sectionItemsQuery(loc)
@@ -23,7 +25,7 @@ func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media
 	q.Set("includeFields", "offset,totalSize,ratingKey,title,titleSort")
 	q.Set("excludeElements", "Media,Image,UltraBlurColors,Genre,Country,Style,Mood,Guid,Rating")
 	q.Set("X-Plex-Container-Size", strconv.Itoa(limit))
-	return media.CollectMusicInitials(ctx, func(start int) ([]string, bool, error) {
+	return media.CollectListIndex(ctx, func(start int) ([]string, bool, error) {
 		q.Set("X-Plex-Container-Start", strconv.Itoa(start))
 		type entry struct {
 			ID               identifier `json:"ratingKey"`
@@ -37,9 +39,9 @@ func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media
 		}
 		var response struct {
 			Container *struct {
-				Offset              int
-				Total               *int `json:"totalSize"`
-				Metadata, Directory []entry
+				Offset                     int
+				Total                      *int `json:"totalSize"`
+				Metadata, Directory, Photo []entry
 			} `json:"MediaContainer"`
 		}
 		if err := c.json(ctx, "/library/sections/"+section+"/all", q, &response); err != nil {
@@ -47,9 +49,9 @@ func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media
 		}
 		page := response.Container
 		if page == nil || page.Offset != start || page.Total != nil && *page.Total < 0 {
-			return nil, false, errors.New("invalid Plex music index page")
+			return nil, false, errors.New("invalid Plex list index page")
 		}
-		names := make([]string, 0, len(page.Metadata)+len(page.Directory))
+		names := make([]string, 0, len(page.Metadata)+len(page.Directory)+len(page.Photo))
 		for _, item := range page.Metadata {
 			names = append(names, name(item))
 		}
@@ -57,6 +59,9 @@ func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media
 			if item.ID != "" {
 				names = append(names, name(item))
 			}
+		}
+		for _, item := range page.Photo {
+			names = append(names, name(item))
 		}
 		more := len(names) >= limit
 		if page.Total != nil {

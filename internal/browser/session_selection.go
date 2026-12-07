@@ -42,6 +42,9 @@ func (s *browserSession) loadSelection() {
 	root := len(s.model.Stack) == 1
 	detail := s.model.Current().Detail != nil
 	postPlay := s.postPlay.visible && s.postPlay.sequence.next != nil
+	if !s.controller.running && !s.postPlay.visible {
+		s.loadChapters(s.model.Current().Detail, nil)
+	}
 	if postPlay {
 		item = &s.postPlay.sequence.next.item
 		root, detail = false, true

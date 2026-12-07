@@ -57,8 +57,11 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	if preview.visible {
 		return preview.key(key)
 	}
+	if handled, changed := s.handleChapterKey(key, repeated, now); handled {
+		return changed
+	}
 	music := s.playbackQueue.albumList || s.model.Current().Detail != nil && s.model.Current().Detail.Type == "Audio" && playing
-	if (music && key == control.Select || !music && key == control.Options) && s.optionsAvailable() {
+	if (music && key == control.Select || !music && key == control.Down && !repeated) && s.optionsAvailable() {
 		if music {
 			s.openOptions()
 		} else {
@@ -178,6 +181,9 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	if key == control.Back && s.remoteRequests.resolving {
 		s.cancelQueueRequests()
 	}
+	if repeated && key == control.Down && isVideoPreview(s.model.Current().Detail) {
+		return false
+	}
 	return s.handleBrowseKey(key)
 }
 
@@ -258,7 +264,7 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 		return true
 	}
 	if s.client != nil && s.model.Notice == "" {
-		if action, available := s.previewTrackShortcut(); available && key == action {
+		if action := s.previewTrackShortcut(); action != "" && key == action {
 			s.openPreviewTracks()
 			return true
 		}
@@ -278,6 +284,7 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 		return false
 	}
 	if key == control.Retry {
+		s.listJump.reset()
 		if item := s.model.Current().Item(); item != nil && item.Type != "MusicGenre" {
 			s.selection.loader.forget(*item)
 			delete(s.counts.retryAfter, item.ID)

@@ -126,3 +126,13 @@ func (c *PlaybackController) replacementFailed(err error, now time.Time) {
 		c.finishVideo()
 	}
 }
+
+// jumpTo uses the regular video seek handoff without the repeated-press delay.
+func (c *PlaybackController) jumpTo(target int64, now time.Time) {
+	c.SeekTo(target, now)
+	if c.state.SeekTarget != nil {
+		c.state.SeekDeadline = now
+		c.state.SeekPresses = 1
+		c.Tick(now)
+	}
+}

@@ -32,15 +32,18 @@ type Scene struct {
 	GenreShortcut               control.Action // Space to reserve for the Genres hint.
 	GenresAvailable             bool           // The genre catalog has choices or the filter can be cleared.
 	ClearGenreLabel             string         // Destination shown when clearing the active filter.
-	MusicJumpLetter             string         // An ellipsis means the letter index is still loading.
+	ListJumpLetter              string         // An ellipsis means the letter index is still loading.
 	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.
 	PostPlay *PostPlayPresentation
-	// PreviewTrackAction reserves the Tracks hint slot on a video preview.
-	PreviewTrackAction     control.Action
-	PreviewTracksAvailable bool
-	PreviewTracks          *TrackMenu
-	PreviewTrackSummary    TrackSummary
+	// PreviewTrackAction opens Audio & Subtitles from a video preview.
+	PreviewTrackAction  control.Action
+	PreviewTracks       *TrackMenu
+	PreviewTrackSummary TrackSummary
+	// PreviewChapterAction keeps the preview navigation on its own row while chapters load.
+	PreviewChapterAction     control.Action
+	PreviewChaptersAvailable bool
+	PreviewChapters          *ChapterStrip
 	// WatchedMessage gives inline saving, completion, or failure feedback on the preview.
 	WatchedMessage string
 

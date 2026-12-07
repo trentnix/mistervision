@@ -57,6 +57,7 @@ func (s *browserSession) handleRemote(cmd remote.Command) bool {
 		return s.setPaused(paused, now)
 	case remote.Seek:
 		if cmd.Position != nil {
+			s.chapters.visible = false
 			s.controller.SeekTo(*cmd.Position, now)
 		}
 	case remote.Next, remote.Previous:

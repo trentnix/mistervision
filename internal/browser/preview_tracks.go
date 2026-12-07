@@ -58,22 +58,19 @@ func isVideoPreview(item *media.Item) bool {
 	return item != nil && item.Type != "Audio" && !media.IsLive(*item) && playback.Supported(*item)
 }
 
-// previewTrackShortcut reserves a slot on a playable video preview and exposes
-// the action as soon as details confirm an alternate audio or subtitle track.
-func (s *browserSession) previewTrackShortcut() (control.Action, bool) {
-	item := s.model.Current().Detail
-	if !isVideoPreview(item) {
-		return "", false
+// previewTrackShortcut is available while track metadata loads and when it
+// contains no alternate audio or subtitle tracks.
+func (s *browserSession) previewTrackShortcut() control.Action {
+	if !isVideoPreview(s.model.Current().Detail) {
+		return ""
 	}
-	action := control.PreviewTracks
-	if s.controls.Name(action) == "" {
-		action = control.MusicBrowse
+	if s.controls.Name(control.PreviewTracks) != "" {
+		return control.PreviewTracks
 	}
-	if s.controls.Name(action) == "" {
-		return "", false
+	if s.controls.Name(control.Options) != "" {
+		return control.Options
 	}
-	subtitles, audio := playback.VideoTrackMetadata(*item).HasChoices()
-	return action, subtitles || audio
+	return ""
 }
 
 func (s *browserSession) openPreviewTracks() {
@@ -82,6 +79,8 @@ func (s *browserSession) openPreviewTracks() {
 	if p.message == messagePreviewTracksUnavailable {
 		p.message = messageLoadingPreviewTracks
 		s.selection.key = ""
+	}
+	if p.message == messageLoadingPreviewTracks {
 		s.loadSelection()
 	}
 }
@@ -163,7 +162,7 @@ func (p *previewTrackPicker) presentation() *rendering.TrackMenu {
 		return nil
 	}
 	if len(p.tabs) == 0 {
-		return &rendering.TrackMenu{Tabs: []string{"Tracks"}, Message: p.message}
+		return &rendering.TrackMenu{Tabs: []string{rendering.PreviewTracksLabel}, Message: p.message}
 	}
 	tab := p.tabs[p.tab]
 	return &rendering.TrackMenu{Tabs: p.titles, Tab: p.tab, Selected: tab.selected, Rows: tab.rows, Message: p.message}

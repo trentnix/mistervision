@@ -1,5 +1,7 @@
 package rendering
 
+import "mistervision/internal/input/control"
+
 // TransportIndicator identifies the most recent explicit pause or resume action.
 type TransportIndicator uint8
 
@@ -17,6 +19,8 @@ type PlaybackPresentation struct {
 	QueueNavigation bool
 	TracksAvailable bool
 	Tracks          *TrackMenu
+	ChapterAction   control.Action
+	Chapters        *ChapterStrip
 	Subtitle        string
 	SkipLabel       string // Contextual manual skip action. Empty hides the prompt.
 	// Active remains true during a seek handoff. Audio identifies the media type,

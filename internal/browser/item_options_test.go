@@ -9,6 +9,7 @@ import (
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
 	"mistervision/internal/musicviz"
+	"mistervision/internal/playback"
 	"mistervision/internal/remote"
 )
 
@@ -139,13 +140,21 @@ func watchedSession(t *testing.T, err error) *browserSession {
 
 func TestWatchedChangeUpdatesRetainedViews(t *testing.T) {
 	s := watchedSession(t, nil)
-	s.dispatchKey(control.Options)
+	stream := media.MediaStream{Type: "Subtitle", Index: 1, Language: "eng"}
+	preview := s.previewTracks()
+	preview.setTracks(playback.VideoTrackMetadata(media.Item{MediaStreams: []media.MediaStream{stream}}))
+	preview.key(control.Down)
+	preview.key(control.Open)
+	s.dispatchKey(control.Down)
 	s.dispatchKey(control.Open)
 	if s.model.Current().Detail.UserData.Played {
 		t.Fatal("optimistically marked watched")
 	}
 	oldGeneration := s.selection.generation
 	receiveOptionsResult(t, s).apply(s)
+	if tracks := s.previewTracks().initial(); tracks == nil || tracks.Subtitle == nil || *tracks.Subtitle != stream {
+		t.Fatal("changing watched status discarded the preview subtitle choice")
+	}
 	for _, item := range []media.Item{*s.model.Current().Detail, s.model.Stack[0].Page.Items[0]} {
 		if !item.UserData.Played || item.UserData.PlaybackPositionTicks != 0 {
 			t.Fatal("stale retained metadata", item.UserData)
@@ -158,13 +167,13 @@ func TestWatchedChangeUpdatesRetainedViews(t *testing.T) {
 
 func TestWatchedFailureAndStaleResults(t *testing.T) {
 	s := watchedSession(t, errors.New("private server error"))
-	s.dispatchKey(control.Options)
+	s.dispatchKey(control.Down)
 	s.dispatchKey(control.Open)
 	receiveOptionsResult(t, s).apply(s)
 	if s.options.visible || s.watched.busy || s.watched.message != messageWatchedFailed+" "+messageRetry || s.model.Current().Detail.UserData.Played {
 		t.Fatal("failed action changed state or leaked error", s.options)
 	}
-	s.dispatchKey(control.Options) // Retry before the account changes.
+	s.dispatchKey(control.Down) // Retry before the account changes.
 	r := watchedResult{generation: s.watched.generation, connection: s.connection.generation, id: "movie", watched: true}
 	s.connection.generation++
 	if r.apply(s) || s.model.Current().Detail.UserData.Played {
@@ -210,7 +219,7 @@ func TestPendingMusicOptionsCanBeDismissed(t *testing.T) {
 
 func TestWatchedMutationBlocksPlaybackUntilComplete(t *testing.T) {
 	s := watchedSession(t, nil)
-	s.dispatchKey(control.Options)
+	s.dispatchKey(control.Down)
 	id := s.controller.active.id
 	s.dispatchKey(control.Open)
 	if s.handleRemote(remote.Command{Kind: remote.Play}) || s.controller.active.id != id {
@@ -220,7 +229,7 @@ func TestWatchedMutationBlocksPlaybackUntilComplete(t *testing.T) {
 
 func TestOptionsCloseOnLostAuthorization(t *testing.T) {
 	s := watchedSession(t, nil)
-	s.dispatchKey(control.Options)
+	s.dispatchKey(control.Down)
 	s.requireSignIn(media.ErrUnauthorized)
 	if s.watched.busy || s.options.visible {
 		t.Fatal("pending action survived sign-in recovery")
@@ -263,7 +272,7 @@ func TestMarkUnwatchedClearsResume(t *testing.T) {
 		}
 		return nil
 	}}
-	s.dispatchKey(control.Options)
+	s.dispatchKey(control.Down)
 	if s.optionsPresentation() != nil || !s.watched.busy {
 		t.Fatal("watched action opened a menu instead of saving directly")
 	}
@@ -302,13 +311,13 @@ func TestMusicSelectOpensOptionsAndXChangesBackground(t *testing.T) {
 
 func TestWatchedHeldAndBusyInputsDoNotRepeat(t *testing.T) {
 	s := watchedSession(t, nil)
-	s.dispatchKey(control.Options.Repeat())
+	s.dispatchKey(control.Down.Repeat())
 	if s.watched.busy {
-		t.Fatal("held X started a watched change")
+		t.Fatal("held Down started a watched change")
 	}
-	s.dispatchKey(control.Options)
+	s.dispatchKey(control.Down)
 	generation := s.watched.generation
-	for _, key := range []control.Action{control.Options, control.Open, control.Select, control.Back} {
+	for _, key := range []control.Action{control.Down, control.Open, control.Select, control.Back} {
 		s.dispatchKey(key)
 	}
 	if s.watched.generation != generation || s.model.Current().Detail == nil {

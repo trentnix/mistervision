@@ -68,9 +68,18 @@ func (r watchedResult) apply(s *browserSession) bool {
 	// Invalidate older metadata/page requests before updating retained views.
 	// The next visit still fetches authoritative data from the server.
 	s.requests.cancel()
+	preview := s.previewTracks()
 	s.model.Generation++
 	s.selection.cancel()
 	s.selection.generation++
+	if preview.itemID == r.id {
+		// The watched flag changes on the same preview. Keep track choices and
+		// let the picker restart a metadata request if the save interrupted it.
+		preview.generation = s.model.Generation
+		if preview.message == messageLoadingPreviewTracks {
+			s.selection.key = ""
+		}
+	}
 	update := func(item *media.Item) {
 		if item != nil && item.ID == r.id {
 			item.UserData.Played = r.watched

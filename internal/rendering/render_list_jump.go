@@ -2,7 +2,7 @@ package rendering
 
 import "mistervision/internal/ui"
 
-func (p *screenPainter) musicJump(letter string) {
+func (p *screenPainter) listJump(letter string) {
 	const width, padding, gap, letterSize = 168, 10, 8, 44
 	title := "Jump to letter"
 	if letter == "…" {

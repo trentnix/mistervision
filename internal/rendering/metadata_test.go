@@ -26,3 +26,17 @@ func TestContinueLabels(t *testing.T) {
 		t.Fatal("unknown numbering invented", got)
 	}
 }
+
+func TestEditionAppearsBeforeDurationAndContinueProgress(t *testing.T) {
+	item := media.Item{Type: "Movie", Name: "Film", Edition: "Director's Cut", RunTimeTicks: 72000000000}
+	item.UserData.Played = true
+	got, _ := subtitle(item)
+	if got != "Director's Cut · 120 min - Watched" {
+		t.Fatalf("movie subtext = %q", got)
+	}
+	item.ContinueAction = "resume"
+	item.UserData.PlaybackPositionTicks = 900000000
+	if got := continueSubtitle(item); got != "Director's Cut · Resume · 1:30" {
+		t.Fatalf("continue subtext = %q", got)
+	}
+}

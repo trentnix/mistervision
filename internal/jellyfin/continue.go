@@ -62,6 +62,9 @@ func homeQuery(user string) url.Values {
 // each source after merging would otherwise create duplicates or skip series.
 func (c *Client) continueItems(ctx context.Context, path string, extra url.Values) ([]Item, error) {
 	q := homeQuery(c.Session.UserID)
+	if path == "/UserItems/Resume" {
+		q.Set("Fields", q.Get("Fields")+",Path")
+	}
 	for key, values := range extra {
 		q[key] = values
 	}
@@ -71,10 +74,11 @@ func (c *Client) continueItems(ctx context.Context, path string, extra url.Value
 	seen := make(map[string]bool)
 	for start := 0; ; {
 		q.Set("StartIndex", strconv.Itoa(start))
-		var p Page
-		if err := c.json(ctx, "GET", path, q, nil, &p); err != nil {
+		var response catalogPage
+		if err := c.json(ctx, "GET", path, q, nil, &response); err != nil {
 			return items, err
 		}
+		p := response.page()
 		if p.Items == nil || (p.TotalRecordCount != nil && *p.TotalRecordCount < 0) {
 			return items, errors.New("invalid Continue Watching response")
 		}

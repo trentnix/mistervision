@@ -146,7 +146,7 @@ During video or music playback, Up/Down shows or hides controls. Left/Right seek
 
 In a music library, X/G opens **Genres** and Y/O switches between artists and albums. The heading shows the active genre. Reopen **Genres** and press X/G again to clear the filter. Inside an album, Y/O plays it from the beginning. During album playback, Back shows the track list and marks the current song **Now Playing**. Back again leaves the album and stops playback. Select/Tab opens repeat and shuffle settings. X/O cycles the visual backgrounds. Music can play gaplessly between prepared tracks on MiSTer. [Music controls and backgrounds](docs/GO_MUSIC.md)
 
-On movie and episode previews, X/O marks the item watched or unwatched. During video playback, X/O skips an intro, credits, or another segment when the server supplies markers and a skip prompt is visible. See [segment skipping](docs/GO_PLAYBACK.md#segment-skipping).
+On movie and episode previews, Down marks the item watched or unwatched, X opens audio and subtitle choices, and Y opens Chapters when thumbnails are available. During video playback, X/O skips an intro, credits, or another segment when the server supplies markers and a skip prompt is visible. See [segment skipping](docs/GO_PLAYBACK.md#segment-skipping).
 
 After an episode finishes, choose Play next episode or Back to episodes. The prompt works with Plex and Jellyfin and waits for your choice. See [next episode](docs/GO_PLAYBACK.md#next-episode).
 

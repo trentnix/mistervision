@@ -77,14 +77,14 @@ func (s *browserSession) syncHomeViews() {
 		switch v.Location.Kind {
 		case "views":
 			if v.Page.Items != nil {
-				replaceHomePage(v, s.homeLibraries(v.Page), s.model.rowsFor(v))
+				s.replaceHomePage(v, s.homeLibraries(v.Page), s.model.rowsFor(v))
 			}
 		case "continue":
 			if v.Detail != nil {
 				continue
 			}
 			total := len(s.home.items)
-			replaceHomePage(v, media.Page{Items: s.home.items, TotalRecordCount: &total}, s.model.Rows)
+			s.replaceHomePage(v, media.Page{Items: s.home.items, TotalRecordCount: &total}, s.model.Rows)
 			v.Loading = s.home.loading && !s.home.loaded
 			v.fetching = false
 			v.Error = ""
@@ -122,7 +122,8 @@ func (s *browserSession) homeLibraries(page media.Page) media.Page {
 	return media.Page{Items: items, TotalRecordCount: &total}
 }
 
-func replaceHomePage(v *View, page media.Page, rows int) {
+func (s *browserSession) replaceHomePage(v *View, page media.Page, rows int) {
+	s.listJump.checkRows(v.Location, v.Page.Items, page.Items)
 	id, series := "", ""
 	if item := v.Item(); item != nil {
 		id, series = item.ID, item.SeriesID

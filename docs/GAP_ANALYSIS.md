@@ -45,10 +45,6 @@ Plex and Jellyfin now receive transcode limits derived from the playback framebu
 
 Jellyfin remote control is supported. Plex Companion video control exists only on the parked `feat/plex-companion-prototype` branch. It is not a released capability or a prerequisite for unrelated improvements. See the [Plex remote plan](https://github.com/trentnix/mistervision/blob/feat/plex-companion-prototype/docs/PLEX_REMOTE_PLAN.md) and [forum report](https://forums.plex.tv/t/companion-timeline-stays-stale-pms-proxy-does-not-expose-x-plex-client-identifier/943091).
 
-## Next work
-
-The next planned features are chapter selection and alternate-version selection. Chapter selection should use server chapter metadata. Alternate-version selection should let the user choose among available encodes of the same movie or episode. Both need shared controls with provider-specific metadata translation.
-
 ## Shared feature gaps
 
 Other Jellyfin and Plex clients offer the capabilities below. Availability varies by client, server version, metadata, permissions, and Plex subscription. A server API does not guarantee that every client implements a feature. MiSTerVision's shared browser lacks these controls for both providers unless noted.
@@ -57,7 +53,7 @@ Other Jellyfin and Plex clients offer the capabilities below. Availability varie
 | --- | --- | --- |
 | Search, filters, and sorting | Text search, selectable genre/year/unwatched filters, and sort controls. | Both adapters need query support. Current ordering is fixed by the adapters. |
 | Personal shortcuts | A favorites view and favorite/unfavorite actions. | Jellyfin favorites are not equivalent to Plex Universal Watchlist or cloud Lists. Do not silently map one to the other. |
-| Chapters and seek previews | Chapter selection and thumbnail previews while seeking. | Jellyfin chapter/trickplay data and Plex chapter/preview data need separate adapters. |
+| Seek previews | Thumbnails during ordinary time-based seeking. [Chapter selection](GO_PLAYBACK.md#chapters) already uses server-generated chapter images. | Jellyfin trickplay and Plex video preview data need separate adapters. |
 | Optional post-play extensions | A configurable countdown or earlier end-of-episode prompt. v1.7.0 implements [the next-episode experience (#26)](https://github.com/trentnix/mistervision/issues/26) with an explicit choice after completion. Existing album and playlist advancement is separate. | Both providers use the shared catalog lookup to follow episode order across seasons, including playback started from Continue Watching. |
 | Queue controls | Adding, removing, or reordering individual entries from the player. Album track selection, repeat, and shuffle are implemented for music. | Jellyfin remote commands already exercise shared queue functionality. The local UI can reuse it. Plex remote queues remain unfinished. |
 | Playlist editing | Creating playlists and adding/removing entries from the device. Existing playlists browse and play. | Persist changes through the active provider, respecting its permissions. |

@@ -32,7 +32,7 @@ var controllerLabels = Labels{
 
 var keyboardLabels = Labels{
 	Up: "Up", Down: "Down", Previous: "Left", Next: "Right",
-	About: "F1", Open: "Enter", Back: "Esc", Select: "Tab", Options: "O", MusicGenres: "G", MusicTrackInfo: "I", PreviewTracks: "T", Retry: "R", Quit: "Q",
+	About: "F1", Open: "Enter", Back: "Esc", Select: "Tab", Options: "O", MusicGenres: "G", MusicTrackInfo: "I", PreviewTracks: "T", Chapters: "C", Retry: "R", Quit: "Q",
 	TrackPrevious: "[", TrackNext: "]", SeekBackward: "J", SeekForward: "L",
 }
 

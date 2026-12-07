@@ -11,7 +11,8 @@ import (
 	"mistervision/internal/ui"
 )
 
-const previewTracksHint = "Tracks"
+// PreviewTracksLabel names the audio and subtitle picker on a video preview.
+const PreviewTracksLabel = "Audio & Subtitles"
 
 // details draws metadata and reserves space for the preview's button badges.
 func (p *screenPainter) details() [][]controlHint {
@@ -27,24 +28,32 @@ func (p *screenPainter) details() [][]controlHint {
 		action = "Resume"
 	}
 	var hints []controlHint
-	if v.CanResume {
-		hints = append(hints, hint(labels, control.Select, "Restart"))
-	}
 	if p.scene.OptionsAvailable {
 		label := "Mark watched"
 		if v.Detail.UserData.Played {
 			label = "Mark unwatched"
 		}
-		hints = append(hints, hint(labels, control.Options, label))
+		hints = append(hints, hint(labels, control.Down, label))
 	}
-	if p.scene.PreviewTrackAction != "" {
-		hints = append(hints, hint(labels, p.scene.PreviewTrackAction, previewTracksHint))
+	if v.CanResume {
+		hints = append(hints, hint(labels, control.Select, "Restart"))
+	}
+	if tracks := p.scene.PreviewTrackAction; tracks != "" {
+		hints = append(hints, hint(labels, tracks, PreviewTracksLabel))
 	}
 	if v.Error != "" || p.scene.SelectionError != "" {
 		hints = append(hints, hint(labels, control.Retry, "Retry"))
 	}
-	hints = append(hints, hint(labels, control.Back, "Back"), hint(labels, control.Open, action))
-	rows := controlRows(w, hints)
+	navigation := []controlHint{hint(labels, control.Back, "Back"), hint(labels, control.Open, action)}
+	var rows [][]controlHint
+	if chapters := p.scene.PreviewChapterAction; chapters != "" {
+		if p.scene.PreviewChaptersAvailable {
+			navigation = append([]controlHint{hint(labels, chapters, "Chapters")}, navigation...)
+		}
+		rows = controlRows(w, hints, navigation)
+	} else {
+		rows = controlRowsWithTrailingPair(w, append(hints, navigation...))
+	}
 	extra := max(0, len(rows)-1) * controlRowHeight
 
 	hero := max(80, min(150, h-88)-extra)
@@ -94,13 +103,15 @@ func (p *screenPainter) details() [][]controlHint {
 			inset := int(math.Abs(float64(y - 2)))
 			c.Rect(metadataX+inset, ty+1+y, 5-2*inset, 1, 0xffd700)
 		}
-		c.Text(metadataX+9, ty, fmt.Sprintf("%.1f", v.Detail.CommunityRating), dimColor, w)
+		rating := fmt.Sprintf("%.1f", v.Detail.CommunityRating)
+		c.Text(metadataX+9, ty, rating, dimColor, w)
+		metadataX += 17 + c.MeasureText(rating, 1)
 	}
 	s, col := subtitle(*v.Detail)
 	if media.IsLive(*v.Detail) {
 		center(c, ty, truncate(s, w-48, 1), col, 1)
 	} else {
-		c.Text(w-24-c.MeasureText(s, 1), ty, s, col, w-24)
+		c.Text(max(metadataX, w-24-c.MeasureText(s, 1)), ty, s, col, w-24)
 	}
 	// Share the reserved status line with watched feedback.
 	if p.scene.OptionsAvailable && p.scene.WatchedMessage != "" {

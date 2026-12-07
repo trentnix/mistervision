@@ -9,38 +9,28 @@ import (
 	"mistervision/internal/ui"
 )
 
-func TestPreviewTrackHintKeepsOtherControlsAndLayoutFixed(t *testing.T) {
+func TestPreviewTrackHintShowsWithoutAvailableChoices(t *testing.T) {
 	for _, tc := range []struct {
 		labels control.Labels
 		action control.Action
+		want   []controlHint
 	}{
-		{nil, control.MusicBrowse},
-		{control.KeyboardLabels(), control.PreviewTracks},
+		{nil, control.Options, []controlHint{{"X", "Audio & Subtitles"}, {"A", "Back"}, {"B", "Play"}}},
+		{control.KeyboardLabels(), control.PreviewTracks, []controlHint{{"T", "Audio & Subtitles"}, {"Esc", "Back"}, {"Enter", "Play"}}},
 	} {
-		for _, h := range []int{240, 288} {
-			s := Scene{
-				Controls: tc.labels, OptionsAvailable: true, PreviewTrackAction: tc.action,
-				Content: Content{CanResume: true, Detail: &media.Item{Type: "Movie", Name: "Movie", Overview: "A short synopsis"}},
-			}
-			const w = 640
-			before := renderScene(ui.New(w, h), nil, s, Animation{})
-			s.PreviewTracksAvailable = true
-			after := renderScene(ui.New(w, h), nil, s, Animation{})
-			if bytes.Equal(before, after) {
-				t.Fatal("track hint did not appear")
-			}
-			bottom := h - 8 - safeY(w, h) - controlBottomInset
-			for y := range h {
-				for x := range w {
-					i := (y*w + x) * 4
-					if bytes.Equal(before[i:i+4], after[i:i+4]) {
-						continue
-					}
-					if y < bottom-3 || y > bottom+10 || before[i] != 0 || before[i+1] != 0 || before[i+2] != 0 {
-						t.Fatalf("hint changed existing content at %d,%d for height %d", x, y, h)
-					}
-				}
-			}
+		const w, h = 640, 240
+		scene := Scene{
+			Controls: tc.labels, PreviewTrackAction: tc.action,
+			Content: Content{Detail: &media.Item{Type: "Movie", Name: "Movie", Overview: "A short synopsis"}},
+		}
+		got := renderScene(ui.New(w, h), nil, scene, Animation{})
+		want := ui.New(w, h)
+		bottom := h - 8 - safeY(w, h)
+		rows := controlRows(w, tc.want)
+		drawControls(want, bottom, rows)
+		footer := controlsTop(bottom, rows) * w * 4
+		if !bytes.Equal(got[footer:], want.Pixels[footer:]) {
+			t.Fatalf("preview without tracks did not render the expected footer: %v", tc.want)
 		}
 	}
 }
@@ -49,7 +39,7 @@ func TestPreviewTrackSummaryUsesReservedLine(t *testing.T) {
 	const w = 640
 	for _, h := range []int{240, 288} {
 		s := Scene{
-			OptionsAvailable: true, PreviewTracksAvailable: true, PreviewTrackAction: control.MusicBrowse,
+			OptionsAvailable: true, PreviewTrackAction: control.Options,
 			Content: Content{Detail: &media.Item{Type: "Movie", Name: "Movie", Overview: "Synopsis with enough text to fill more than one line at the CRT width."}},
 		}
 		for _, overview := range []string{s.Content.Detail.Overview, ""} {
@@ -85,5 +75,43 @@ func TestPreviewTrackSummaryUsesReservedLine(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestPreviewChapterHintKeepsFooterAndVideoPreviewFixed(t *testing.T) {
+	const w, h = 640, 240
+	scene := Scene{
+		Content:              Content{CanResume: true, Detail: &media.Item{Type: "Movie", Name: "Movie", Overview: "A short synopsis"}},
+		PreviewTrackAction:   control.Options,
+		PreviewChapterAction: control.MusicBrowse,
+		OptionsAvailable:     true,
+	}
+	bottom := h - 8 - safeY(w, h)
+	before := renderScene(ui.New(w, h), nil, scene, Animation{})
+	scene.PreviewChaptersAvailable = true
+	after := renderScene(ui.New(w, h), nil, scene, Animation{})
+
+	hints := []controlHint{
+		{"Down", "Mark watched"}, {"Select", "Restart"}, {"X", "Audio & Subtitles"},
+		{"Y", "Chapters"}, {"A", "Back"}, {"B", "Resume"},
+	}
+	rows := controlRows(w, hints[:3], hints[3:])
+	footer := controlsTop(bottom, rows) * w * 4
+	for _, tc := range []struct {
+		name  string
+		frame []byte
+		rows  [][]controlHint
+	}{
+		{"without chapters", before, controlRows(w, hints[:3], hints[4:])},
+		{"with chapters", after, rows},
+	} {
+		want := ui.New(w, h)
+		drawControls(want, bottom, tc.rows)
+		if !bytes.Equal(tc.frame[footer:], want.Pixels[footer:]) {
+			t.Errorf("video preview %s did not center the expected controls", tc.name)
+		}
+	}
+	if !bytes.Equal(before[:footer], after[:footer]) {
+		t.Fatal("showing the chapter hint moved the rest of the preview")
 	}
 }

@@ -38,6 +38,13 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 		drawTrackMenu(c, p.Tracks, labels)
 		return c.Pixels
 	}
+	if p.Chapters != nil {
+		top := drawChapters(c, p.Chapters, labels)
+		if p.WaitLabel != "" {
+			drawVideoWait(c, p, now, top)
+		}
+		return c.Pixels
+	}
 	if p.Notice != "" {
 		drawNotice(c, "", p.Notice, safeY(w, h), 6)
 	}
@@ -50,42 +57,15 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	if !p.ControlsVisible {
 		drawSubtitle(c, captions, p.Subtitle, h-safeY(w, h)-8)
 	}
-	seeking := p.ShowDestination
-	if label := p.WaitLabel; !p.ControlsVisible && (label != "" || seeking) {
-		// Emphasize status text without changing captions or playback controls.
-		status := *c
-		if face, ok := c.Typeface.(*browsingTypeface); ok {
-			larger := *face
-			larger.bodyHeight = 9
-			larger.bold = true
-			status.Typeface = &larger
-		}
-		// Match the display's 4:3 shape after logical CRT pixels are stretched.
-		boxWidth := 140
-		boxHeight := (boxWidth*h + w/2) / w
-		drawRoundedOverlay(c, (w-boxWidth)/2, (h-boxHeight)/2, boxWidth, boxHeight)
-		if seeking {
-			center(&status, h/2-12, "Seek to", 0xffffff, 1)
-			center(&status, h/2+5, runtime(p.DestinationTicks), 0xffffff, 1)
-			return c.Pixels
-		}
-		center(&status, h/2-12, label, 0xffffff, 1)
-		// Reduce in int64 before narrowing: MiSTer uses a 32-bit int.
-		step := int((now.UnixMilli() / 150) % 8)
-		for i := 0; i < 8; i++ {
-			color := uint32(0x505050)
-			if i == step {
-				color = titleColor
-			}
-			c.Rect(w/2-46+i*12, h/2+5, 8, 4, color)
-		}
-	}
 	if !p.ControlsVisible {
+		if p.WaitLabel != "" || p.ShowDestination {
+			drawVideoWait(c, p, now, h)
+		}
 		return c.Pixels
 	}
 	sy := safeY(w, h)
 	bottom := h - 8 - sy
-	rows := controlRows(w, videoControlHints(labels, p))
+	rows := videoControlRows(w, labels, p)
 	extra := max(0, len(rows)-1) * controlRowHeight
 	drawSubtitle(c, captions, p.Subtitle, bottom-50-extra)
 	c.Shade(0, bottom-46-extra, w, h-bottom+46+extra, 210)
@@ -109,6 +89,47 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	return c.Pixels
 }
 
+// drawVideoWait draws the same playback status with or without the chapter strip.
+func drawVideoWait(c *ui.Canvas, p PlaybackPresentation, now time.Time, bottom int) {
+	status := *c
+	if face, ok := c.Typeface.(*browsingTypeface); ok {
+		larger := *face
+		larger.bodyHeight = 9
+		larger.bold = true
+		status.Typeface = &larger
+	}
+	// Match the display's 4:3 shape after logical CRT pixels are stretched.
+	const boxWidth = 140
+	w, h := c.Width, c.Height
+	boxHeight := (boxWidth*h + w/2) / w
+	top := 0
+	if bottom < h {
+		top = safeY(w, h) + 4
+		boxHeight = min(boxHeight, bottom-top-4)
+	}
+	centerY := (top + bottom) / 2
+	drawRoundedOverlay(c, (w-boxWidth)/2, (top+bottom-boxHeight)/2, boxWidth, boxHeight)
+	if p.ShowDestination {
+		center(&status, centerY-12, "Seek to", 0xffffff, 1)
+		center(&status, centerY+5, runtime(p.DestinationTicks), 0xffffff, 1)
+		return
+	}
+	center(&status, centerY-12, p.WaitLabel, 0xffffff, 1)
+	// Reduce in int64 before narrowing: MiSTer uses a 32-bit int.
+	step := int((now.UnixMilli() / 150) % 8)
+	for i := range 8 {
+		color := uint32(0x505050)
+		if i == step {
+			color = titleColor
+		}
+		c.Rect(w/2-46+i*12, centerY+5, 8, 4, color)
+	}
+}
+
+func videoControlRows(width int, labels control.Labels, p PlaybackPresentation) [][]controlHint {
+	return controlRowsWithTrailingPair(width, videoControlHints(labels, p))
+}
+
 // videoControlHints places contextual playback actions before Stop and Play/Pause.
 func videoControlHints(labels control.Labels, p PlaybackPresentation) []controlHint {
 	var hints []controlHint
@@ -120,6 +141,9 @@ func videoControlHints(labels control.Labels, p PlaybackPresentation) []controlH
 	}
 	if p.TracksAvailable {
 		hints = append(hints, hint(labels, control.Select, "Options"))
+	}
+	if p.ChapterAction != "" {
+		hints = append(hints, hint(labels, p.ChapterAction, "Chapters"))
 	}
 	return append(hints, hint(labels, control.Back, "Stop"), playPauseHint(labels, p.Paused))
 }

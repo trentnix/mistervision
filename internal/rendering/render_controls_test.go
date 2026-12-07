@@ -80,6 +80,25 @@ func TestVideoHintsPutContextBeforeTransport(t *testing.T) {
 	}
 }
 
+func TestVideoTransportHintsWrapTogether(t *testing.T) {
+	const width = 640
+	p := PlaybackPresentation{Seekable: true, TracksAvailable: true, ChapterAction: control.MusicBrowse}
+	want := []controlHint{{"A", "Stop"}, {"B", "Pause"}}
+	rows := videoControlRows(width, nil, p)
+	if len(rows) != 2 || !slices.Equal(rows[1], want) {
+		t.Fatalf("wrapped video controls = %v, want %v on the second row", rows, want)
+	}
+	if !slices.Equal(slices.Concat(rows...), videoControlHints(nil, p)) {
+		t.Fatal("wrapping changed the hint order")
+	}
+
+	p.ChapterAction = ""
+	rows = videoControlRows(width, nil, p)
+	if len(rows) != 1 || !slices.Equal(rows[0], videoControlHints(nil, p)) {
+		t.Fatalf("video controls that fit should stay on one row: %v", rows)
+	}
+}
+
 func TestControlRowsFitSafeAreaAndOmitUnboundActions(t *testing.T) {
 	labels := control.Labels{"open": "Long button!", "back": "Other button", "up": "Stick upward"}
 	for _, size := range [][2]int{{640, 240}, {640, 288}, {320, 240}} {

@@ -28,9 +28,10 @@ func (s *browserSession) send(work context.Context, r workerResult) {
 // authenticate resets browser state and delegates connection work. The
 // connection manager rejects results from superseded attempts.
 func (s *browserSession) authenticate() {
-	s.musicJump.reset()
+	s.listJump.reset()
 	s.resetMusicGenres()
 	s.segments.close()
+	s.chapters.reset()
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
@@ -185,8 +186,12 @@ func (s *browserSession) handlePage(r pageResult) bool {
 	if r.request.Location.Kind == "views" && r.err == nil {
 		r.page = s.homeLibraries(r.page)
 	}
+	previous := *s.model.Current()
 	if !s.model.Apply(r.request, r.page, r.err) {
 		return false
+	}
+	if r.err == nil {
+		s.listJump.checkPage(&previous, s.model.Current())
 	}
 	// Record accepted pages after applying them, so request completion can be
 	// distinguished from a screen that is ready for navigation. Escape and

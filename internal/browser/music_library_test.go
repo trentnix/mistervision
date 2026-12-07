@@ -150,7 +150,7 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 	s.dispatchKey(control.Down)
 	if result.request.Location.ParentID != "lib" || result.request.Location.Kind != "library-albums" ||
 		!v.Loading || v.Selected != 1 || v.Location.Kind != "items" || s.musicAction() != browseAlbums ||
-		s.canJumpMusic() || s.options.visible || s.selection.current.artwork.Primary != art {
+		s.canJumpList() || s.options.visible || s.selection.current.artwork.Primary != art {
 		t.Fatal("pending album lookup disrupted the artist view")
 	}
 	result.page.Items = []media.Item{{ID: "album"}}

@@ -185,7 +185,8 @@ func TestGenreArtistIndexUsesAlbumCreditsAndPagesArtwork(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "b" {
 		t.Fatalf("artist paging used the artwork response order: %+v, %v", page, err)
 	}
-	initials, err := c.MusicInitials(t.Context(), loc)
+	index, err := c.IndexList(t.Context(), loc)
+	initials := index.Initials
 	if err != nil || len(initials) != 2 || initials[1].Letter != "B" || initials[1].Row != 1 {
 		t.Fatalf("letter jump has a different artist order: %+v, %v", initials, err)
 	}

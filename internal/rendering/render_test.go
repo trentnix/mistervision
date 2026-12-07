@@ -299,3 +299,25 @@ func TestLibraryCountLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestVideoBufferingStaysVisibleAboveChapters(t *testing.T) {
+	for _, size := range []image.Point{{X: 640, Y: 240}, {X: 640, Y: 480}, {X: 640, Y: 360}} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+			chapters := &ChapterStrip{Cards: [3]ChapterCard{{}, {Name: "Opening"}, {Name: "Next scene"}}}
+			p := PlaybackPresentation{Chapters: chapters}
+			playing := renderVideoOverlay(size.X, size.Y, p, now)
+			p.WaitLabel = "Buffering..."
+			buffering := renderVideoOverlay(size.X, size.Y, p, now)
+			next := renderVideoOverlay(size.X, size.Y, p, now.Add(150*time.Millisecond))
+			top := drawChapters(ui.NewOverlay(size.X, size.Y), chapters, nil)
+			boundary := top * size.X * 4
+			if bytes.Equal(playing[:boundary], buffering[:boundary]) || bytes.Equal(buffering[:boundary], next[:boundary]) {
+				t.Fatal("the status animation is missing above the chapter strip")
+			}
+			if !bytes.Equal(playing[boundary:], buffering[boundary:]) {
+				t.Fatal("buffering covered part of the chapter strip")
+			}
+		})
+	}
+}

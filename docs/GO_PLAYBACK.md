@@ -38,6 +38,7 @@ MiSTer's MPlayer retains an 8 MiB read-ahead cache. Recorded video prefills 20% 
 | Stop and return | A | Escape or A |
 | Video options / music repeat and shuffle | Select | Tab |
 | Music background / indicated video segment skip | X | O |
+| Open Chapters from a video preview or the playback controls | Y | C |
 | Show/hide music track info | Y | I |
 
 [Input profiles](GO_INPUT.md) control hardware bindings and badge labels. Music and video controls stay visible for five seconds. Pausing or resuming hides the controls and shows the matching icon in the upper right for 1.5 seconds. The icon fades over the final 100 milliseconds. Menu toggles and track changes act once per press.
@@ -47,6 +48,14 @@ Changing items with Next or Previous starts playback even if the previous item w
 Held directional and explicit seek bindings repeat at a steady rate, capped at one step every 250 ms. Video steps are 30 seconds and music steps are 10 seconds. Live TV does not seek. Previous/next video requires a playlist or playback queue. Triggers are unassigned by default and can be configured through an input profile.
 
 On an unwatched resumable video's details screen, Open resumes and SELECT/Tab restarts from zero. Restart is a selection-screen action, not an in-playback control. [Photos](GO_BROWSING.md#photos) retain Left/Right navigation and Up for controls. See [music](GO_MUSIC.md) for album queues and shuffle.
+
+## Chapters
+
+On the video preview, press Y on the default controller or C on the keyboard when **Chapters** appears. Select a chapter with B or Enter to start playback there using the audio and subtitles you chose on the preview. A or Esc returns to the preview.
+
+Press Up or Down during a recorded video to show the playback controls. If **Chapters** appears, press Y on the default controller or C on the keyboard to open the thumbnail strip. Left/Right previews nearby chapters without seeking. **Current** marks the chapter playing now. Press B or Enter to select the highlighted chapter, or A or Esc to close the strip. Playback moves to the start of the selected chapter and preserves pause state.
+
+The shortcut requires chapter metadata and at least one available chapter image. If you expect chapters but the shortcut is missing, check [Jellyfin chapter image extraction](https://jellyfin.org/docs/general/server/metadata/chapter-images/) or [Plex's Generate chapter thumbnails setting](https://support.plex.tv/articles/200289526-library/).
 
 ## Segment skipping
 
@@ -92,7 +101,7 @@ MiSTer and inline Ghostty change picture mode within the running player, includi
 
 ### Subtitles and audio tracks
 
-On a video preview, press Y on the default controller or T on the keyboard when the **Tracks** hint appears. Use Left/Right to switch tabs, Up/Down to highlight an option, and B or Enter to apply it. A or Esc returns to the preview. Play, Resume, and Restart apply the pending choices. The preview shows the language and role of saved or pending tracks above the buttons when they differ from the defaults. If you turn subtitles off in Tracks, the preview confirms that change with **Subtitles off**. Leaving the preview discards pending choices. The picker shows the saved selection when the source still matches.
+On a video preview, press X on the default controller or T on the keyboard to open **Audio & Subtitles**. If the video only has its default audio and no subtitles, the picker explains that there are no alternate tracks. Use Left/Right to switch tabs, Up/Down to highlight an option, and B or Enter to apply it. A or Esc returns to the preview. Play, Resume, Restart, and starting from a chapter apply the pending choices. The preview shows the language and role of saved or pending tracks above the buttons when they differ from the defaults. If you turn subtitles off in the picker, the preview confirms that change with **Subtitles off**. Leaving the preview discards pending choices. The picker shows the saved selection when the source still matches.
 
 Audio lists Server default plus selectable server tracks. Subtitles includes Off. Audio changes and image subtitles such as PGS/VobSub request a new stream at the current position while preserving pause state. Changing or disabling server-burned subtitles also replaces the stream.
 

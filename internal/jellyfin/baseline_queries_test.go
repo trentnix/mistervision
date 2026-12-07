@@ -129,8 +129,8 @@ func TestCountFailuresStayUnknown(t *testing.T) {
 func TestSeasonEpisodeAndDetailsQueries(t *testing.T) {
 	for _, tc := range []struct{ kind, path, query string }{
 		{"seasons", "/Shows/series/Seasons", "userId=user&Fields=ChildCount"},
-		{"episodes", "/Shows/series/Episodes", "seasonId=season&userId=user&Fields=RunTimeTicks&EnableUserData=true&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop&StartIndex=64&Limit=64"},
-		{"details", "/Items/movie", "userId=user&Fields=Overview,ProductionYear,RunTimeTicks,People,MediaStreams,CommunityRating&EnableUserData=true&EnableImageTypes=Primary,Logo,Backdrop"},
+		{"episodes", "/Shows/series/Episodes", "seasonId=season&userId=user&Fields=RunTimeTicks,Path&EnableUserData=true&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop&StartIndex=64&Limit=64"},
+		{"details", "/Items/movie", "userId=user&Fields=Overview,ProductionYear,RunTimeTicks,People,MediaStreams,CommunityRating,Path&EnableUserData=true&EnableImageTypes=Primary,Logo,Backdrop"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

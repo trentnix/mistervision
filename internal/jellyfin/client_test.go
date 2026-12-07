@@ -38,18 +38,18 @@ func TestCollectionQueries(t *testing.T) {
 
 func TestTransportAndPaging(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/jellyfin/Items" || r.URL.Query().Get("ParentId") != "a/b?c&d" || r.URL.Query().Get("StartIndex") != "64" {
+		if r.URL.Path != "/jellyfin/Items" || r.URL.Query().Get("ParentId") != "a/b?c&d" || r.URL.Query().Get("StartIndex") != "64" || !strings.Contains(r.URL.Query().Get("Fields"), "Path") {
 			t.Errorf("request: %s", r.URL)
 		}
 		if !strings.Contains(r.Header.Get("Authorization"), `Token="secret"`) {
 			t.Error("missing token")
 		}
-		fmt.Fprint(w, `{"Items":[{"Id":"one","Name":"Don\u0027t Look Up","UserData":{"Played":true}}],"TotalRecordCount":65}`)
+		fmt.Fprint(w, `{"Items":[{"Id":"one","Name":"Don\u0027t Look Up","Type":"Movie","Path":"/library/Film {edition-Festival Cut}/Film.mkv","UserData":{"Played":true}}],"TotalRecordCount":65}`)
 	}))
 	defer s.Close()
 	c := NewClient(Config{Server: s.URL + "/jellyfin"}, Session{Token: "secret"})
 	p, err := c.List(context.Background(), Location{ParentID: "a/b?c&d", Collection: "movies"}, 64, 64)
-	if err != nil || len(p.Items) != 1 || p.Items[0].Name != "Don't Look Up" || !p.Items[0].UserData.Played || *p.TotalRecordCount != 65 {
+	if err != nil || len(p.Items) != 1 || p.Items[0].Name != "Don't Look Up" || p.Items[0].Edition != "Festival Cut" || !p.Items[0].UserData.Played || *p.TotalRecordCount != 65 {
 		t.Fatalf("page %+v: %v", p, err)
 	}
 }

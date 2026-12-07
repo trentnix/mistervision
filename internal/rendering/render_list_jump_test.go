@@ -7,7 +7,7 @@ import (
 	"mistervision/internal/ui"
 )
 
-func TestMusicJumpLettersShareBaseline(t *testing.T) {
+func TestListJumpLettersShareBaseline(t *testing.T) {
 	for _, size := range []struct{ height, rasterWidth, rasterHeight int }{
 		{240, 640, 240},
 		{480, 640, 480},
@@ -18,7 +18,7 @@ func TestMusicJumpLettersShareBaseline(t *testing.T) {
 			for _, letter := range []string{"O", "Q"} {
 				c := ui.NewRaster(640, size.height, size.rasterWidth, size.rasterHeight)
 				p := screenPainter{canvas: c, cache: &sceneCache{}, width: 640, height: size.height}
-				p.musicJump(letter)
+				p.listJump(letter)
 				top, bottom := size.rasterHeight, -1
 				for y := range size.rasterHeight {
 					for x := range size.rasterWidth {

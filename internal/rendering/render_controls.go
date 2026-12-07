@@ -79,6 +79,20 @@ func controlRows(width int, groups ...[]controlHint) [][]controlHint {
 	return controlWidths(nil).rows(width, groups...)
 }
 
+// controlRowsWithTrailingPair moves the penultimate hint down with the last
+// when a row wraps one action, as long as the paired bindings are present.
+func controlRowsWithTrailingPair(width int, hints []controlHint) [][]controlHint {
+	rows := controlRows(width, hints)
+	if len(rows) > 1 && len(rows[len(rows)-1]) == 1 {
+		start := len(hints) - 2
+		pair := hints[start:]
+		if pair[0].key != "" && pair[1].key != "" {
+			return controlRows(width, hints[:start], pair)
+		}
+	}
+	return rows
+}
+
 // rows keeps related actions together and wraps long custom labels. Unbound
 // actions take up no space.
 func (widths controlWidths) rows(width int, groups ...[]controlHint) [][]controlHint {

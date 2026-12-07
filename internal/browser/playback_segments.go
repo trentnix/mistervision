@@ -65,10 +65,7 @@ func (c *PlaybackController) segmentAt(now time.Time) (media.Segment, bool) {
 // failure handling. A discrete skip needs no repeated-press debounce.
 func (c *PlaybackController) skipSegment(now time.Time) {
 	if segment, ok := c.segmentAt(now); ok {
-		c.SeekTo(segment.EndTicks, now)
-		c.state.SeekDeadline = now
-		c.state.SeekPresses = 1
-		c.Tick(now)
+		c.jumpTo(segment.EndTicks, now)
 	}
 }
 

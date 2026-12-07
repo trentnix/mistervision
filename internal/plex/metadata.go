@@ -62,6 +62,7 @@ type metadata struct {
 	ID               identifier `json:"ratingKey"`
 	Key              string     `json:"key"`
 	Title            string     `json:"title"`
+	EditionTitle     string     `json:"editionTitle"`
 	Type             string     `json:"type"`
 	Summary          string     `json:"summary"`
 	Year             int        `json:"year"`
@@ -129,7 +130,7 @@ type stream struct {
 }
 
 func (m metadata) item() media.Item {
-	item := media.Item{ID: string(m.ID), Name: m.Title, Overview: m.Summary, ProductionYear: m.Year, RunTimeTicks: m.Duration * 10000, IndexNumber: m.Index, ParentIndexNumber: m.ParentIndex, ChildCount: m.ChildCount, RecursiveItemCount: m.LeafCount, CommunityRating: m.Rating, ImageTags: make(map[string]string)}
+	item := media.Item{ID: string(m.ID), Name: m.Title, Edition: strings.TrimSpace(m.EditionTitle), Overview: m.Summary, ProductionYear: m.Year, RunTimeTicks: m.Duration * 10000, IndexNumber: m.Index, ParentIndexNumber: m.ParentIndex, ChildCount: m.ChildCount, RecursiveItemCount: m.LeafCount, CommunityRating: m.Rating, ImageTags: make(map[string]string)}
 	item.Type = map[string]string{"movie": "Movie", "show": "Series", "season": "Season", "episode": "Episode", "clip": "Video", "artist": "MusicArtist", "album": "MusicAlbum", "track": "Audio", "photo": "Photo", "photoalbum": "PhotoAlbum", "collection": "BoxSet", "playlist": "Playlist"}[m.Type]
 	// JSON Metadata can also encode albums as photo with a children endpoint.
 	if m.Type == "photo" && strings.HasSuffix(m.Key, "/children") {

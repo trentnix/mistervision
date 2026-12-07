@@ -35,9 +35,9 @@ func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
 		start   control.Action
 		discard bool
 	}{
-		{name: "controller resume", action: control.MusicBrowse, start: control.Open},
+		{name: "controller resume", action: control.Options, start: control.Open},
 		{name: "keyboard restart", action: control.PreviewTracks, labels: control.KeyboardLabels(), start: control.Select},
-		{name: "leave and reopen", action: control.MusicBrowse, start: control.Open, discard: true},
+		{name: "leave and reopen", action: control.Options, start: control.Open, discard: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := testSession(t)
@@ -51,7 +51,7 @@ func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
 				View{Detail: &item})
 			s.selection.key = "detail:" + item.ID
 
-			if got, available := s.previewTrackShortcut(); got != tc.action || !available {
+			if got := s.previewTrackShortcut(); got != tc.action {
 				t.Fatalf("preview shortcut = %q, want %q", got, tc.action)
 			}
 			tracks, err := playback.ResolvePreviewTracks(previewCatalog{item: item}, nil, item)
@@ -128,8 +128,8 @@ func TestPreviewSummaryLoadsWithTheItemBeforeOpeningTracks(t *testing.T) {
 	if p.visible || p.summary.Audio != "" || p.summary.Subtitles != "" {
 		t.Fatalf("unedited preview showed default choices: %+v", p.summary)
 	}
-	if !s.dispatchKey(control.MusicBrowse) || !p.visible || s.controller.running {
-		t.Fatal("Y did not open the preview picker without starting playback")
+	if !s.dispatchKey(control.Options) || !p.visible || s.controller.running {
+		t.Fatal("X did not open the preview picker without starting playback")
 	}
 	menu := p.presentation()
 	if len(menu.Tabs) != 1 || menu.Tabs[0] != "Audio" || menu.Rows[0].Label != "Server default" {
@@ -227,5 +227,47 @@ func TestPreviewOnlyConfirmsSubtitlesOffAfterAnActualChange(t *testing.T) {
 	p.setTracks(tracks)
 	if p.summary.Subtitles != "" {
 		t.Fatal("reopening the preview repeated the off confirmation")
+	}
+}
+
+func TestPreviewTracksOpenWhileLoadingAndWithDefaultAudioOnly(t *testing.T) {
+	s := testSession(t)
+	s.ctx = t.Context()
+	s.controller.running = false
+	item := media.Item{ID: "movie", Type: "Movie", MediaStreams: []media.MediaStream{{Type: "Audio", Index: 1}}}
+	client := previewCatalog{item: item}
+	s.client = client
+	s.selection.loader = newSelectionLoader(client, 640, 240, selectionCaches{})
+	s.model.Stack = append(s.model.Stack, View{Detail: &item})
+	t.Cleanup(func() { s.selection.cancel() })
+	s.loadSelection()
+	generation := s.selection.generation
+	if !s.dispatchKey(control.Options) {
+		t.Fatal("Audio & Subtitles did not open while metadata was loading")
+	}
+	if menu := s.preview.presentation(); menu == nil || menu.Message != messageLoadingPreviewTracks {
+		t.Fatalf("unexpected picker while metadata was loading: %+v", menu)
+	}
+	if s.selection.generation != generation {
+		t.Fatal("opening the picker restarted an active metadata request")
+	}
+	select {
+	case result := <-s.events:
+		if !result.apply(s) {
+			t.Fatal("preview metadata was ignored")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("preview metadata did not return")
+	}
+	menu := s.preview.presentation()
+	if menu == nil || menu.Message != messagePreviewNoTrackChoices || len(menu.Rows) != 0 {
+		t.Fatalf("unexpected picker for default audio only: %+v", menu)
+	}
+	s.dispatchKey(control.Back)
+	if s.preview.visible || s.model.Current().Detail == nil || s.controller.running {
+		t.Fatal("Back did not return to the same preview")
+	}
+	if !s.dispatchKey(control.Options) || !s.preview.visible {
+		t.Fatal("Audio & Subtitles could not reopen with no alternate tracks")
 	}
 }

@@ -27,7 +27,11 @@ func continuing(id, series string, position int64, day int) Item {
 func TestContinueWatchingQueriesAndPagination(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("userId") != "user" || q.Get("EnableUserData") != "true" || q.Get("Fields") != "ProductionYear,RunTimeTicks,SeriesInfo" {
+		fields := "ProductionYear,RunTimeTicks,SeriesInfo"
+		if r.URL.Path == "/UserItems/Resume" {
+			fields += ",Path"
+		}
+		if q.Get("userId") != "user" || q.Get("EnableUserData") != "true" || q.Get("Fields") != fields {
 			t.Errorf("wrong home query: %v", q)
 		}
 		switch r.URL.Path {

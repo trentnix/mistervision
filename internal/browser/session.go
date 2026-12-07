@@ -21,6 +21,7 @@ type browserSession struct {
 	confirmExit      bool // Global confirmation survives asynchronous navigation changes.
 	seekInput        seekRepeat
 	segments         segmentRequest
+	chapters         chapterPicker
 	postPlay         postPlay
 	preview          previewTrackPicker
 	options          itemOptions
@@ -50,7 +51,7 @@ type browserSession struct {
 	selection        selectionState
 	media            mediaNavigation
 	music            musicPresentation
-	musicJump        musicJump
+	listJump         listJump
 	musicGenres      *musicGenreLoad
 	events           chan workerResult
 	controller       *PlaybackController
@@ -111,9 +112,10 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 // close runs after the application context is canceled, so decoder callbacks
 // cannot block shutdown while the event loop is no longer receiving results.
 func (s *browserSession) close() {
-	s.musicJump.reset()
+	s.listJump.reset()
 	s.resetMusicGenres()
 	s.segments.close()
+	s.chapters.reset()
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
