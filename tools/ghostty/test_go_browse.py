@@ -931,15 +931,15 @@ class BrowseIntegrationTests(BrowserFixture):
         self.assertIsNone(self.process.poll(), "remote Stop exited the browser")
         self.remote_done.set()
 
-    def test_preview_watched_options(self):
+    def test_preview_watched_shortcut(self):
         self.start_browser(Scenario(resume_movie=True))
         self.key(b"b")
         self.wait_request("/Items", ParentId="view-movies")
         self.key(b"b")
         self.wait_request("/Items/movie-tricky-0")
-        self.key(b"o")
+        self.key(b"\x1b[B")  # Down marks the preview watched.
         self.wait_event("browser.watched", watched=True, failed=False)
-        self.key(b"o")
+        self.key(b"\x1b[B")
         self.wait_event("browser.watched", watched=False, failed=False)
         actions = [body["Played"] for path, body in self.reports
                    if path == "/UserPlayedItems/movie-tricky-0"]
