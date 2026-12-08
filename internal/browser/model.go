@@ -12,7 +12,7 @@ import (
 )
 
 // PageSize is the requested number of items per library page.
-const PageSize = 64
+const PageSize = media.BrowsePageSize
 
 // View retains one navigation screen. Start is the absolute index of the first
 // retained row. Selected and Scroll index that window. Target and PendingStart
@@ -28,6 +28,7 @@ type View struct {
 	Detail                        *media.Item
 	fetching, prefetchFailed      bool
 	direction                     int
+	channelLineup                 []media.Item // Complete lineup for this visit, if supplied by the server.
 }
 
 // Request identifies a listing operation. Generation lets Apply reject results

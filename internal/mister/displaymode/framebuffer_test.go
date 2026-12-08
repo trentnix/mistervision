@@ -194,3 +194,22 @@ func TestSafeMarginSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestSubtitleVerticalOffsetSetting(t *testing.T) {
+	for _, tt := range []struct {
+		json string
+		want int
+	}{
+		{`{}`, 0},
+		{`{"subtitle_vertical_offset":12}`, 12},
+		{`{"subtitle_vertical_offset":-8}`, -8},
+	} {
+		c, err := Parse(settings.Section{Data: []byte(tt.json)})
+		if err != nil || c.SubtitleVerticalOffset != tt.want {
+			t.Fatalf("%s: offset = %d, err = %v", tt.json, c.SubtitleVerticalOffset, err)
+		}
+	}
+	if _, err := Parse(settings.Section{Data: []byte(`{"subtitle_vertical_offset":"12"}`)}); err == nil {
+		t.Fatal("accepted a string instead of a signed integer")
+	}
+}

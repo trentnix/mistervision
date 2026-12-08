@@ -109,6 +109,18 @@ If the CRT clips titles or controls, add `safe_margin` to the existing `display`
 
 Omitted edges default to zero. Each horizontal edge accepts 0–64 and each vertical edge accepts 0–16. The margins apply to menus, captions drawn by MiSTerVision, and playback controls. Video, photos, and backgrounds keep their full frame. This works with the native analog framebuffer (`fb_terminal=2`) and the scaler. Only the scaler uses `vscale_border`.
 
+### Subtitle placement
+
+Set `subtitle_vertical_offset` in the `display` section of `settings.json` and restart MiSTerVision. A positive integer moves client-drawn subtitles and Live TV captions down in logical pixels. A negative integer moves them up. The default is `0`. MiSTerVision limits movement to the safe area and keeps captions above open playback controls. Server-burned subtitles follow the placement in the video frame.
+
+```json
+{
+  "display": {
+    "subtitle_vertical_offset": -8
+  }
+}
+```
+
 ### Native analog framebuffer (`fb_terminal=2`)
 
 Recent Main and Menu cores can display a CRT-sized Linux framebuffer through the native analog path with `fb_terminal=2`, `vga_scaler=0`, `direct_video=0`, and `forced_scandoubler=0`. This path differs from the scaler configuration above. MiSTerVision automatically enables native analog synchronization when those settings resolve in the active INI profile and the framebuffer is 640×240 or 640×288. HDMI, scaler output, and interlaced output retain their existing synchronization paths. No replacement Menu core or additional application setting is required.

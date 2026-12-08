@@ -77,17 +77,27 @@ func (c *Client) dvrs(ctx context.Context) ([]dvr, error) {
 // liveChannels reads enabled mappings and enriches them with optional guide and
 // tuner names. A missing guide still leaves numbered channels usable.
 func (c *Client) liveChannels(ctx context.Context) ([]media.Item, error) {
+	return c.tunerChannels(ctx, nil)
+}
+
+func (c *Client) tunerChannels(ctx context.Context, favorites <-chan channelFavoriteRanks) ([]media.Item, error) {
 	dvrs, err := c.dvrs(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var items []media.Item
 	seen := make(map[string]bool)
+	ranksByChannel := make(map[string]tunerFavorite)
 	for _, dvr := range dvrs {
 		if !validID(string(dvr.ID)) {
 			return nil, errors.New("invalid Plex DVR ID")
 		}
 		guide := c.channelGuide(ctx, dvr.Lineup)
+		provider := dvr.EPGIdentifier
+		if provider == "" {
+			provider = "tv.plex.provider.epg"
+		}
+		source := "server://" + c.Session.ServerID + "/" + provider
 		for _, device := range dvr.Devices {
 			if device.State == "disabled" {
 				continue
@@ -131,14 +141,30 @@ func (c *Client) liveChannels(ctx context.Context) ([]media.Item, error) {
 					item.ImageTags["Primary"] = detail.Thumb
 				}
 				items = append(items, item)
+				if favorites != nil {
+					ranksByChannel[id] = tunerFavorite{source: source, channel: key}
+				}
 			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	var ranks channelFavoriteRanks
+	if favorites != nil {
+		select {
+		case ranks = <-favorites:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	// Natural order keeps 2.2 before 2.10 without assuming all identifiers are numeric.
-	slices.SortStableFunc(items, func(a, b media.Item) int { return compareChannelNumbers(a.Number, b.Number) })
+	slices.SortStableFunc(items, func(a, b media.Item) int {
+		if rank := ranks.compare(ranksByChannel[a.ID], ranksByChannel[b.ID]); rank != 0 {
+			return rank
+		}
+		return compareChannelNumbers(a.Number, b.Number)
+	})
 	return items, nil
 }
 
@@ -179,7 +205,17 @@ func (c *Client) deviceChannels(ctx context.Context, id string) map[string]devic
 	return result
 }
 
-// channelPage applies shared paging limits to the deduplicated lineup.
+// LiveChannels returns the complete tuner lineup ordered by profile favorites
+// and channel number. A single snapshot keeps offsets stable while browsing.
+func (c *Client) LiveChannels(ctx context.Context) ([]media.Item, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	favorites := make(chan channelFavoriteRanks, 1)
+	go func() { favorites <- c.favoriteChannels(ctx) }()
+	return c.tunerChannels(ctx, favorites)
+}
+
+// channelPage serves ordinary catalog queries in channel-number order.
 func (c *Client) channelPage(ctx context.Context, start, limit int) (media.Page, error) {
 	items, err := c.liveChannels(ctx)
 	if err != nil {

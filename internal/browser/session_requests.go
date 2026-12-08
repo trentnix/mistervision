@@ -28,9 +28,11 @@ func (s *browserSession) send(work context.Context, r workerResult) {
 // authenticate resets browser state and delegates connection work. The
 // connection manager rejects results from superseded attempts.
 func (s *browserSession) authenticate() {
-	s.musicJump.reset()
+	s.seekPreview.reset()
+	s.listJump.reset()
 	s.resetMusicGenres()
 	s.segments.close()
+	s.chapters.reset()
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
@@ -71,15 +73,28 @@ func (s *browserSession) load(req *Request) {
 	work, stop := context.WithCancel(s.ctx)
 	s.requests.cancel = stop
 	client, generation := s.client, s.connection.generation
+	lineup := s.model.Current().channelLineup
 	go func() {
-		var p media.Page
-		var err error
-		if req.Location.Kind == "views" {
-			p, err = client.Libraries(work)
-		} else {
-			p, err = client.List(work, req.Location, req.Start, PageSize)
+		result := pageResult{connectionGeneration: generation, request: *req}
+		channels, hasLineup := client.(media.LiveChannelCatalog)
+		switch {
+		case req.Location.Kind == "views":
+			result.page, result.err = client.Libraries(work)
+		case req.Location.Kind == "livetv" && hasLineup:
+			if lineup == nil {
+				result.channelLineup, result.err = channels.LiveChannels(work)
+				lineup = result.channelLineup
+			}
+			if result.err == nil {
+				total := len(lineup)
+				start := min(max(0, req.Start), total)
+				end := min(start+PageSize, total)
+				result.page = media.Page{Items: lineup[start:end:end], TotalRecordCount: &total}
+			}
+		default:
+			result.page, result.err = client.List(work, req.Location, req.Start, PageSize)
 		}
-		s.send(work, pageResult{connectionGeneration: generation, request: *req, page: p, err: err})
+		s.send(work, result)
 	}()
 }
 
@@ -185,8 +200,15 @@ func (s *browserSession) handlePage(r pageResult) bool {
 	if r.request.Location.Kind == "views" && r.err == nil {
 		r.page = s.homeLibraries(r.page)
 	}
+	previous := *s.model.Current()
 	if !s.model.Apply(r.request, r.page, r.err) {
 		return false
+	}
+	if r.err == nil {
+		if r.channelLineup != nil {
+			s.model.Current().channelLineup = r.channelLineup
+		}
+		s.listJump.checkPage(&previous, s.model.Current())
 	}
 	// Record accepted pages after applying them, so request completion can be
 	// distinguished from a screen that is ready for navigation. Escape and

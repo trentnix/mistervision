@@ -49,7 +49,7 @@ func TestControlLabelsReachSharedVideoRenderer(t *testing.T) {
 	s := Scene{Video: true, Playback: p, Now: time.Unix(100, 0), Controls: control.KeyboardLabels()}
 	r := NewRenderer()
 	keyboard := append([]byte(nil), r.Render(640, 240, s).Overlay...)
-	expected := renderVideoOverlayOn(ui.NewOverlay(640, 240), p, s.Now, s.Controls, &caption.Renderer{})
+	expected := renderVideoOverlayOn(ui.NewOverlay(640, 240), p, s.Now, s.Controls, &caption.Renderer{}, 0)
 	if !bytes.Equal(keyboard, expected) {
 		t.Fatal("scene labels did not reach video overlay")
 	}
@@ -77,6 +77,25 @@ func TestVideoHintsPutContextBeforeTransport(t *testing.T) {
 				t.Fatalf("video hints = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestVideoTransportHintsWrapTogether(t *testing.T) {
+	const width = 640
+	p := PlaybackPresentation{Seekable: true, TracksAvailable: true, ChapterAction: control.MusicBrowse}
+	want := []controlHint{{"A", "Stop"}, {"B", "Pause"}}
+	rows := videoControlRows(width, nil, p)
+	if len(rows) != 2 || !slices.Equal(rows[1], want) {
+		t.Fatalf("wrapped video controls = %v, want %v on the second row", rows, want)
+	}
+	if !slices.Equal(slices.Concat(rows...), videoControlHints(nil, p)) {
+		t.Fatal("wrapping changed the hint order")
+	}
+
+	p.ChapterAction = ""
+	rows = videoControlRows(width, nil, p)
+	if len(rows) != 1 || !slices.Equal(rows[0], videoControlHints(nil, p)) {
+		t.Fatalf("video controls that fit should stay on one row: %v", rows)
 	}
 }
 
@@ -213,7 +232,7 @@ func TestTrackMenuAndSubtitlesUseSharedOverlay(t *testing.T) {
 		s := Scene{Video: true, Playback: p, Controls: control.KeyboardLabels(), Now: now}
 		renderer := NewRenderer()
 		frame := renderer.Render(640, height, s)
-		if !bytes.Equal(frame.Overlay, renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, s.Controls, &caption.Renderer{})) {
+		if !bytes.Equal(frame.Overlay, renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, s.Controls, &caption.Renderer{}, 0)) {
 			t.Fatal("track picker bypassed shared renderer")
 		}
 		if bytes.Equal(frame.Overlay, make([]byte, len(frame.Overlay))) {
@@ -233,6 +252,54 @@ func TestTrackMenuAndSubtitlesUseSharedOverlay(t *testing.T) {
 	}
 }
 
+func TestTrackMenuPreviewShowsArtworkWithoutPreviewText(t *testing.T) {
+	r := NewRenderer()
+	art := image.NewRGBA(image.Rect(0, 0, 16, 9))
+	for i := range art.Pix {
+		art.Pix[i] = 255
+	}
+	item := media.Item{Name: "First title", Overview: "First description", Type: "Movie"}
+	s := Scene{
+		Content:       Content{Detail: &item},
+		Artwork:       Artwork{Backdrop: art},
+		PreviewTracks: &TrackMenu{Tabs: []string{"Audio"}, Rows: []TrackRow{{Label: "English", Active: true}}},
+	}
+	before := bytes.Clone(r.Render(640, 240, s).UI)
+	item.Name, item.Overview = "Second title", "Second description"
+	if !bytes.Equal(before, r.Render(640, 240, s).UI) {
+		t.Fatal("preview text showed through the track picker")
+	}
+	s.Artwork.Backdrop = nil
+	if bytes.Equal(before, r.Render(640, 240, s).UI) {
+		t.Fatal("track picker hid the preview artwork")
+	}
+}
+
+func TestTrackMenuKeepsSharedFooter(t *testing.T) {
+	const width = 640
+	for _, height := range []int{240, 288} {
+		for _, delay := range []string{"", "Subtitle delay: +0.5s"} {
+			menu := &TrackMenu{Rows: []TrackRow{{Label: "English", Active: true}}, Delay: delay}
+			actual := renderVideoOverlay(width, height, PlaybackPresentation{Tracks: menu}, time.Time{})
+			expected := ui.NewOverlay(width, height)
+			hints := []controlHint{{"Left/Right", "Tabs"}}
+			if delay != "" {
+				hints = append(hints, controlHint{"LB", "Earlier"}, controlHint{"RB", "Later"})
+			}
+			hints = append(hints, controlHint{"A", "Back"}, controlHint{"B", "Apply"})
+			sy := safeY(width, height)
+			bottom := height - 8 - sy
+			controls := controlRows(width, hints)
+			top := controlsTop(bottom, controls)
+			expected.Shade(12, top, width-24, height-sy+8-top, 225)
+			drawControls(expected, bottom, controls)
+			if offset := top * width * 4; !bytes.Equal(actual[offset:], expected.Pixels[offset:]) {
+				t.Fatalf("footer moved or changed at %d lines, delay %q", height, delay)
+			}
+		}
+	}
+}
+
 func TestViewTabsSharePanelBoundsAndOpacity(t *testing.T) {
 	now := time.Unix(100, 0)
 	p := PlaybackPresentation{Tracks: &TrackMenu{Rows: []TrackRow{{Index: -1, Label: "Off", Active: true}, {Index: 1, Label: "English"}}}}
@@ -240,20 +307,20 @@ func TestViewTabsSharePanelBoundsAndOpacity(t *testing.T) {
 		var want []byte
 		for tab := 0; tab < 3; tab++ {
 			p.Tracks.Tab = tab
-			frame := renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, control.KeyboardLabels(), &caption.Renderer{})
-			// At x=13 only the panel background is drawn, so this column captures
-			// both its vertical extent and opacity independently of the tab's text.
+			frame := renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, control.KeyboardLabels(), &caption.Renderer{}, 0)
+			// At the panel's left edge, the alpha channel captures its
+			// extent and opacity independently of the rows and tabs.
 			column := make([]byte, height)
 			for y := 0; y < height; y++ {
-				column[y] = frame[(y*640+13)*4+3]
+				column[y] = frame[(y*640+60)*4+3]
 			}
 			if tab == 0 {
 				want = column
 			} else if !bytes.Equal(column, want) {
 				t.Fatal("View tabs use different panel bounds or opacity")
 			}
-			if frame[((height/4)*640+13)*4+3] != 225 {
-				t.Fatal("panel no longer covers the full View area")
+			if column[height/2] != 225 || frame[((height/2)*640+24)*4+3] != 0 {
+				t.Fatal("track picker did not leave space around its translucent panel")
 			}
 		}
 	}
@@ -291,6 +358,57 @@ func TestCaptionSurvivesControlsAndClears(t *testing.T) {
 			if value != 0 {
 				t.Fatal("caption left stale pixels after clearing")
 			}
+		}
+	}
+}
+
+func TestSubtitleVerticalOffsetRespectsSafeMarginAndControls(t *testing.T) {
+	const w = 640
+	const text = "First line\nSecond line\nThird line"
+	for _, h := range []int{240, 480} {
+		r := NewRenderer()
+		r.SafeMargin = ui.Insets{Top: 6, Bottom: 8}
+		s := Scene{Video: true}
+		rows := func(offset int, controls bool) (top, bottom int) {
+			r.SubtitleVerticalOffset = offset
+			s.Playback.ControlsVisible = controls
+			s.Playback.Subtitle = ""
+			clearFrame := bytes.Clone(r.Render(w, h, s).Overlay)
+			s.Playback.Subtitle = text
+			frame := r.Render(w, h, s).Overlay
+			top = h
+			for y := range h {
+				start, end := y*w*4, (y+1)*w*4
+				if !bytes.Equal(frame[start:end], clearFrame[start:end]) {
+					top = min(top, y)
+					bottom = y + 1
+				}
+			}
+			if bottom <= top {
+				t.Fatalf("subtitle missing at height %d with offset %d and controls %v", h, offset, controls)
+			}
+			return top, bottom
+		}
+		top, bottom := rows(0, false)
+		for _, offset := range []int{-8, 8} {
+			a, b := rows(offset, false)
+			if a != top+offset || b != bottom+offset {
+				t.Fatalf("offset %d at height %d moved rows %d..%d to %d..%d", offset, h, top, bottom, a, b)
+			}
+		}
+		a, b := rows(-1000, false)
+		if a < r.SafeMargin.Top || b-a != bottom-top {
+			t.Fatalf("large negative offset clipped the caption at height %d", h)
+		}
+		a, b = rows(1000, false)
+		if b > h-r.SafeMargin.Bottom-8 || b-a != bottom-top {
+			t.Fatalf("large positive offset clipped the caption at height %d", h)
+		}
+		a, b = rows(1000, true)
+		viewportHeight := h - r.SafeMargin.Top - r.SafeMargin.Bottom
+		menuTop := h - r.SafeMargin.Bottom - safeY(w, viewportHeight) - 8 - 46
+		if b > menuTop-2 || b-a != bottom-top {
+			t.Fatalf("caption overlapped the controls at height %d", h)
 		}
 	}
 }
@@ -522,4 +640,34 @@ func footerBadgePositions(frame []byte, start, width int) []image.Point {
 		}
 	}
 	return positions
+}
+
+func TestAlbumPlaybackFooterIdentifiesPlayingOccurrenceAndKeepsItsWidth(t *testing.T) {
+	playingRow := 5
+	s := Scene{
+		AlbumListening: true, OptionsAvailable: true, NowPlayingID: "song", NowPlayingRow: &playingRow,
+		Content: Content{Start: playingRow, Page: media.Page{Items: []media.Item{
+			{ID: "song", Type: "Audio", Name: "First occurrence"},
+			{ID: "song", Type: "Audio", Name: "Second occurrence"},
+		}}},
+	}
+	for _, width := range []int{640, 320} {
+		s.Content.Selected = 0
+		current := s.listControls(width)
+		s.Content.Selected = 1
+		other := s.listControls(width)
+		if len(current) != len(other) {
+			t.Fatal("focus changed the footer row count")
+		}
+		row := len(current) - 1
+		last := len(current[row]) - 1
+		currentHint, otherHint := current[row][last], other[row][last]
+		if currentHint != (controlHint{"B", returnToPlayer}) || otherHint != (controlHint{"B", "Play"}) {
+			t.Fatalf("wrong album action for repeated song: %+v / %+v", currentHint, otherHint)
+		}
+		widths := s.footerControlWidths()
+		if widths.hintWidth(currentHint) != widths.hintWidth(otherHint) {
+			t.Fatal("focus changed the footer hint width")
+		}
+	}
 }

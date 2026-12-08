@@ -37,6 +37,8 @@ type MusicArtRef struct {
 type Item struct {
 	// LibraryCount is a cached home-list total. Nil means unavailable.
 	LibraryCount *int `json:"-"`
+	// Edition is the provider-supplied label for this specific catalog entry.
+	Edition string `json:"-"`
 	// CountType identifies a provider-specific count unit, such as MusicArtist.
 	CountType                                      string `json:"-"`
 	ID                                             string `json:"Id"`
@@ -69,6 +71,18 @@ type Item struct {
 		PlaybackPositionTicks int64
 	}
 }
+
+// BrowseName identifies a row before presentation adds decorations such as year
+// or channel number. Continue Watching identifies episodes by series first.
+func (i Item) BrowseName() string {
+	if i.ContinueAction != "" && i.Type == "Episode" && i.SeriesName != "" {
+		return i.SeriesName + " - " + i.Name
+	}
+	return i.Name
+}
+
+// BrowsePageSize is the batch size used to browse paged catalogs.
+const BrowsePageSize = 64
 
 // Page is an item listing. A nil TotalRecordCount means the server omitted the
 // total. A pointer to zero represents a known empty result.

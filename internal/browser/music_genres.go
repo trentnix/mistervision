@@ -98,7 +98,7 @@ func (s *browserSession) musicGenreBinding() control.Action {
 func (s *browserSession) openMusicGenres() {
 	v := s.model.Current()
 	s.requests.cancel()
-	s.musicJump.clear()
+	s.listJump.clear()
 	var page media.Page
 	if s.musicGenres != nil && s.musicGenres.library == v.Location.ParentID {
 		page = s.musicGenres.page

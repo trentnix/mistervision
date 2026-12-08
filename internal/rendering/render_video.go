@@ -1,6 +1,7 @@
 package rendering
 
 import (
+	"image"
 	"time"
 
 	"mistervision/internal/caption"
@@ -25,10 +26,10 @@ func (p *screenPainter) videoBackdrop() {
 // renderVideoOverlay returns straight-alpha BGRA pixels independent of the
 // decoder and display that will present them.
 func renderVideoOverlay(w, h int, p PlaybackPresentation, now time.Time) []byte {
-	return renderVideoOverlayOn(ui.NewOverlay(w, h), p, now, nil, &caption.Renderer{})
+	return renderVideoOverlayOn(ui.NewOverlay(w, h), p, now, nil, &caption.Renderer{}, 0)
 }
 
-func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, labels control.Labels, captions *caption.Renderer) []byte {
+func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, labels control.Labels, captions *caption.Renderer, subtitleOffset int) []byte {
 	w, h := c.Width, c.Height
 	if c.Typeface == nil {
 		cache := &sceneCache{}
@@ -36,6 +37,13 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	}
 	if p.Tracks != nil {
 		drawTrackMenu(c, p.Tracks, labels)
+		return c.Pixels
+	}
+	if p.Chapters != nil {
+		top := drawChapters(c, p.Chapters, labels)
+		if p.WaitLabel != "" {
+			drawVideoWait(c, p, now, top)
+		}
 		return c.Pixels
 	}
 	if p.Notice != "" {
@@ -48,47 +56,24 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	}
 	drawTransportIndicator(c, p.Transport, p.TransportOpacity, indicatorTop)
 	if !p.ControlsVisible {
-		drawSubtitle(c, captions, p.Subtitle, h-safeY(w, h)-8)
-	}
-	seeking := p.ShowDestination
-	if label := p.WaitLabel; !p.ControlsVisible && (label != "" || seeking) {
-		// Emphasize status text without changing captions or playback controls.
-		status := *c
-		if face, ok := c.Typeface.(*browsingTypeface); ok {
-			larger := *face
-			larger.bodyHeight = 9
-			larger.bold = true
-			status.Typeface = &larger
-		}
-		// Match the display's 4:3 shape after logical CRT pixels are stretched.
-		boxWidth := 140
-		boxHeight := (boxWidth*h + w/2) / w
-		drawRoundedOverlay(c, (w-boxWidth)/2, (h-boxHeight)/2, boxWidth, boxHeight)
-		if seeking {
-			center(&status, h/2-12, "Seek to", 0xffffff, 1)
-			center(&status, h/2+5, runtime(p.DestinationTicks), 0xffffff, 1)
-			return c.Pixels
-		}
-		center(&status, h/2-12, label, 0xffffff, 1)
-		// Reduce in int64 before narrowing: MiSTer uses a 32-bit int.
-		step := int((now.UnixMilli() / 150) % 8)
-		for i := 0; i < 8; i++ {
-			color := uint32(0x505050)
-			if i == step {
-				color = titleColor
-			}
-			c.Rect(w/2-46+i*12, h/2+5, 8, 4, color)
-		}
+		drawSubtitle(c, captions, p.Subtitle, h-safeY(w, h)-8, h-8, subtitleOffset)
 	}
 	if !p.ControlsVisible {
+		if p.WaitLabel != "" || p.ShowDestination {
+			drawVideoWait(c, p, now, h)
+		}
 		return c.Pixels
 	}
 	sy := safeY(w, h)
 	bottom := h - 8 - sy
-	rows := controlRows(w, videoControlHints(labels, p))
+	rows := videoControlRows(w, labels, p)
 	extra := max(0, len(rows)-1) * controlRowHeight
-	drawSubtitle(c, captions, p.Subtitle, bottom-50-extra)
-	c.Shade(0, bottom-46-extra, w, h-bottom+46+extra, 210)
+	menuTop := bottom - 46 - extra
+	if p.ShowDestination && p.SeekThumbnail != nil {
+		drawControlsThumbnail(c, p.SeekThumbnail, menuTop)
+	}
+	drawSubtitle(c, captions, p.Subtitle, menuTop-4, menuTop-2, subtitleOffset)
+	c.Shade(0, menuTop, w, h-menuTop, 210)
 	center(c, bottom-36-extra, truncate(p.Title, w-48, 1), titleColor, 1)
 	label := runtime(p.PositionTicks)
 	if p.HasDestination {
@@ -109,6 +94,123 @@ func renderVideoOverlayOn(c *ui.Canvas, p PlaybackPresentation, now time.Time, l
 	return c.Pixels
 }
 
+// drawVideoWait draws the same playback status with or without the chapter strip.
+func drawVideoWait(c *ui.Canvas, p PlaybackPresentation, now time.Time, bottom int) {
+	status := *c
+	if face, ok := c.Typeface.(*browsingTypeface); ok {
+		larger := *face
+		larger.bodyHeight = 9
+		larger.bold = true
+		status.Typeface = &larger
+	}
+	// Match the display's 4:3 shape after logical CRT pixels are stretched.
+	const boxWidth = 140
+	w, h := c.Width, c.Height
+	boxHeight := (boxWidth*h + w/2) / w
+	top := 0
+	if bottom < h {
+		top = safeY(w, h) + 4
+		boxHeight = min(boxHeight, bottom-top-4)
+	}
+	centerY := (top + bottom) / 2
+	if p.ShowDestination {
+		drawSeekCard(&status, p, now, centerY-13)
+		return
+	}
+	drawRoundedOverlay(c, (w-boxWidth)/2, (top+bottom-boxHeight)/2, boxWidth, boxHeight)
+	center(&status, centerY-12, p.WaitLabel, 0xffffff, 1)
+	drawWaitProgress(c, now, centerY+5)
+}
+
+func drawWaitProgress(c *ui.Canvas, now time.Time, y int) {
+	// Reduce in int64 before narrowing: MiSTer uses a 32-bit int.
+	step := int((now.UnixMilli() / 150) % 8)
+	for i := range 8 {
+		color := uint32(0x505050)
+		if i == step {
+			color = titleColor
+		}
+		c.Rect(c.Width/2-46+i*12, y, 8, 4, color)
+	}
+}
+
+// drawSeekCard anchors the readout and extends the same panel upward when a
+// thumbnail arrives. The status and time stay on one line below the picture.
+func drawSeekCard(c *ui.Canvas, p PlaybackPresentation, now time.Time, readoutTop int) {
+	const inset, readoutHeight = 7, 34
+	label := p.WaitLabel
+	if label == "" {
+		label = "Seek to"
+	}
+	timeText := runtime(p.DestinationTicks)
+	clock := *c
+	if face, ok := c.Typeface.(*browsingTypeface); ok {
+		larger := *face
+		larger.bodyHeight = 13
+		clock.Typeface = &larger
+	}
+	timeWidth := clock.MeasureText(timeText, 1)
+	// Reserve room for both handoff labels so the card stays put when they change.
+	labelWidth := max(c.MeasureText(label, 1), c.MeasureText("Seeking...", 1), c.MeasureText("Loading...", 1))
+	width := min(c.Width-2*inset, max(184, labelWidth+timeWidth+5*inset))
+	x := (c.Width - width) / 2
+	imageWidth := width - 2*inset
+	imageHeight := seekImageHeight(c, p.SeekThumbnail, imageWidth, min(c.Height/4, readoutTop-inset))
+	top := readoutTop
+	if imageHeight > 0 {
+		top -= imageHeight + inset
+	}
+	drawRoundedOverlay(c, x, top, width, readoutTop+readoutHeight-top)
+	if imageHeight > 0 {
+		drawSeekImage(c, p.SeekThumbnail, x+inset, top+inset, imageWidth, imageHeight)
+	}
+
+	edge := x + width - 2*inset
+	timeX := edge - timeWidth
+	c.Text(x+2*inset, readoutTop+11, label, dimColor, timeX-inset)
+	clock.Text(timeX, readoutTop+8, timeText, 0xffffff, edge)
+
+	if p.WaitLabel != "" {
+		left, trackWidth := x+2*inset, width-4*inset
+		y := readoutTop + 26
+		c.Rect(left, y, trackWidth, 2, 0x555555)
+		dash := min(17, trackWidth)
+		step := int((now.UnixMilli() / 110) % 8)
+		c.Rect(left+step*(trackWidth-dash)/7, y, dash, 2, titleColor)
+	}
+}
+
+// drawControlsThumbnail docks the picture above the open control panel.
+func drawControlsThumbnail(c *ui.Canvas, thumbnail *image.RGBA, bottom int) {
+	const inset = 4
+	width := min(98, c.Width/4)
+	height := seekImageHeight(c, thumbnail, width, c.Height/6)
+	if height <= 0 {
+		return
+	}
+	x, y := c.Width-width-24, bottom-height-inset
+	c.Shade(x-inset, y-inset, width+2*inset, height+2*inset, 210)
+	drawSeekImage(c, thumbnail, x, y, width, height)
+}
+
+func seekImageHeight(c *ui.Canvas, im *image.RGBA, width, limit int) int {
+	if im == nil || im.Bounds().Empty() || width <= 0 || limit <= 0 {
+		return 0
+	}
+	size := im.Bounds().Size()
+	return min(limit, max(1, width*size.Y*c.Height*4/(size.X*c.Width*3)))
+}
+
+func drawSeekImage(c *ui.Canvas, im *image.RGBA, x, y, w, h int) {
+	// Blit preserves the canvas alpha, so give the thumbnail an opaque backing.
+	c.Rect(x, y, w, h, 0)
+	c.Image(im, x, y, w, h)
+}
+
+func videoControlRows(width int, labels control.Labels, p PlaybackPresentation) [][]controlHint {
+	return controlRowsWithTrailingPair(width, videoControlHints(labels, p))
+}
+
 // videoControlHints places contextual playback actions before Stop and Play/Pause.
 func videoControlHints(labels control.Labels, p PlaybackPresentation) []controlHint {
 	var hints []controlHint
@@ -120,6 +222,9 @@ func videoControlHints(labels control.Labels, p PlaybackPresentation) []controlH
 	}
 	if p.TracksAvailable {
 		hints = append(hints, hint(labels, control.Select, "Options"))
+	}
+	if p.ChapterAction != "" {
+		hints = append(hints, hint(labels, p.ChapterAction, "Chapters"))
 	}
 	return append(hints, hint(labels, control.Back, "Stop"), playPauseHint(labels, p.Paused))
 }

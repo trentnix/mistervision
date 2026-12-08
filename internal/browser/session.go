@@ -20,8 +20,11 @@ import (
 type browserSession struct {
 	confirmExit      bool // Global confirmation survives asynchronous navigation changes.
 	seekInput        seekRepeat
+	seekPreview      seekPreviewState
 	segments         segmentRequest
+	chapters         chapterPicker
 	postPlay         postPlay
+	preview          previewTrackPicker
 	options          itemOptions
 	watched          watchedChange
 	update           updateWork
@@ -49,7 +52,7 @@ type browserSession struct {
 	selection        selectionState
 	media            mediaNavigation
 	music            musicPresentation
-	musicJump        musicJump
+	listJump         listJump
 	musicGenres      *musicGenreLoad
 	events           chan workerResult
 	controller       *PlaybackController
@@ -79,8 +82,8 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 		media:      mediaNavigation{cancel: func() {}},
 	}
 	s.driver = playbackDriver{feedback: feedback, ctx: ctx, config: player, output: output, events: make(chan PlaybackEvent, 16)}
-	s.controller = newPlaybackController(func(item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions) playbackProcess {
-		return s.driver.launch(s.client, item, offset, gate, prepared, tracks)
+	s.controller = newPlaybackController(func(request playback.Request) playbackProcess {
+		return s.driver.launch(s.client, request)
 	})
 	s.setVisibleRows()
 	s.about.Build = config.Build
@@ -110,12 +113,14 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 // close runs after the application context is canceled, so decoder callbacks
 // cannot block shutdown while the event loop is no longer receiving results.
 func (s *browserSession) close() {
-	s.musicJump.reset()
+	s.listJump.reset()
 	s.resetMusicGenres()
 	s.segments.close()
+	s.chapters.reset()
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
+	s.preview.reset()
 	s.ticker.Stop()
 	s.guide.reset()
 	s.counts.reset()

@@ -31,24 +31,21 @@ func (d *playbackDriver) send(event PlaybackEvent) {
 	}
 }
 
-func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *int64, gate <-chan struct{}, prepared bool, tracks playback.TrackOptions) playbackProcess {
+func (d *playbackDriver) launch(client media.Playback, request playback.Request) playbackProcess {
 	d.sequence++
 	id := d.sequence
 	ctx, stop := context.WithCancel(d.ctx)
 	finished := make(chan struct{})
 	cleanup := make(chan struct{})
 	controls := make(chan playback.Control, 16)
-	request := playback.Request{
-		Item: item, StartTicks: offset, Start: gate,
-		AsyncCleanup: cleanup, Controls: controls,
-	}
-	if item.Type == "Audio" {
+	request.AsyncCleanup, request.Controls = cleanup, controls
+	if request.Item.Type == "Audio" {
 		request.Callbacks.AudioDuration = func(ticks int64) {
 			d.send(PlaybackEvent{Kind: PlaybackAudioDuration, ID: id, Ticks: ticks})
 		}
 	}
 	var nextAudio chan playback.AudioEntry
-	if _, ok := d.config.AudioDecoder.(player.AudioContinuation); ok && item.Type == "Audio" {
+	if _, ok := d.config.AudioDecoder.(player.AudioContinuation); ok && request.Item.Type == "Audio" {
 		nextAudio = make(chan playback.AudioEntry, 1)
 		request.NextAudio = nextAudio
 		request.Callbacks.AudioChanged = func(key string, item media.Item) {
@@ -61,11 +58,6 @@ func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *
 		default:
 		}
 	}
-	// New playback restores per-item choices. Replacements carry the current
-	// controller choices so seeking never reloads an older saved selection.
-	if prepared {
-		request.Tracks = &tracks
-	}
 	request.Callbacks.Caption = func(text string) {
 		d.send(PlaybackEvent{Kind: PlaybackCaption, ID: id, Caption: text})
 	}
@@ -73,6 +65,12 @@ func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *
 		d.send(PlaybackEvent{Kind: PlaybackPicture, ID: id, Picture: result})
 	}
 	request.Callbacks.TrackInfo = func(info playback.VideoTracks) { d.send(PlaybackEvent{Kind: PlaybackTrackInfo, ID: id, Tracks: info}) }
+	// Replacements already have their destination from the seek controller.
+	if request.Start == nil {
+		request.Callbacks.VideoTarget = func(sourceID string, ticks int64) {
+			d.send(PlaybackEvent{Kind: PlaybackVideoTarget, ID: id, SourceID: sourceID, Ticks: ticks})
+		}
+	}
 	request.Callbacks.Subtitle = func(result playback.SubtitleResult) {
 		d.send(PlaybackEvent{Kind: PlaybackSubtitle, ID: id, Subtitle: result})
 	}
@@ -87,7 +85,7 @@ func (d *playbackDriver) launch(client media.Playback, item media.Item, offset *
 	request.Callbacks.Paused = func(paused bool) { d.send(PlaybackEvent{Kind: PlaybackPaused, ID: id, Value: paused}) }
 	request.Callbacks.Buffering = func(waiting bool) { d.send(PlaybackEvent{Kind: PlaybackBuffering, ID: id, Value: waiting}) }
 	request.Callbacks.VideoStarted = func() { d.send(PlaybackEvent{Kind: PlaybackVideoStarted, ID: id}) }
-	if prepared {
+	if request.Start != nil {
 		request.Callbacks.Ready = func() { d.send(PlaybackEvent{Kind: PlaybackPrepared, ID: id}) }
 	}
 	request.Callbacks.Position = func(ticks int64) {

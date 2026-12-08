@@ -77,11 +77,21 @@ Movie and episode lists show watched status beneath the title, for example `150 
 
 Details show available artwork, overview, year, rating, runtime, and resume/watched state. Open starts or resumes video. SELECT/Tab restarts an unwatched resumable video from the beginning. See [playback controls](GO_PLAYBACK.md#playback-controls).
 
-On a movie or episode preview, X on the controller or O on the keyboard directly marks the item watched or unwatched. The button hint names the action. Saving and completion appear inline on the preview without a menu or popup. The change applies to the signed-in user and clears the saved resume position. The preview and retained list update after the server accepts the change, and Continue Watching refreshes. This action waits for any final playback report to finish. It does not mark whole seasons or libraries.
+On a movie or episode preview, Down marks the item watched or unwatched. The button hint names the action. Saving and completion appear inline on the preview without a menu or popup. The change applies to the signed-in user and clears the saved resume position. The preview and retained list update after the server accepts the change, and Continue Watching refreshes. This action waits for any final playback report to finish. It does not mark whole seasons or libraries.
 
 Interface text and subtitles share a broad Unicode font set. Navigation hints and the clock retain the bitmap font and its more limited fallback. See [text coverage](GO_RENDERING.md#text-coverage). Search is not implemented.
 
+### Jump by letter
+
+On MiSTer, tap Left or Right to page through a list. Hold either direction for about two seconds to show the letter picker. Keep holding to move through the initials present in the list. Release to select the first item for the displayed initial. This works across Plex and Jellyfin libraries, including movies, shows, music, and playlists. The list keeps its existing order.
+
+### Editions
+
+If an entry has an edition name, MiSTerVision shows it under the title in the list and in the preview metadata. Plex supplies the edition name directly. For separate Jellyfin entries, MiSTerVision can read an explicit `{edition-…}` tag from the filename or its parent folder.
+
 ## Live TV listings
+
+Favorite tuner channels appear first for the active profile. Jellyfin uses its favorite and liked-channel order. Plex reads the profile's favorites from Plex and matches them to this server's tuner lineup. The other channels keep their usual number order. Plex refreshes the order when you reopen Live TV. If Plex cannot refresh favorites, it uses the last order it received or falls back to channel numbers.
 
 Channel lists show the current program beneath each channel when guide data is available. The selected channel's side panel shows its logo when available, followed by the current and next programs with time ranges in the device's local time zone. The panel stays blank when no listings are available. Selecting a channel starts playback immediately. Back returns to the channel list.
 

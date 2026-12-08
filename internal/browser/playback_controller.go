@@ -51,14 +51,15 @@ func newPlaybackController(launch playbackLaunch) *PlaybackController {
 	return &PlaybackController{launch: launch}
 }
 
-// Start begins a new item after the preceding item has finished. A nil offset
-// resumes from server's saved position. A pointer to zero requests a restart.
-func (c *PlaybackController) Start(item media.Item, offset *int64, paused bool, now time.Time) {
+// Start begins a new item after the preceding item has finished. The request
+// supplies the item, optional start position, and any initial track choices.
+func (c *PlaybackController) Start(request playback.Request, paused bool, now time.Time) {
+	item := request.Item
 	// Reopening immediately must not read the old server resume position while
 	// the preceding Stop is still saving the position we already know locally.
-	if offset == nil && item.ID == c.item.ID && c.stoppedByUser && !c.cleanupComplete && c.state.ProgressSeen && item.Type != "Audio" && !media.IsLive(item) {
+	if request.StartTicks == nil && item.ID == c.item.ID && c.stoppedByUser && !c.cleanupComplete && c.state.ProgressSeen && item.Type != "Audio" && !media.IsLive(item) {
 		resume := c.state.PositionTicks
-		offset = &resume
+		request.StartTicks = &resume
 	}
 	c.tracks = playback.VideoTracks{TrackOptions: playback.TrackOptions{Selection: media.TrackSelection{AudioIndex: -1, SubtitleIndex: -1}}}
 	c.trackOptions = c.tracks.TrackOptions
@@ -82,7 +83,7 @@ func (c *PlaybackController) Start(item media.Item, offset *int64, paused bool, 
 		PlayingVideo: item.Type != "Audio",
 		LastAdvance:  now,
 	}
-	c.active = c.launch(item, offset, nil, false, c.trackOptions)
+	c.active = c.launch(request)
 	c.running = true
 }
 

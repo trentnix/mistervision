@@ -1,5 +1,11 @@
 package rendering
 
+import (
+	"image"
+
+	"mistervision/internal/input/control"
+)
+
 // TransportIndicator identifies the most recent explicit pause or resume action.
 type TransportIndicator uint8
 
@@ -17,6 +23,8 @@ type PlaybackPresentation struct {
 	QueueNavigation bool
 	TracksAvailable bool
 	Tracks          *TrackMenu
+	ChapterAction   control.Action
+	Chapters        *ChapterStrip
 	Subtitle        string
 	SkipLabel       string // Contextual manual skip action. Empty hides the prompt.
 	// Active remains true during a seek handoff. Audio identifies the media type,
@@ -35,7 +43,8 @@ type PlaybackPresentation struct {
 
 	DestinationTicks int64 // Absolute position, valid only when HasDestination is true.
 	HasDestination   bool
-	ShowDestination  bool // Two or more presses, while waiting for the seek deadline.
+	ShowDestination  bool        // A repeated seek is queued or playback is starting at an offset.
+	SeekThumbnail    *image.RGBA // Optional immutable image for DestinationTicks.
 	WaitLabel        string
 	Notice           string
 }

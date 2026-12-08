@@ -116,6 +116,7 @@ func runBrowser(ctx context.Context, d platform.Display, o launchOptions, trace 
 		rw, rh := platform.RasterSize(d)
 		renderer := rendering.NewRendererForRaster(rw, rh)
 		renderer.SafeMargin = config.SafeMargin
+		renderer.SubtitleVerticalOffset = o.subtitleVerticalOffset
 		if _, ok := d.(platform.FullRasterPresenter); ok {
 			renderer.SetDisplayAspect(o.displayAspect)
 		}

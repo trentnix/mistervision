@@ -98,11 +98,16 @@ func (c *Client) List(ctx context.Context, loc Location, start, limit int) (Page
 	case "livetv":
 		path = "/LiveTv/Channels"
 		q = url.Values{"userId": {c.Session.UserID}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(limit)}, "AddCurrentProgram": {"true"}, "EnableImages": {"true"}, "ImageTypeLimit": {"1"}, "EnableImageTypes": {"Primary"}}
+		q.Set("EnableFavoriteSorting", "true")
 	}
-	var p Page
-	if err := c.json(ctx, "GET", path, q, nil, &p); err != nil {
-		return p, err
+	if listMayContainEditions(loc) {
+		q.Set("Fields", q.Get("Fields")+",Path")
 	}
+	var response catalogPage
+	if err := c.json(ctx, "GET", path, q, nil, &response); err != nil {
+		return Page{}, err
+	}
+	p := response.page()
 	if p.Items == nil || (p.TotalRecordCount != nil && *p.TotalRecordCount < 0) {
 		return Page{}, errors.New("invalid Jellyfin item list")
 	}
@@ -136,12 +141,12 @@ func (c *Client) Details(ctx context.Context, id string) (Item, error) {
 }
 
 func (c *Client) details(ctx context.Context, id, extraFields string) (Item, error) {
-	var item Item
-	err := c.json(ctx, "GET", "/Items/"+url.PathEscape(id), url.Values{"userId": {c.Session.UserID}, "Fields": {"Overview,ProductionYear,RunTimeTicks,People,MediaStreams,CommunityRating" + extraFields}, "EnableUserData": {"true"}, "EnableImageTypes": {"Primary,Logo,Backdrop"}}, nil, &item)
-	if err == nil && item.ID != id {
+	var result catalogItem
+	err := c.json(ctx, "GET", "/Items/"+url.PathEscape(id), url.Values{"userId": {c.Session.UserID}, "Fields": {"Overview,ProductionYear,RunTimeTicks,People,MediaStreams,CommunityRating,Path" + extraFields}, "EnableUserData": {"true"}, "EnableImageTypes": {"Primary,Logo,Backdrop"}}, nil, &result)
+	if err == nil && result.ID != id {
 		err = errors.New("invalid item details")
 	}
-	return item, err
+	return result.item(), err
 }
 
 // collectionItemType selects types for library counts and mosaic sampling.

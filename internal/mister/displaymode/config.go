@@ -20,6 +20,8 @@ import (
 type Config struct {
 	// SafeMargin reserves additional UI space inside the full video frame.
 	SafeMargin ui.Insets `json:"safe_margin"`
+	// SubtitleVerticalOffset moves client-drawn captions by signed logical pixels.
+	SubtitleVerticalOffset int `json:"subtitle_vertical_offset"`
 	// Interlaced loads the supported standalone core for this application run.
 	Interlaced bool `json:"interlaced"`
 	// FullWidth240pVideo requests extra horizontal detail for recorded video on a 640×240 4:3 output. It defaults to true.

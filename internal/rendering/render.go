@@ -40,6 +40,12 @@ func renderSceneWithMusic(c *ui.Canvas, cache *sceneCache, s Scene, anim Animati
 		p.videoBackdrop()
 	case s.Audio && s.Content.Detail != nil:
 		p.music()
+	case s.Content.Detail != nil && s.PreviewChapters != nil:
+		p.previewBackdrop(p.height * 3 / 4)
+		drawChapters(c, s.PreviewChapters, s.Controls)
+	case s.Content.Detail != nil && s.PreviewTracks != nil:
+		p.previewBackdrop(p.height * 3 / 4)
+		drawTrackMenu(c, s.PreviewTracks, s.Controls)
 	default:
 		var controls [][]controlHint
 		switch {
@@ -52,8 +58,8 @@ func renderSceneWithMusic(c *ui.Canvas, cache *sceneCache, s Scene, anim Animati
 		}
 		p.footer(controls)
 	}
-	if s.MusicJumpLetter != "" {
-		p.musicJump(s.MusicJumpLetter)
+	if s.ListJumpLetter != "" {
+		p.listJump(s.ListJumpLetter)
 	}
 	if s.Options != nil {
 		p.options(s.Options)

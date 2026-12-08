@@ -59,7 +59,7 @@ func TestFailedDecoderLaunchReleasesSoundSuspension(t *testing.T) {
 	driver := playbackDriver{ctx: context.Background(), feedback: recorder, output: sessionTestOutput{},
 		config: playback.Config{VideoDecoder: ffplay.Decoder{Player: "/missing/misterfin-test-player"}},
 		events: make(chan PlaybackEvent, 16)}
-	process := driver.launch(&jellyfin.Client{}, media.Item{Type: "Movie"}, nil, nil, false, playback.TrackOptions{})
+	process := driver.launch(&jellyfin.Client{}, playback.Request{Item: media.Item{Type: "Movie"}})
 	select {
 	case <-process.done:
 	case <-time.After(time.Second):

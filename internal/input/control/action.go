@@ -15,7 +15,7 @@ const (
 	About Action = "about"
 	// Up moves selection upward.
 	Up Action = "up"
-	// Down moves selection downward.
+	// Down moves selection downward or toggles watched state on a video preview.
 	Down Action = "down"
 	// Previous moves left or to the previous browsing page.
 	Previous Action = "previous"
@@ -27,14 +27,18 @@ const (
 	Back Action = "back"
 	// Select invokes the secondary action shown by the current screen.
 	Select Action = "select"
-	// Options changes the music background, toggles watched state on a video
-	// preview, or skips the indicated segment during video playback.
+	// Options changes the music background, opens audio and subtitle choices on
+	// a video preview, or skips the indicated segment during video playback.
 	Options Action = "options"
 	// MusicBrowse switches artist and album views, plays the current album,
 	// or toggles track info during playback.
 	MusicBrowse Action = "music-browse"
 	// MusicTrackInfo toggles track info during music playback.
 	MusicTrackInfo Action = "music-track-info"
+	// PreviewTracks opens subtitle and audio choices before video playback.
+	PreviewTracks Action = "preview-tracks"
+	// Chapters opens the thumbnail strip when recorded video controls are visible.
+	Chapters Action = "chapters"
 	// MusicGenres opens the genre list from a music library.
 	MusicGenres Action = "music-genres"
 	// Retry retries the current request.
@@ -60,7 +64,7 @@ const (
 // ToggleControls is synthesized during playback. Repeats come from input readers.
 func (a Action) ValidBinding() bool {
 	switch a {
-	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicTrackInfo, MusicGenres, Retry, Quit,
+	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicTrackInfo, MusicGenres, PreviewTracks, Chapters, Retry, Quit,
 		TrackPrevious, TrackNext, SeekBackward, SeekForward:
 		return true
 	}

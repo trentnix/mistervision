@@ -55,7 +55,7 @@ func TestWatchedPreviewFeedbackStaysInline(t *testing.T) {
 				found := false
 				for _, row := range p.details() {
 					for _, h := range row {
-						if h.key == "X" && h.description == want {
+						if h.key == "Down" && h.description == want {
 							found = true
 						}
 					}

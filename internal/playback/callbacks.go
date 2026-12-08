@@ -14,6 +14,9 @@ type Callbacks struct {
 	AudioDuration func(int64)
 	// AudioChanged identifies a prepared queue occurrence that has begun playing.
 	AudioChanged func(string, media.Item)
+	// VideoTarget reports a recorded video's resolved file and nonzero start
+	// offset before requesting the stream.
+	VideoTarget func(sourceID string, startTicks int64)
 	// TrackInfo publishes source metadata before the decoder start gate.
 	TrackInfo func(VideoTracks)
 	// Subtitle reports completion of an asynchronous text selection.

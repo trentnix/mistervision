@@ -4,6 +4,7 @@ import (
 	"mistervision/internal/connection"
 	"mistervision/internal/media"
 	"mistervision/internal/musicviz"
+	"mistervision/internal/playback"
 )
 
 // workerResult is one completed outcome delivered to the browser event loop.
@@ -18,6 +19,7 @@ type pageResult struct {
 	connectionGeneration int // Authentication scope, independent of model navigation.
 	request              Request
 	page                 media.Page
+	channelLineup        []media.Item
 	err                  error
 }
 
@@ -41,6 +43,7 @@ func (r authResult) apply(s *browserSession) bool { return s.handleAuth(r) }
 type selectionResult struct {
 	generation int
 	update     selectionUpdate
+	tracks     *playback.VideoTracks
 }
 
 func (r selectionResult) apply(s *browserSession) bool { return s.handleSelection(r) }

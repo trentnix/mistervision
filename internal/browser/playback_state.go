@@ -8,6 +8,8 @@ import (
 	"mistervision/internal/rendering"
 )
 
+const videoSeekDelay = 500 * time.Millisecond
+
 // playbackState belongs exclusively to PlaybackController. Decoder events and
 // controller actions update it on the browser loop. Renderers receive snapshots.
 type playbackState struct {
@@ -16,11 +18,12 @@ type playbackState struct {
 
 	// SeekTarget is an absolute server position in 100-nanosecond ticks.
 	// A nil target means no seek is queued. The second press reveals the preview.
-	SeekTarget      *int64
-	SeekPresses     int
-	SwitchingTracks bool // A track handoff uses loading wording rather than seeking.
-	SeekInFlight    bool // Preparation or decoder handoff is in progress.
-	SeekDeadline    time.Time
+	SeekTarget         *int64
+	SeekPresses        int
+	SwitchingTracks    bool // A track handoff uses loading wording rather than seeking.
+	SeekInFlight       bool // Preparation or decoder handoff is in progress.
+	SeekDeadline       time.Time
+	loadingDestination *int64 // Resume offset or repeated seek destination during decoder startup.
 
 	PositionTicks  int64
 	ProgressSeen   bool      // The current decoder has reported its first position.
@@ -34,6 +37,14 @@ type playbackState struct {
 
 	ControlsUntil time.Time // Menu timeout outside a seek.
 	SeekControls  bool      // Keep the open menu through seek preparation and startup.
+}
+
+// seekDestination includes the saved or requested offset during decoder startup.
+func (m *playbackState) seekDestination() (target *int64, show bool) {
+	if m.SeekTarget != nil {
+		return m.SeekTarget, m.SeekPresses >= 2 && !m.SwitchingTracks
+	}
+	return m.loadingDestination, m.loadingDestination != nil
 }
 
 // showTransport acknowledges a user action independently of decoder pauses during a seek.
@@ -86,7 +97,7 @@ func (m *playbackState) seekVideo(item *media.Item, key control.Action, now time
 		target = min(target, max(int64(0), item.RunTimeTicks-10000000))
 	}
 	m.SeekTarget = &target
-	m.SeekDeadline = now.Add(500 * time.Millisecond)
+	m.SeekDeadline = now.Add(videoSeekDelay)
 	m.SeekPresses++
 }
 
@@ -98,6 +109,9 @@ func (m *playbackState) videoWaitLabel(now time.Time) string {
 			return "Loading..."
 		}
 		return "Seeking..."
+	}
+	if m.loadingDestination != nil {
+		return "Loading..."
 	}
 	if !m.PlayingVideo || m.Paused {
 		return ""

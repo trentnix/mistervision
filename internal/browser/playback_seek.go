@@ -71,7 +71,8 @@ func (c *PlaybackController) launchPendingSeek(target int64) {
 	c.pendingTarget = target
 	gate := make(chan struct{})
 	// The offset belongs to this request. Later retargets must not mutate it.
-	c.pending = c.launch(c.item, &target, gate, true, c.trackOptions)
+	tracks := c.trackOptions
+	c.pending = c.launch(playback.Request{Item: c.item, StartTicks: &target, Start: gate, Tracks: &tracks})
 	c.pending.gate = gate
 }
 
@@ -88,7 +89,11 @@ func (c *PlaybackController) activatePendingSeek(now time.Time) {
 	}
 	c.pending = playbackProcess{}
 	c.active.allowStart()
+	target, show := c.state.seekDestination()
 	c.clearSeek()
+	if show {
+		c.state.loadingDestination = target
+	}
 	c.state.SeekPresses = 0
 	c.state.Paused = false
 	c.state.PositionTicks = c.pendingTarget
@@ -104,6 +109,7 @@ func (c *PlaybackController) clearSeek() {
 	c.state.SwitchingTracks = false
 	c.state.SeekTarget = nil
 	c.state.SeekInFlight = false
+	c.state.loadingDestination = nil
 }
 
 // replacementFailed restores the latest user intent on the old decoder.
@@ -123,5 +129,15 @@ func (c *PlaybackController) replacementFailed(err error, now time.Time) {
 	}
 	if originalEnded {
 		c.finishVideo()
+	}
+}
+
+// jumpTo uses the regular video seek handoff without the repeated-press delay.
+func (c *PlaybackController) jumpTo(target int64, now time.Time) {
+	c.SeekTo(target, now)
+	if c.state.SeekTarget != nil {
+		c.state.SeekDeadline = now
+		c.state.SeekPresses = 1
+		c.Tick(now)
 	}
 }

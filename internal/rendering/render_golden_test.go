@@ -98,6 +98,7 @@ func TestRenderScreenPixels(t *testing.T) {
 				presentation.WaitLabel = "Loading..."
 				presentation.PositionTicks = 900000000
 				if name == "video-seek" {
+					presentation.WaitLabel = ""
 					target := int64(1200000000)
 					presentation.HasDestination = true
 					presentation.DestinationTicks = target

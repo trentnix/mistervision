@@ -3,7 +3,6 @@ package browser
 import (
 	"context"
 
-	"mistervision/internal/media"
 	"mistervision/internal/playback"
 )
 
@@ -40,15 +39,9 @@ func (p *playbackProcess) stopWithAsyncCleanup() {
 
 // playbackLaunch starts asynchronous work with a fresh command queue and returns
 // the process that owns it.
-// If prepare is true, the bridge reports PlaybackPrepared before waiting on gate.
+// For a gated request, the bridge reports PlaybackPrepared before waiting.
 // The controller owns gate closure. The bridge owns done closure and event IDs.
-type playbackLaunch func(
-	item media.Item,
-	offset *int64,
-	gate <-chan struct{},
-	prepare bool,
-	tracks playback.TrackOptions,
-) playbackProcess
+type playbackLaunch func(playback.Request) playbackProcess
 
 // allowStart transfers a prepared decoder from waiting to running. The controller
 // calls it once, after the previous decoder has reported completion.

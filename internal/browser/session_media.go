@@ -60,10 +60,17 @@ func (s *browserSession) navigateMedia(direction int) {
 }
 
 func (s *browserSession) startPlayback(startTicks *int64, paused bool) {
-	s.startItemPlayback(*s.model.Current().Detail, startTicks, paused)
+	s.startItemPlayback(playback.Request{Item: *s.model.Current().Detail, StartTicks: startTicks}, paused)
 }
 
-func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int64, paused bool) {
+func (s *browserSession) startPreviewPlayback(startTicks *int64) {
+	item := *s.model.Current().Detail
+	s.startItemPlayback(playback.Request{Item: item, StartTicks: startTicks, InitialTracks: s.previewTracks().initial()}, false)
+}
+
+func (s *browserSession) startItemPlayback(request playback.Request, paused bool) {
+	selected := request.Item
+	s.preview.reset()
 	if selected.Type != "Audio" || !(s.playbackQueue.active && s.options.playbackMenu()) {
 		s.options.close()
 	}
@@ -84,8 +91,10 @@ func (s *browserSession) startItemPlayback(selected media.Item, startTicks *int6
 	if selected.Type == "Audio" {
 		s.model.StartMusicQueue()
 	}
-	s.controller.Start(selected, startTicks, paused, time.Now())
+	s.controller.Start(request, paused, time.Now())
 	s.loadSegments(selected)
+	s.chapters.visible = false
+	s.loadChapters(&selected, request.StartTicks)
 	s.preparePostPlay(selected)
 	s.media.paused = false
 	s.prepareLocalQueue()
@@ -148,6 +157,7 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		return false
 	}
 	s.segments.close()
+	s.chapters.reset()
 	if !(s.playbackQueue.active && s.options.playbackMenu()) || completionErr != nil || s.controller.stoppedByUser {
 		s.options.close()
 	}

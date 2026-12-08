@@ -92,6 +92,13 @@ const (
 // titleRemotePlayback identifies failures while resolving or extending a remote queue.
 const titleRemotePlayback = "Remote playback"
 
+const (
+	messageLoadingPreviewTracks     = "Loading tracks..."
+	messagePreviewTracksUnavailable = "Could not load tracks. Go back and try again."
+	messagePreviewNoTrackChoices    = "This video has no alternate tracks."
+	messagePreviewTrackChoice       = "Choices apply when playback starts."
+)
+
 // Media options and explicit watched-state changes.
 const (
 	messageQueueLoading        = "Loading album or playlist..."

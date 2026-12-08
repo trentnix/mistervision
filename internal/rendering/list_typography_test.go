@@ -120,3 +120,41 @@ func TestListRowSpacingDoesNotDependOnDescenders(t *testing.T) {
 		})
 	}
 }
+
+func TestNowPlayingSharesSongTitleBaseline(t *testing.T) {
+	for _, size := range []struct{ height, rasterWidth, rasterHeight int }{
+		{240, 640, 240}, {288, 640, 288}, {240, 960, 720},
+	} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			const width = 640
+			r := NewRendererForRaster(size.rasterWidth, size.rasterHeight)
+			item := media.Item{ID: "song", Type: "Audio", RunTimeTicks: 900000000}
+			s := Scene{NowPlayingID: item.ID, Content: Content{Page: media.Page{Items: []media.Item{item}}}}
+			for _, name := range []string{"Heat", "Heat Hopping"} {
+				s.Content.Page.Items[0].Name = name
+				frame := r.Render(width, size.height, s)
+				p := screenPainter{canvas: r.canvas, cache: &r.cache, width: width, height: size.height}
+				const listWidth = width - 48 - listSideWidth - 10
+				marker := p.textImage("Now Playing", listWidth, 16, 1, titleColor, true)
+				// Compare the capital H in the title and N in the marker.
+				// Both have flat bottoms and neither has a descender.
+				glyphBottom := func(x int) int {
+					bottom := -1
+					for y := (safeY(width, size.height) + 21) * size.rasterHeight / size.height; y < (safeY(width, size.height)+41)*size.rasterHeight/size.height; y++ {
+						for px := x * size.rasterWidth / width; px < (x+10)*size.rasterWidth/width; px++ {
+							at := (y*frame.UIWidth + px) * 4
+							if frame.UI[at+2] > 160 && frame.UI[at+1] > 140 {
+								bottom = y
+							}
+						}
+					}
+					return bottom
+				}
+				title, playing := glyphBottom(24), glyphBottom(24+listWidth-marker.Bounds().Dx())
+				if title < 0 || playing < 0 || playing != title {
+					t.Fatalf("%q: title bottom %d, Now Playing bottom %d", name, title, playing)
+				}
+			}
+		})
+	}
+}

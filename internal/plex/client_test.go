@@ -531,3 +531,17 @@ func TestTimeoutsRemainClassifiableWithoutURLs(t *testing.T) {
 		t.Fatalf("metadata timeout: %v", err)
 	}
 }
+
+func TestPlexEditionPreservesDistinctEntries(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"MediaContainer":{"totalSize":2,"Metadata":[{"ratingKey":"9","title":"Film","type":"movie","editionTitle":"Director's Cut"},{"ratingKey":"10","title":"Film","type":"movie"}]}}`)
+	})
+	page, err := c.List(t.Context(), media.Location{Kind: "items", Collection: "movies", ParentID: "library:1"}, 0, 64)
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("edition list: %+v, %v", page, err)
+	}
+	if page.Items[0].Name != page.Items[1].Name || page.Items[0].ID == page.Items[1].ID ||
+		page.Items[0].Edition != "Director's Cut" || page.Items[1].Edition != "" {
+		t.Fatalf("editions lost their titles or identity: %+v", page.Items)
+	}
+}

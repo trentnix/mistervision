@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"net/http"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"mistervision/internal/media"
@@ -146,6 +147,40 @@ func TestPhotoFitAndFailures(t *testing.T) {
 			item := media.Item{Type: "Photo", ImageTags: map[string]string{"Primary": "/image"}}
 			if _, err := c.Photo(t.Context(), item, 640, 480); err == nil {
 				t.Fatal("accepted unavailable or corrupt photo")
+			}
+		})
+	}
+}
+
+func TestPhotoLetterIndexUsesTheBrowsersPageOrder(t *testing.T) {
+	const albumRow = media.BrowsePageSize
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		start, _ := strconv.Atoi(q.Get("X-Plex-Container-Start"))
+		size, _ := strconv.Atoi(q.Get("X-Plex-Container-Size"))
+		total := albumRow + 1
+		page := container{Offset: start, Total: &total}
+		for row := start; row < min(start+size, total); row++ {
+			id := identifier(strconv.Itoa(row + 1))
+			if row == albumRow {
+				page.Directories = append(page.Directories, metadata{ID: id, Title: "Zulu Album", Type: "photo"})
+			} else {
+				page.Photos = append(page.Photos, metadata{ID: id, Title: fmt.Sprintf("Alpha %02d", row), Type: "photo"})
+			}
+		}
+		if err := json.NewEncoder(w).Encode(containerResponse{Container: &page}); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, id := range []string{"library:4", "40"} {
+		t.Run(id, func(t *testing.T) {
+			loc := media.Location{Kind: "items", Collection: "photos", ParentID: id}
+			index, err := c.IndexList(t.Context(), loc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if initial := index.Initials[index.Choice(albumRow)]; initial.Letter != "Z" || initial.Row != albumRow {
+				t.Fatalf("album at browser row %d indexed under %+v", albumRow, initial)
 			}
 		})
 	}

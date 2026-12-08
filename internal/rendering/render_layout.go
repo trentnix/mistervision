@@ -121,12 +121,18 @@ var musicBrowseWidths = controlWidths{
 	"Show all albums": textWidth("Show all artists", 1),
 }
 
-// footerControlWidths keeps the same wrapping and alignment across music views.
+var albumPlaybackWidths = controlWidths{"Play": textWidth(returnToPlayer, 1)}
+
+// footerControlWidths keeps the same wrapping and alignment across music views
+// and when focus moves off the playing song.
 func (s Scene) footerControlWidths() controlWidths {
-	if !s.MusicLibraryRoot {
-		return nil
+	if s.AlbumListening {
+		return albumPlaybackWidths
 	}
-	return musicBrowseWidths
+	if s.MusicLibraryRoot {
+		return musicBrowseWidths
+	}
+	return nil
 }
 
 // footer draws browsing hints, request errors, and modal notices in that order.

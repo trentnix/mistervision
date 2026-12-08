@@ -270,7 +270,7 @@ func TestSeekOverlayShowsUpdatingDestination(t *testing.T) {
 	}
 }
 
-func TestSeekInFlightReplacesDestinationOverlay(t *testing.T) {
+func TestSeekInFlightKeepsDestinationWithSeekingStatus(t *testing.T) {
 	m := New()
 	state := playbackState{}
 	state.PlayingVideo, state.ProgressSeen, state.Paused = true, true, true
@@ -281,13 +281,14 @@ func TestSeekInFlightReplacesDestinationOverlay(t *testing.T) {
 	before := make([]byte, 640*240*4)
 	renderVideoControls(before, 640, 240, state.presentation(m.Current().Detail, now), now)
 	state.SeekInFlight = true
-	if got := state.videoWaitLabel(now); got != "Seeking..." {
-		t.Fatal(got)
+	presentation := state.presentation(m.Current().Detail, now)
+	if presentation.WaitLabel != "Seeking..." || !presentation.ShowDestination {
+		t.Fatalf("missing seek feedback: %+v", presentation)
 	}
 	after := make([]byte, len(before))
 	renderVideoControls(after, 640, 240, state.presentation(m.Current().Detail, now), now)
 	if bytes.Equal(before, after) {
-		t.Fatal("destination remained during seek cleanup")
+		t.Fatal("seek status did not change when preparation started")
 	}
 	state.seekVideo(m.Current().Detail, "seek-forward", now)
 	state.SeekInFlight = false
@@ -299,8 +300,8 @@ func TestSeekInFlightReplacesDestinationOverlay(t *testing.T) {
 	state.SeekInFlight = true
 	seekingAgain := make([]byte, len(before))
 	renderVideoControls(seekingAgain, 640, 240, state.presentation(m.Current().Detail, now), now)
-	if !bytes.Equal(after, seekingAgain) {
-		t.Fatal("retarget did not return to seeking")
+	if bytes.Equal(after, seekingAgain) {
+		t.Fatal("seeking lost the updated destination after retargeting")
 	}
 }
 

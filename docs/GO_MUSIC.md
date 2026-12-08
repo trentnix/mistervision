@@ -10,7 +10,7 @@ Natural playback can continue between album tracks and prepared music queue entr
 
 At the music library root, press Y on the controller or O on the keyboard to switch between artists and albums. MiSTerVision remembers the view across launches. Inside an album, the same button plays the whole album from the first track in disc and track order. Follow the on-screen hint if your controller uses a different mapping.
 
-The album list marks the current track with **Now Playing**. Select that track to reopen the player at the same position, or select another track to play it. Leaving the album stops playback.
+The album list marks the current track with **Now Playing**. On that track, **Return to player** opens the player at the same position. On another track, **Play** starts that song. Leaving the album stops playback.
 
 Select/Tab opens **Playback** from the player or the playing album’s track list. **Repeat** cycles through Off, All, and One. **Shuffle** changes upcoming tracks in the current queue. Turning it off restores their original order.
 
@@ -21,10 +21,6 @@ Jellyfin remote queues also support shuffle and repeat. See [remote control](GO_
 ## Browse by genre
 
 Open a music library, then press X on the default controller or G on the keyboard to open **Genres**. If the server has no album genres for the library, the action is hidden. Select a genre to filter the current view. The heading shows the active genre. Y or O still switches between matching artists and albums. Opening an artist shows that artist’s albums in the selected genre. To clear the filter, reopen Genres and press X or G again for **Show all artists** or **Show all albums**, or choose **All genres**. If the filtered list is empty, the same shortcut is available directly from that list. Back closes the picker without changing the filter. Returning to the carousel clears it. Each server supplies the genre names and matching albums.
-
-## Jump by letter
-
-On MiSTer, tap Left or Right in the artist or album index to page through the list. Hold either direction for about two seconds to open **Jump to letter**. Keep holding to move through populated letters. Release to select the first item under the displayed letter.
 
 ## Built-in backgrounds
 

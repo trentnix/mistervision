@@ -7,26 +7,23 @@ import (
 	"mistervision/internal/media"
 )
 
-// MusicInitials fetches only the fields needed to index the artist or album list.
-func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media.MusicInitial, error) {
-	if loc.Collection != "music" || loc.ParentID == "" || (loc.Kind != "items" && loc.Kind != "library-albums") {
-		return nil, errors.New("invalid Jellyfin music index location")
+// IndexList reads lightweight metadata for ordinary libraries. Other lists
+// use their normal endpoints and ordering.
+func (c *Client) IndexList(ctx context.Context, loc media.Location) (media.ListIndex, error) {
+	if loc.Kind != "items" && loc.Kind != "library-albums" {
+		return media.IndexCatalogList(ctx, c, loc)
 	}
-	if loc.Kind == "items" && loc.GenreID != "" {
+	if loc.Kind == "items" && loc.Collection == "music" && loc.GenreID != "" {
 		index, err := c.genreArtistIndex(ctx, loc)
 		if err != nil {
-			return nil, err
+			return media.ListIndex{}, err
 		}
-		return media.CollectMusicInitials(ctx, func(int) ([]string, bool, error) {
-			names := make([]string, len(index.items))
-			for i, item := range index.items {
-				names[i] = item.Name
-			}
-			return names, false, nil
+		return media.CollectListIndex(ctx, func(int) ([]string, bool, error) {
+			return media.ListNames(index.items), false, nil
 		})
 	}
 	const limit = 1000
-	return media.CollectMusicInitials(ctx, func(start int) ([]string, bool, error) {
+	return media.CollectListIndex(ctx, func(start int) ([]string, bool, error) {
 		q := libraryItemsQuery(c.Session.UserID, loc, start, limit)
 		q.Set("Fields", "SortName")
 		q.Set("EnableImages", "false")
@@ -41,7 +38,7 @@ func (c *Client) MusicInitials(ctx context.Context, loc media.Location) ([]media
 			return nil, false, err
 		}
 		if page.Items == nil || page.TotalRecordCount != nil && *page.TotalRecordCount < 0 {
-			return nil, false, errors.New("invalid Jellyfin music index page")
+			return nil, false, errors.New("invalid Jellyfin list index page")
 		}
 		names := make([]string, len(page.Items))
 		for i, item := range page.Items {

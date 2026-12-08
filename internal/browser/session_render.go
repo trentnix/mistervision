@@ -29,12 +29,16 @@ func (s *browserSession) draw() error {
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.Options = s.optionsPresentation()
+	scene.PreviewTrackAction = s.previewTrackShortcut()
+	preview := s.previewTracks()
+	scene.PreviewTracks = preview.presentation()
+	scene.PreviewTrackSummary = preview.summary
 	scene.MusicShortcut = s.musicAction().label()
 	scene.GenreShortcut = s.musicGenreShortcut()
 	scene.GenresAvailable = s.musicGenreBinding() != ""
 	scene.ClearGenreLabel = s.model.musicGenreClearLabel()
-	if s.canJumpMusic() {
-		scene.MusicJumpLetter = s.musicJump.letter()
+	if s.canJumpList() {
+		scene.ListJumpLetter = s.listJump.letter()
 	}
 
 	scene.BackToAlbum = s.canReturnToAlbum()
@@ -77,6 +81,8 @@ func (s *browserSession) draw() error {
 	scene.Message = s.message.MessagePresentation
 	scene.About = s.about
 	scene.Controls = s.controls
+	s.presentChapters(&scene)
+	scene.Playback.SeekThumbnail = s.seekPreview.thumbnail(s.controller, scene.Playback)
 	scene.Playback.QueueNavigation = s.playlistPlayback() || (s.playbackQueue.active && s.playbackQueue.queue.Len() > 1)
 	scene.Music = s.music.library
 	scene.MusicIndex = s.music.backgroundIndex(scene.Artwork.Backdrop != nil, scene.Artwork.Primary != nil, s.selection.coverPending || s.selection.backdropPending)

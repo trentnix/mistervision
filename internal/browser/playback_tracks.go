@@ -43,12 +43,16 @@ func (c *PlaybackController) trackRows(tab int) []rendering.TrackRow {
 			{Index: int(playback.PictureZoom43), Label: "Zoom", Active: c.tracks.Picture == playback.PictureZoom43},
 		}
 	}
-	kind, index, label := "Subtitle", c.tracks.Selection.SubtitleIndex, "Off"
+	return audioSubtitleRows(c.tracks.Streams, c.tracks.Selection, tab)
+}
+
+func audioSubtitleRows(streams []media.MediaStream, selection media.TrackSelection, tab int) []rendering.TrackRow {
+	kind, index, label := "Subtitle", selection.SubtitleIndex, "Off"
 	if tab == 1 {
-		kind, index, label = "Audio", c.tracks.Selection.AudioIndex, "Server default"
+		kind, index, label = "Audio", selection.AudioIndex, "Server default"
 	}
 	rows := []rendering.TrackRow{{Index: -1, Label: label, Active: index < 0}}
-	for _, stream := range c.tracks.Streams {
+	for _, stream := range streams {
 		if stream.Type == kind {
 			rows = append(rows, rendering.TrackRow{Index: stream.Index, Label: stream.Label(), Active: stream.Index == index})
 		}

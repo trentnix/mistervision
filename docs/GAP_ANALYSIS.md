@@ -45,10 +45,6 @@ Plex and Jellyfin now receive transcode limits derived from the playback framebu
 
 Jellyfin remote control is supported. Plex Companion video control exists only on the parked `feat/plex-companion-prototype` branch. It is not a released capability or a prerequisite for unrelated improvements. See the [Plex remote plan](https://github.com/trentnix/mistervision/blob/feat/plex-companion-prototype/docs/PLEX_REMOTE_PLAN.md) and [forum report](https://forums.plex.tv/t/companion-timeline-stays-stale-pms-proxy-does-not-expose-x-plex-client-identifier/943091).
 
-## Next work
-
-The next planned features are chapter selection and alternate-version selection. Chapter selection should use server chapter metadata. Alternate-version selection should let the user choose among available encodes of the same movie or episode. Both need shared controls with provider-specific metadata translation.
-
 ## Shared feature gaps
 
 Other Jellyfin and Plex clients offer the capabilities below. Availability varies by client, server version, metadata, permissions, and Plex subscription. A server API does not guarantee that every client implements a feature. MiSTerVision's shared browser lacks these controls for both providers unless noted.
@@ -57,14 +53,13 @@ Other Jellyfin and Plex clients offer the capabilities below. Availability varie
 | --- | --- | --- |
 | Search, filters, and sorting | Text search, selectable genre/year/unwatched filters, and sort controls. | Both adapters need query support. Current ordering is fixed by the adapters. |
 | Personal shortcuts | A favorites view and favorite/unfavorite actions. | Jellyfin favorites are not equivalent to Plex Universal Watchlist or cloud Lists. Do not silently map one to the other. |
-| Chapters and seek previews | Chapter selection and thumbnail previews while seeking. | Jellyfin chapter/trickplay data and Plex chapter/preview data need separate adapters. |
 | Optional post-play extensions | A configurable countdown or earlier end-of-episode prompt. v1.7.0 implements [the next-episode experience (#26)](https://github.com/trentnix/mistervision/issues/26) with an explicit choice after completion. Existing album and playlist advancement is separate. | Both providers use the shared catalog lookup to follow episode order across seasons, including playback started from Continue Watching. |
 | Queue controls | Adding, removing, or reordering individual entries from the player. Album track selection, repeat, and shuffle are implemented for music. | Jellyfin remote commands already exercise shared queue functionality. The local UI can reuse it. Plex remote queues remain unfinished. |
 | Playlist editing | Creating playlists and adding/removing entries from the device. Existing playlists browse and play. | Persist changes through the active provider, respecting its permissions. |
 | Source-version selection | A chooser for alternate encodes or versions. Source metadata already exists internally. | Both providers represent multiple sources. Plex multi-file movies are a separate unsupported case. |
 | Trailers and extras | A dedicated extras browser and trailer playback flow. | Jellyfin exposes local extras. Plex can also supply subscription-dependent online extras. |
 | Playback speed | Faster/slower playback controls. | Requires decoder capabilities as well as shared controls. |
-| Live TV schedule grid and DVR | A full schedule grid, browsing beyond the current/next display, favorite-channel controls, and recording scheduling. The channel-list guide is implemented. | Both adapters implement `media.ProgramGuide`. DVR operations need separate capabilities. Existing recordings can play from ordinary libraries. |
+| Live TV schedule grid and DVR | A full schedule grid, browsing beyond the current/next display, editing favorite channels, and recording scheduling. The channel list shows server-managed favorites first. | Both adapters implement `media.ProgramGuide`. DVR operations need separate capabilities. Existing recordings can play from ordinary libraries. |
 | Music discovery and lyrics | Lyrics display and related-track mixes. | Jellyfin Instant Mix works through remote commands but has no local action. Plexamp radio/sonic features are different services. |
 | Offline media | Downloaded media and offline browsing. Artwork caching does not provide offline playback. | Available in selected clients in each ecosystem, not every client. |
 | Original-video playback | A Direct Play option for video. Both current adapters transcode video within configured limits. | Decoder and output constraints determine feasibility. HDMI output scaling is supported, but it does not establish smooth native HD decoding or HDR support. |

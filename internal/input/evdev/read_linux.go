@@ -112,6 +112,10 @@ func action(name string, kind, code uint16, value int32) control.Action {
 		return control.MusicGenres // G on a physical keyboard
 	case 23:
 		return control.MusicTrackInfo // I on a physical keyboard
+	case 20:
+		return control.PreviewTracks // T on a physical keyboard
+	case 46:
+		return control.Chapters // C on a physical keyboard
 	case 19:
 		return control.Retry
 	case 16:

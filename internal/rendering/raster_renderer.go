@@ -14,7 +14,9 @@ import (
 // Returned pixels are borrowed until the next Render call.
 type RasterRenderer struct {
 	// SafeMargin insets the foreground in logical pixels. Set it before rendering.
-	SafeMargin                ui.Insets
+	SafeMargin ui.Insets
+	// SubtitleVerticalOffset moves client-drawn captions down by logical pixels.
+	SubtitleVerticalOffset    int
 	inset                     *wideBackdrop
 	fullOverlay               *ui.Canvas
 	rasterWidth, rasterHeight int
@@ -64,7 +66,7 @@ func (r *RasterRenderer) Render(w, h int, s Scene) videoout.Frame {
 	if s.Video {
 		r.overlay.Typeface = r.canvas.Typeface
 		clear(r.overlay.Pixels)
-		f.Overlay = renderVideoOverlayOn(r.overlay, s.Playback, s.Now, s.Controls, &r.captions)
+		f.Overlay = renderVideoOverlayOn(r.overlay, s.Playback, s.Now, s.Controls, &r.captions, r.SubtitleVerticalOffset)
 		if s.ExitConfirm {
 			p := screenPainter{canvas: r.overlay, cache: &r.cache, scene: s, width: bounds.Dx(), height: bounds.Dy()}
 			p.exitConfirmation()

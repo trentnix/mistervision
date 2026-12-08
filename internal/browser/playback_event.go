@@ -11,6 +11,7 @@ import (
 type PlaybackEvent struct {
 	Item     media.Item // Audio item committed by a decoder handoff.
 	Key      string     // Occurrence key for PlaybackAudioChanged.
+	SourceID string     // Resolved file for PlaybackVideoTarget.
 	Caption  string     // Latest live caption screen. Empty clears the preceding screen.
 	Picture  playback.PictureResult
 	Tracks   playback.VideoTracks
@@ -18,7 +19,7 @@ type PlaybackEvent struct {
 	Kind     PlaybackEventKind
 	ID       int // Decoder generation assigned by the launch bridge.
 	Levels   playback.AudioLevels
-	Ticks    int64 // Total audio duration or position including the requested stream offset.
+	Ticks    int64 // Duration, position, or resolved recorded-video start offset.
 	Value    bool  // Used by PlaybackPaused and PlaybackBuffering.
 	Err      error // Used by PlaybackEnded.
 }
@@ -42,6 +43,7 @@ const (
 	PlaybackCaption
 	PlaybackAudioChanged
 	PlaybackAudioDuration
+	PlaybackVideoTarget
 )
 
 // Handle applies feedback from a tracked decoder. It returns true only when the
@@ -52,6 +54,11 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 		return false
 	}
 	switch event.Kind {
+	case PlaybackVideoTarget:
+		if c.running && event.ID == c.active.id && !c.stoppedByUser && !c.state.ProgressSeen && !c.state.VideoStarted {
+			c.tracks.SourceID = event.SourceID
+			c.state.loadingDestination = &event.Ticks
+		}
 	case PlaybackPicture:
 		if !c.running || c.stoppedByUser || event.ID != c.active.id || event.Picture.Request != c.pictureRequest || c.seekPhase != seekInactive {
 			return false
@@ -114,6 +121,7 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 		case PlaybackVideoStarted:
 			if !c.state.VideoStarted && c.state.PlayingVideo {
 				c.state.VideoStarted = true
+				c.state.loadingDestination = nil
 				if !c.state.ProgressSeen {
 					c.state.LastAdvance = now
 					if c.state.SeekTarget == nil {
@@ -159,6 +167,7 @@ func (c *PlaybackController) replacementReady(id int, now time.Time) {
 func (c *PlaybackController) updatePosition(ticks int64, now time.Time) {
 	firstPosition := !c.state.ProgressSeen
 	if firstPosition && c.state.SeekTarget == nil {
+		c.state.loadingDestination = nil
 		c.state.finishSeekControls(now)
 	}
 	if firstPosition || ticks != c.state.PositionTicks {

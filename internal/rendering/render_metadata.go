@@ -8,6 +8,11 @@ import (
 )
 
 func subtitle(i media.Item) (string, uint32) {
+	text, color := subtitleMetadata(i)
+	return editionSubtitle(i, text), color
+}
+
+func subtitleMetadata(i media.Item) (string, uint32) {
 	color := uint32(dimColor)
 	switch i.Type {
 	case "TvChannel", "LiveTvChannel":
@@ -54,10 +59,7 @@ func subtitle(i media.Item) (string, uint32) {
 }
 
 func itemTitle(i media.Item) string {
-	s := i.Name
-	if i.ContinueAction != "" && i.Type == "Episode" && i.SeriesName != "" {
-		s = i.SeriesName + " - " + s
-	}
+	s := i.BrowseName()
 	if media.IsLive(i) {
 		number := i.Number
 		if number == "" {
@@ -101,7 +103,18 @@ func continueSubtitle(item media.Item) string {
 			parts = append(parts, fmt.Sprintf("Episode %d", *item.IndexNumber))
 		}
 	}
-	return strings.Join(parts, " · ")
+	return editionSubtitle(item, strings.Join(parts, " · "))
+}
+
+// editionSubtitle puts the edition first so it stays visible on narrow lists.
+func editionSubtitle(item media.Item, text string) string {
+	if item.Edition == "" {
+		return text
+	}
+	if text == "" {
+		return item.Edition
+	}
+	return item.Edition + " · " + text
 }
 
 // libraryCountText names the server's count unit consistently in both home views.
