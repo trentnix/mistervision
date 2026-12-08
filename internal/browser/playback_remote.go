@@ -77,5 +77,5 @@ func (c *PlaybackController) SeekTo(target int64, now time.Time) {
 	c.state.SeekPresses = 2
 	c.state.SeekInFlight = false
 	c.state.SwitchingTracks = false
-	c.state.SeekDeadline = now.Add(500 * time.Millisecond)
+	c.state.SeekDeadline = now.Add(videoSeekDelay)
 }

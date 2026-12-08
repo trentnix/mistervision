@@ -92,6 +92,12 @@ type LiveRequest struct {
 	AudioIndex   int
 }
 
+// LiveChannelCatalog is an optional capability for providers that read the full
+// tuner lineup at once. The caller can page the owned, ordered items locally.
+type LiveChannelCatalog interface {
+	LiveChannels(context.Context) ([]Item, error)
+}
+
 // LiveTV is an optional capability for negotiating tuner streams.
 type LiveTV interface {
 	PrepareLive(context.Context, LiveRequest) (PreparedStream, error)

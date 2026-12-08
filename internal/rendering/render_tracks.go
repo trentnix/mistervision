@@ -112,11 +112,18 @@ func drawTrackRows(c *ui.Canvas, x, top, width, bottom int, menu *TrackMenu) {
 	}
 }
 
-// drawSubtitle positions a cached Unicode cue above playback controls.
-func drawSubtitle(c *ui.Canvas, captions *caption.Renderer, text string, bottom int) {
+// drawSubtitle keeps the offset cue within the viewport and above the controls.
+func drawSubtitle(c *ui.Canvas, captions *caption.Renderer, text string, bottom, limit, offset int) {
 	image := captions.Image(text, c.Width, c.Height)
 	if image == nil {
 		return
 	}
-	c.Overlay(image, (c.Width-image.Bounds().Dx())/2, bottom-image.Bounds().Dy())
+	height := image.Bounds().Dy()
+	y := bottom - height
+	if offset != 0 {
+		// Limit the input before adding it so even extreme settings cannot overflow.
+		offset = min(max(offset, -c.Height), c.Height)
+		y = min(max(0, y+offset), max(0, limit-height))
+	}
+	c.Overlay(image, (c.Width-image.Bounds().Dx())/2, y)
 }

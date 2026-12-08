@@ -82,6 +82,7 @@ func (s *browserSession) draw() error {
 	scene.About = s.about
 	scene.Controls = s.controls
 	s.presentChapters(&scene)
+	scene.Playback.SeekThumbnail = s.seekPreview.thumbnail(s.controller, scene.Playback)
 	scene.Playback.QueueNavigation = s.playlistPlayback() || (s.playbackQueue.active && s.playbackQueue.queue.Len() > 1)
 	scene.Music = s.music.library
 	scene.MusicIndex = s.music.backgroundIndex(scene.Artwork.Backdrop != nil, scene.Artwork.Primary != nil, s.selection.coverPending || s.selection.backdropPending)

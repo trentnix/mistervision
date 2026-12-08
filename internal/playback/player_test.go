@@ -499,18 +499,21 @@ func TestVideoStartedDoesNotWaitForPosition(t *testing.T) {
 	}
 }
 
-func TestExplicitVideoStartOverridesServerResume(t *testing.T) {
+func TestResolvedVideoStartAndPreviewTarget(t *testing.T) {
 	player := filepath.Join(t.TempDir(), "player")
 	if err := os.WriteFile(player, []byte("#!/bin/sh\nprintf '0 M-V: 0\n'\nsleep 30\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ target, want int64 }{{-1, 0}, {0, 0}, {600000000, 600000000}, {2000000000, 990000000}} {
+	for _, tc := range []struct {
+		target, want int64
+		resume       bool
+	}{{-1, 0, false}, {0, 0, false}, {600000000, 600000000, false}, {2000000000, 990000000, false}, {200000000, 200000000, true}} {
 		t.Run(fmt.Sprint(tc.target), func(t *testing.T) {
 			requests := make(chan string, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/Items/movie":
-					fmt.Fprint(w, `{"Id":"movie","Type":"Movie","RunTimeTicks":1000000000,"UserData":{"Played":true,"PlaybackPositionTicks":200000000}}`)
+					fmt.Fprintf(w, `{"Id":"movie","Type":"Movie","RunTimeTicks":1000000000,"UserData":{"Played":%t,"PlaybackPositionTicks":200000000}}`, !tc.resume)
 				case "/Videos/movie/stream":
 					requests <- r.URL.Query().Get("startTimeTicks")
 					fmt.Fprint(w, "media")
@@ -522,13 +525,29 @@ func TestExplicitVideoStartOverridesServerResume(t *testing.T) {
 			c := jellyfin.NewClient(jellyfin.Config{Server: server.URL}, jellyfin.Session{Token: "test", UserID: "user", DeviceID: "device"})
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			var got int64
-			err := Run(ctx, c, Config{VideoDecoder: desktopplayer.Decoder{Player: player}, AudioDecoder: desktopplayer.Decoder{Player: player}}, Request{Item: media.Item{ID: "movie", Type: "Movie"}, StartTicks: &tc.target, Callbacks: Callbacks{Position: func(ticks int64) { got = ticks; cancel() }}})
+			var got, targetTicks int64
+			start := &tc.target
+			if tc.resume {
+				start = nil
+			}
+			callbacks := Callbacks{
+				Position: func(ticks int64) { got = ticks; cancel() },
+				VideoTarget: func(source string, ticks int64) {
+					targetTicks = ticks
+					if source != "movie" || len(requests) != 0 {
+						t.Error("video target must identify the source before the stream opens")
+					}
+				},
+			}
+			err := Run(ctx, c, Config{VideoDecoder: desktopplayer.Decoder{Player: player}, AudioDecoder: desktopplayer.Decoder{Player: player}}, Request{Item: media.Item{ID: "movie", Type: "Movie"}, StartTicks: start, Callbacks: callbacks})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != tc.want {
 				t.Fatalf("position=%d want=%d", got, tc.want)
+			}
+			if targetTicks != tc.want {
+				t.Fatalf("preview target=%d want=%d", targetTicks, tc.want)
 			}
 			select {
 			case start := <-requests:

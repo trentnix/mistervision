@@ -65,6 +65,9 @@ func preparePlayback(ctx context.Context, c media.Playback, config Config, reque
 			burn = sub.Index
 			tracks.Text = nil
 		}
+		if request.Callbacks.VideoTarget != nil && start > 0 {
+			request.Callbacks.VideoTarget(tracks.SourceID, start)
+		}
 		stream, err = c.PrepareVideo(ctx, media.VideoRequest{Size: config.RecordedVideoSize, Item: item, SessionID: session, StartTicks: start, NTSC: !config.Timing.PAL, SourceID: tracks.SourceID, Tracks: tracks.Selection, BurnSubtitle: burn})
 		if err != nil {
 			return nil, err

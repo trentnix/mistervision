@@ -17,7 +17,7 @@ func TestSegmentPromptPreservesSubtitlesAndControls(t *testing.T) {
 		for _, controls := range []bool{false, true} {
 			p := PlaybackPresentation{Active: true, Title: "Episode", Subtitle: "The story continues after the intro.", PositionTicks: 200000000, DurationTicks: 14400000000, Seekable: true, TracksAvailable: true, ControlsVisible: controls}
 			render := func(p PlaybackPresentation, labels control.Labels) []byte {
-				return renderVideoOverlayOn(ui.NewOverlay(640, height), p, time.Unix(100, 0), labels, &caption.Renderer{})
+				return renderVideoOverlayOn(ui.NewOverlay(640, height), p, time.Unix(100, 0), labels, &caption.Renderer{}, 0)
 			}
 			base := render(p, nil)
 			p.SkipLabel = "Skip intro"

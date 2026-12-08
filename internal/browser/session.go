@@ -20,6 +20,7 @@ import (
 type browserSession struct {
 	confirmExit      bool // Global confirmation survives asynchronous navigation changes.
 	seekInput        seekRepeat
+	seekPreview      seekPreviewState
 	segments         segmentRequest
 	chapters         chapterPicker
 	postPlay         postPlay

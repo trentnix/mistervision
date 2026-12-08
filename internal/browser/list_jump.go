@@ -85,8 +85,10 @@ func (s *browserSession) prepareListJump() {
 	j.index = index
 	client := s.client
 	var names []string
-	switch v.Location.Kind {
-	case "views", "continue", "music-genres":
+	switch {
+	case v.channelLineup != nil:
+		names = media.ListNames(v.channelLineup)
+	case v.Location.Kind == "views", v.Location.Kind == "continue", v.Location.Kind == "music-genres":
 		// The browser already owns the complete displayed feed for these lists.
 		names = media.ListNames(v.Page.Items)
 	}

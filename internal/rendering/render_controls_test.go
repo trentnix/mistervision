@@ -49,7 +49,7 @@ func TestControlLabelsReachSharedVideoRenderer(t *testing.T) {
 	s := Scene{Video: true, Playback: p, Now: time.Unix(100, 0), Controls: control.KeyboardLabels()}
 	r := NewRenderer()
 	keyboard := append([]byte(nil), r.Render(640, 240, s).Overlay...)
-	expected := renderVideoOverlayOn(ui.NewOverlay(640, 240), p, s.Now, s.Controls, &caption.Renderer{})
+	expected := renderVideoOverlayOn(ui.NewOverlay(640, 240), p, s.Now, s.Controls, &caption.Renderer{}, 0)
 	if !bytes.Equal(keyboard, expected) {
 		t.Fatal("scene labels did not reach video overlay")
 	}
@@ -232,7 +232,7 @@ func TestTrackMenuAndSubtitlesUseSharedOverlay(t *testing.T) {
 		s := Scene{Video: true, Playback: p, Controls: control.KeyboardLabels(), Now: now}
 		renderer := NewRenderer()
 		frame := renderer.Render(640, height, s)
-		if !bytes.Equal(frame.Overlay, renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, s.Controls, &caption.Renderer{})) {
+		if !bytes.Equal(frame.Overlay, renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, s.Controls, &caption.Renderer{}, 0)) {
 			t.Fatal("track picker bypassed shared renderer")
 		}
 		if bytes.Equal(frame.Overlay, make([]byte, len(frame.Overlay))) {
@@ -307,7 +307,7 @@ func TestViewTabsSharePanelBoundsAndOpacity(t *testing.T) {
 		var want []byte
 		for tab := 0; tab < 3; tab++ {
 			p.Tracks.Tab = tab
-			frame := renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, control.KeyboardLabels(), &caption.Renderer{})
+			frame := renderVideoOverlayOn(ui.NewOverlay(640, height), p, now, control.KeyboardLabels(), &caption.Renderer{}, 0)
 			// At the panel's left edge, the alpha channel captures its
 			// extent and opacity independently of the rows and tabs.
 			column := make([]byte, height)
@@ -358,6 +358,57 @@ func TestCaptionSurvivesControlsAndClears(t *testing.T) {
 			if value != 0 {
 				t.Fatal("caption left stale pixels after clearing")
 			}
+		}
+	}
+}
+
+func TestSubtitleVerticalOffsetRespectsSafeMarginAndControls(t *testing.T) {
+	const w = 640
+	const text = "First line\nSecond line\nThird line"
+	for _, h := range []int{240, 480} {
+		r := NewRenderer()
+		r.SafeMargin = ui.Insets{Top: 6, Bottom: 8}
+		s := Scene{Video: true}
+		rows := func(offset int, controls bool) (top, bottom int) {
+			r.SubtitleVerticalOffset = offset
+			s.Playback.ControlsVisible = controls
+			s.Playback.Subtitle = ""
+			clearFrame := bytes.Clone(r.Render(w, h, s).Overlay)
+			s.Playback.Subtitle = text
+			frame := r.Render(w, h, s).Overlay
+			top = h
+			for y := range h {
+				start, end := y*w*4, (y+1)*w*4
+				if !bytes.Equal(frame[start:end], clearFrame[start:end]) {
+					top = min(top, y)
+					bottom = y + 1
+				}
+			}
+			if bottom <= top {
+				t.Fatalf("subtitle missing at height %d with offset %d and controls %v", h, offset, controls)
+			}
+			return top, bottom
+		}
+		top, bottom := rows(0, false)
+		for _, offset := range []int{-8, 8} {
+			a, b := rows(offset, false)
+			if a != top+offset || b != bottom+offset {
+				t.Fatalf("offset %d at height %d moved rows %d..%d to %d..%d", offset, h, top, bottom, a, b)
+			}
+		}
+		a, b := rows(-1000, false)
+		if a < r.SafeMargin.Top || b-a != bottom-top {
+			t.Fatalf("large negative offset clipped the caption at height %d", h)
+		}
+		a, b = rows(1000, false)
+		if b > h-r.SafeMargin.Bottom-8 || b-a != bottom-top {
+			t.Fatalf("large positive offset clipped the caption at height %d", h)
+		}
+		a, b = rows(1000, true)
+		viewportHeight := h - r.SafeMargin.Top - r.SafeMargin.Bottom
+		menuTop := h - r.SafeMargin.Bottom - safeY(w, viewportHeight) - 8 - 46
+		if b > menuTop-2 || b-a != bottom-top {
+			t.Fatalf("caption overlapped the controls at height %d", h)
 		}
 	}
 }

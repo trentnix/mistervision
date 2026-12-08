@@ -89,7 +89,11 @@ func (c *PlaybackController) activatePendingSeek(now time.Time) {
 	}
 	c.pending = playbackProcess{}
 	c.active.allowStart()
+	target, show := c.state.seekDestination()
 	c.clearSeek()
+	if show {
+		c.state.loadingDestination = target
+	}
 	c.state.SeekPresses = 0
 	c.state.Paused = false
 	c.state.PositionTicks = c.pendingTarget
@@ -105,6 +109,7 @@ func (c *PlaybackController) clearSeek() {
 	c.state.SwitchingTracks = false
 	c.state.SeekTarget = nil
 	c.state.SeekInFlight = false
+	c.state.loadingDestination = nil
 }
 
 // replacementFailed restores the latest user intent on the old decoder.

@@ -21,10 +21,10 @@ func (m *playbackState) presentation(item *media.Item, now time.Time) rendering.
 		p.DurationTicks = item.RunTimeTicks
 		p.Seekable = !media.IsLive(*item)
 	}
-	if m.SeekTarget != nil {
+	if target, show := m.seekDestination(); target != nil {
 		p.HasDestination = true
-		p.DestinationTicks = *m.SeekTarget
-		p.ShowDestination = m.SeekPresses >= 2 && !m.SeekInFlight
+		p.DestinationTicks = *target
+		p.ShowDestination = show
 	}
 	return p
 }

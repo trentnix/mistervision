@@ -91,6 +91,8 @@ If an entry has an edition name, MiSTerVision shows it under the title in the li
 
 ## Live TV listings
 
+Favorite tuner channels appear first for the active profile. Jellyfin uses its favorite and liked-channel order. Plex reads the profile's favorites from Plex and matches them to this server's tuner lineup. The other channels keep their usual number order. Plex refreshes the order when you reopen Live TV. If Plex cannot refresh favorites, it uses the last order it received or falls back to channel numbers.
+
 Channel lists show the current program beneath each channel when guide data is available. The selected channel's side panel shows its logo when available, followed by the current and next programs with time ranges in the device's local time zone. The panel stays blank when no listings are available. Selecting a channel starts playback immediately. Back returns to the channel list.
 
 Schedules load separately from channels through the optional `media.ProgramGuide` interface. Jellyfin and Plex adapters translate their own channel identifiers and schedule data. The browser requests a six-hour window for the loaded channel page, refreshes once a minute, and cancels work after leaving the list. The most recent channel page stays cached in memory for the active connection and user. Page changes retain listings for channels still loaded. Returning shows valid cached listings immediately and always requests a fresh schedule, even within the one-minute interval. Successful responses replace the cache, including corrected or removed listings. A failed refresh keeps cached listings, but expired programs are never shown as current. Authentication changes discard the cache. Current/next selection advances with the clock without waiting for a refresh.

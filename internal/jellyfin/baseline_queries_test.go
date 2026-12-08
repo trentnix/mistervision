@@ -86,6 +86,7 @@ func TestLiveTVQueriesAndLibraryNames(t *testing.T) {
 					start = "0"
 				}
 				want := url.Values{"userId": {"user"}, "StartIndex": {start}, "Limit": {limit}, "AddCurrentProgram": {"true"}, "EnableImages": {"true"}, "ImageTypeLimit": {"1"}, "EnableImageTypes": {"Primary"}}
+				want.Set("EnableFavoriteSorting", "true")
 				if r.URL.Path != "/LiveTv/Channels" || !reflect.DeepEqual(r.URL.Query(), want) {
 					t.Errorf("channels query: %s want %v", r.URL, want)
 				}

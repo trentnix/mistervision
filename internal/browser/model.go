@@ -28,6 +28,7 @@ type View struct {
 	Detail                        *media.Item
 	fetching, prefetchFailed      bool
 	direction                     int
+	channelLineup                 []media.Item // Complete lineup for this visit, if supplied by the server.
 }
 
 // Request identifies a listing operation. Generation lets Apply reject results

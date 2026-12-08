@@ -33,13 +33,14 @@ type Config struct {
 // Client owns an authenticated Plex connection. Configure and authenticate it
 // before sharing it. Request methods are safe for concurrent use.
 type Client struct {
-	Config      Config
-	Session     serverstate.Session
-	Version     string
-	Diagnostics *diagnostics.Log
-	HTTP        *http.Client
-	accountHTTP *http.Client
-	accountURL  string
+	Config           Config
+	Session          serverstate.Session
+	Version          string
+	Diagnostics      *diagnostics.Log
+	HTTP             *http.Client
+	accountHTTP      *http.Client
+	accountURL       string
+	channelFavorites channelFavoriteCache
 }
 
 // NewClient creates separate transports for the media server and Plex sign-in.

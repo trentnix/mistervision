@@ -19,6 +19,7 @@ type pageResult struct {
 	connectionGeneration int // Authentication scope, independent of model navigation.
 	request              Request
 	page                 media.Page
+	channelLineup        []media.Item
 	err                  error
 }
 

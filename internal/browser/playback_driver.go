@@ -65,6 +65,12 @@ func (d *playbackDriver) launch(client media.Playback, request playback.Request)
 		d.send(PlaybackEvent{Kind: PlaybackPicture, ID: id, Picture: result})
 	}
 	request.Callbacks.TrackInfo = func(info playback.VideoTracks) { d.send(PlaybackEvent{Kind: PlaybackTrackInfo, ID: id, Tracks: info}) }
+	// Replacements already have their destination from the seek controller.
+	if request.Start == nil {
+		request.Callbacks.VideoTarget = func(sourceID string, ticks int64) {
+			d.send(PlaybackEvent{Kind: PlaybackVideoTarget, ID: id, SourceID: sourceID, Ticks: ticks})
+		}
+	}
 	request.Callbacks.Subtitle = func(result playback.SubtitleResult) {
 		d.send(PlaybackEvent{Kind: PlaybackSubtitle, ID: id, Subtitle: result})
 	}

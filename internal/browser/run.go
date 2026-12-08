@@ -79,6 +79,7 @@ func Run(ctx context.Context, config Config, player playback.Config, output vide
 			return s.exitResult()
 		}
 		redraw = s.reconcileListJump() || redraw
+		s.updateSeekPreview(time.Now())
 		s.stageNextAudio()
 		if redraw {
 			if err := s.draw(); err != nil {

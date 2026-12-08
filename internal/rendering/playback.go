@@ -1,6 +1,10 @@
 package rendering
 
-import "mistervision/internal/input/control"
+import (
+	"image"
+
+	"mistervision/internal/input/control"
+)
 
 // TransportIndicator identifies the most recent explicit pause or resume action.
 type TransportIndicator uint8
@@ -39,7 +43,8 @@ type PlaybackPresentation struct {
 
 	DestinationTicks int64 // Absolute position, valid only when HasDestination is true.
 	HasDestination   bool
-	ShowDestination  bool // Two or more presses, while waiting for the seek deadline.
+	ShowDestination  bool        // A repeated seek is queued or playback is starting at an offset.
+	SeekThumbnail    *image.RGBA // Optional immutable image for DestinationTicks.
 	WaitLabel        string
 	Notice           string
 }
