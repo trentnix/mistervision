@@ -471,3 +471,35 @@ func TestInstallRequiresRestartAfterRecoveringAnotherProcess(t *testing.T) {
 		t.Fatalf("already recovered: %v %v", restored, err)
 	}
 }
+
+func TestRecoveryDiscardsPartiallyCleanedRetiredTransaction(t *testing.T) {
+	i, installed := testInstaller(t, testArchive(t, testPayload()))
+	for _, keepJournal := range []bool{false, true} {
+		t.Run(fmt.Sprintf("journal=%t", keepJournal), func(t *testing.T) {
+			retired := filepath.Join(i.root, retiredName)
+			if err := os.Mkdir(retired, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if keepJournal {
+				items := []entry{
+					{Name: "mistervision/mistervision", HadOriginal: true, OriginalMode: 0755},
+					{Name: "mistervision/mplayer-arm", HadOriginal: true, OriginalMode: 0755},
+				}
+				if err := writeJournal(retired, items); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Cleanup already removed the commit marker and one backup.
+			if err := os.WriteFile(filepath.Join(retired, "old-1"), []byte("discarded backup"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if changed, err := i.Recover(); err != nil || changed {
+				t.Fatalf("retired cleanup triggered rollback: changed=%t, err=%v", changed, err)
+			}
+			assertOriginal(t, installed)
+			if _, err := os.Stat(retired); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("retired transaction still exists: %v", err)
+			}
+		})
+	}
+}

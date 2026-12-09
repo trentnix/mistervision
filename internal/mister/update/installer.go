@@ -16,7 +16,10 @@ import (
 	updateapi "mistervision/internal/update"
 )
 
-const pendingName = ".update-pending"
+const (
+	pendingName = ".update-pending"
+	retiredName = ".update-retired"
+)
 
 var versionPattern = regexp.MustCompile(`^v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$`)
 
@@ -55,9 +58,11 @@ func (i *Installer) Install(ctx context.Context, status release.Status, notify f
 		// The running client must not continue with a newly restored player.
 		return updateapi.ErrRecovery
 	}
-	// A committed transaction whose cleanup failed must not be overwritten.
-	if _, err := os.Lstat(filepath.Join(i.root, pendingName)); !errors.Is(err, os.ErrNotExist) {
-		return errors.New("previous update files could not be removed")
+	// Keep the rollback directory and the cleanup directory available for this update.
+	for _, name := range []string{pendingName, retiredName} {
+		if _, err := os.Lstat(filepath.Join(i.root, name)); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("previous update files could not be removed")
+		}
 	}
 	stage, err := os.MkdirTemp(i.root, ".update-stage-")
 	if err != nil {
@@ -124,7 +129,7 @@ func (i *Installer) Install(ctx context.Context, status release.Status, notify f
 	}
 	// Failure to remove committed backups does not undo a successful install.
 	// Recover retries their cleanup at the next startup.
-	_ = os.RemoveAll(pending)
+	_ = i.retirePending()
 	return nil
 }
 
