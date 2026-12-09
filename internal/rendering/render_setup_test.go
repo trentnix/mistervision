@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestSetupRenderingAndConfiguredControls(t *testing.T) {
 	var cache sceneCache
 	for _, height := range []int{240, 288} {
 		for kind := SetupConnecting; kind <= SetupFailure; kind++ {
-			for _, labels := range []control.Labels{control.KeyboardLabels(), {"open": "Cross", "back": "Circle"}, {"back": "Back"}} {
+			for _, labels := range []control.Labels{nil, control.KeyboardLabels(), {"open": "Cross", "back": "Circle"}, {"back": "Back"}} {
 				setup := SetupPresentation{Kind: kind, Title: "Example setup", Message: "Follow the server instructions.", Retry: "Retry", PathLabel: "Configuration file", Path: "/media/fat/mistervision/interlaced-test/jellyfin.conf"}
 				if kind == SetupApproval {
 					setup.Back = connection.BackServers
@@ -31,6 +32,10 @@ func TestSetupRenderingAndConfiguredControls(t *testing.T) {
 					setup.Path, setup.Retry = "", ""
 				}
 				scene := Scene{Setup: setup, Controls: labels, Now: time.Unix(100, 0)}
+				if kind == SetupFailure {
+					scene.ServersAvailable = true
+					scene.About.Connections = []connection.Choice{{ID: "plex", Name: "Plex"}}
+				}
 				c := ui.New(640, height)
 				pixels := renderScene(c, &cache, scene, Animation{})
 				fresh := renderScene(ui.New(640, height), nil, scene, Animation{})
@@ -38,10 +43,14 @@ func TestSetupRenderingAndConfiguredControls(t *testing.T) {
 					t.Fatal("cached setup frame differs")
 				}
 				back := "Exit"
-				if setup.Back == connection.BackServers {
+				var hints []controlHint
+				if scene.ServersAvailable {
+					hints = append(hints, hint(labels, control.Down, "Servers"))
+				}
+				if setup.Back == connection.BackServers || len(scene.About.Connections) > 0 {
 					back = "Back"
 				}
-				hints := []controlHint{hint(labels, control.About, "About"), hint(labels, control.Back, back)}
+				hints = append(hints, hint(labels, control.About, "About"), hint(labels, control.Back, back))
 				if action := setup.RetryLabel(); action != "" {
 					hints = append(hints, hint(labels, control.Open, action))
 				}
@@ -278,7 +287,7 @@ func TestAboutWithActiveProfileAndUpdate(t *testing.T) {
 		scene.About.Release.Latest = "v1.2.0"
 		c := ui.New(640, height)
 		pixels := renderScene(c, nil, scene, Animation{})
-		hints := []controlHint{hint(scene.Controls, control.Up, "Switch profile"), hint(scene.Controls, control.Down, "Connections"), hint(scene.Controls, control.Open, "View release"), hint(scene.Controls, control.Select, "Check updates"), hint(scene.Controls, control.Back, "Back")}
+		hints := []controlHint{hint(scene.Controls, control.Up, "Switch profile"), hint(scene.Controls, control.Down, "Servers"), hint(scene.Controls, control.Open, "View release"), hint(scene.Controls, control.Select, "Check updates"), hint(scene.Controls, control.Back, "Back")}
 		rows := controlRows(640, hints)
 		bottom := height - 8 - safeY(640, height)
 		expected := ui.New(640, height)
@@ -354,6 +363,23 @@ func TestAccountConfirmationLayout(t *testing.T) {
 			if dir := os.Getenv("SETUP_PREVIEW_DIR"); dir != "" {
 				writeSetupPreview(t, dir, fmt.Sprintf("confirmation-%d-%s.png", width, strings.ReplaceAll(kind, " ", "-")), c)
 			}
+		}
+	}
+}
+
+func TestBrowsingFailureServersHint(t *testing.T) {
+	const width = 640
+	scene := Scene{ServersAvailable: true, Controls: control.KeyboardLabels()}
+	for _, rows := range [][][]controlHint{scene.homeControls(width), scene.listControls(width)} {
+		hints := slices.Concat(rows...)
+		if !slices.Contains(hints, hint(scene.Controls, control.Down, "Servers")) {
+			t.Fatalf("failure footer is missing Servers: %v", hints)
+		}
+	}
+	scene.ServersAvailable = false
+	for _, rows := range [][][]controlHint{scene.homeControls(width), scene.listControls(width)} {
+		if slices.Contains(slices.Concat(rows...), hint(scene.Controls, control.Down, "Servers")) {
+			t.Fatal("healthy browser offered a Servers shortcut")
 		}
 	}
 }

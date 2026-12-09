@@ -28,6 +28,7 @@ func (s *browserSession) draw() error {
 	}
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
 	scene.OptionsAvailable = s.optionsAvailable()
+	scene.ChannelFavoriteAction = s.channelFavoriteAction()
 	scene.Options = s.optionsPresentation()
 	scene.PreviewTrackAction = s.previewTrackShortcut()
 	preview := s.previewTracks()
@@ -80,6 +81,7 @@ func (s *browserSession) draw() error {
 	scene.Background = s.config.Background
 	scene.Message = s.message.MessagePresentation
 	scene.About = s.about
+	scene.ServersAvailable = s.canOpenServers()
 	scene.Controls = s.controls
 	s.presentChapters(&scene)
 	scene.Playback.SeekThumbnail = s.seekPreview.thumbnail(s.controller, scene.Playback)

@@ -157,6 +157,9 @@ func (c *Client) tunerChannels(ctx context.Context, favorites <-chan channelFavo
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+		for i := range items {
+			items[i].UserData.IsFavorite = ranks[ranksByChannel[items[i].ID]] > 0
+		}
 	}
 	// Natural order keeps 2.2 before 2.10 without assuming all identifiers are numeric.
 	slices.SortStableFunc(items, func(a, b media.Item) int {

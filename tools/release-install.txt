@@ -33,7 +33,7 @@ See tested adapter settings, output limits, and recovery in docs/GO_DISPLAY.md i
 
 Connect and play
 
-Launch MiSTerVision from Scripts. For Jellyfin, select a discovered server and approve its Quick Connect code in a signed-in client. For Plex, open About, choose Connections, then Plex. Approve the code at https://plex.tv/link, choose a viewer if offered, and select a server.
+Launch MiSTerVision from Scripts. For Jellyfin, select a discovered server and approve its Quick Connect code in a signed-in client. For Plex, open About, choose Servers, then Plex. Approve the code at https://plex.tv/link, choose a viewer if offered, and select a server.
 
 For a fixed or remote address, add server.provider and server.url to settings.json, preserving other settings. Use settings.example.json as a reference. The configuration guide covers saved connections and legacy settings: https://github.com/trentnix/mistervision/blob/main/docs/GO_CONFIGURATION.md.
 

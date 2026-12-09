@@ -56,7 +56,7 @@ func TestDocumentationPreviews(t *testing.T) {
 		"plex-sign-out": {Setup: SetupPresentation{Kind: SetupConfirm, Title: "Sign out of Plex?", Message: "Remove Alex's saved sign-in and profile access from this device?\nYour Plex account and Home members will not be deleted.", Retry: "Sign out"}},
 		"plex-profiles": {Setup: SetupPresentation{Kind: SetupProfiles, Profiles: profiles}},
 		"plex-pin":      {Setup: SetupPresentation{Kind: SetupPIN, Profiles: profiles, PINLength: 2, PINKey: 4}},
-		"setup-help": {Setup: SetupPresentation{
+		"setup-help": {ServersAvailable: true, Setup: SetupPresentation{
 			Kind: SetupFailure, Title: "No Jellyfin servers found", Retry: "Retry",
 			Message:   "Check Jellyfin and your local network, then retry.\nOr set server.url in settings.json.",
 			PathLabel: "Configuration file", Path: "/media/fat/mistervision/settings.json",

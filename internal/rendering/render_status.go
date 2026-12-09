@@ -26,6 +26,9 @@ func (p *screenPainter) setup() {
 		hints = append(hints, hint(p.scene.Controls, control.Select, "Scan again"))
 		action = "Select"
 	}
+	if p.scene.ServersAvailable {
+		hints = append(hints, hint(p.scene.Controls, control.Down, serversLabel))
+	}
 	back := "Exit"
 	if s.Back != connection.BackDefault || len(p.scene.About.Connections) > 0 {
 		back = "Back"

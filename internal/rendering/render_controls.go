@@ -33,7 +33,11 @@ func (s Scene) homeControls(width int) [][]controlHint {
 		view = "Carousel"
 	}
 	labels := s.Controls
-	hints := []controlHint{hint(labels, control.Select, view), hint(labels, control.About, "About")}
+	var hints []controlHint
+	if s.ServersAvailable {
+		hints = append(hints, hint(labels, control.Down, serversLabel))
+	}
+	hints = append(hints, hint(labels, control.Select, view), hint(labels, control.About, "About"))
 	if s.Content.Error != "" || s.SelectionError != "" {
 		hints = append(hints, hint(labels, control.Retry, "Retry"))
 	}

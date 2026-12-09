@@ -99,6 +99,7 @@ func (c *Client) List(ctx context.Context, loc Location, start, limit int) (Page
 		path = "/LiveTv/Channels"
 		q = url.Values{"userId": {c.Session.UserID}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(limit)}, "AddCurrentProgram": {"true"}, "EnableImages": {"true"}, "ImageTypeLimit": {"1"}, "EnableImageTypes": {"Primary"}}
 		q.Set("EnableFavoriteSorting", "true")
+		q.Set("EnableUserData", "true")
 	}
 	if listMayContainEditions(loc) {
 		q.Set("Fields", q.Get("Fields")+",Path")

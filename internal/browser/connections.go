@@ -6,6 +6,26 @@ import (
 	"mistervision/internal/rendering"
 )
 
+// canOpenServers is shared by the error hint and its Down action.
+func (s *browserSession) canOpenServers() bool {
+	return len(s.about.Connections) > 0 && (s.setup.Kind == rendering.SetupFailure ||
+		s.setup.Kind == rendering.SetupHidden && s.model.Current().serverUnavailable)
+}
+
+// openServers opens the chooser from setup or a failed browsing request.
+func (s *browserSession) openServers() bool {
+	a := &s.about
+	if len(a.Connections) == 0 {
+		return false
+	}
+	s.serversFromBrowse = s.setup.Kind == rendering.SetupHidden
+	a.Visible, a.ConnectionsVisible = true, true
+	a.ConnectionPath = nil
+	a.ConnectionSelected = 0
+	a.ConnectionMessage = ""
+	return true
+}
+
 // handleConnectionKey keeps the active session intact while the user browses
 // choices. Only a usable selection requests a new session from the application.
 func (s *browserSession) handleConnectionKey(key control.Action) bool {
@@ -32,9 +52,14 @@ func (s *browserSession) handleConnectionKey(key control.Action) bool {
 			}
 		} else {
 			a.ConnectionsVisible = false
+			if s.serversFromBrowse {
+				a.Visible = false
+				s.serversFromBrowse = false
+			}
 		}
 		a.ConnectionMessage = ""
 	case control.About:
+		s.serversFromBrowse = false
 		a.ConnectionsVisible = false
 		a.Visible = false
 		a.ConnectionPath = nil
@@ -76,6 +101,7 @@ func (s *browserSession) changeConnection(id string) {
 	returnID := s.config.ReturnConnectionID
 	if s.client != nil && s.setup.Kind == rendering.SetupHidden {
 		if id == s.config.ConnectionID {
+			s.serversFromBrowse = false
 			s.about.Visible = false
 			s.about.ConnectionsVisible = false
 			s.about.ConnectionPath = nil

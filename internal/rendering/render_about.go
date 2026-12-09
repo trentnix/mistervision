@@ -82,7 +82,7 @@ func aboutHints(a AboutPresentation, labels control.Labels, setupHidden, compact
 		hints = append(hints, hint(labels, control.Up, profileLabel))
 	}
 	if len(a.Connections) > 0 {
-		hints = append(hints, hint(labels, control.Down, "Connections"))
+		hints = append(hints, hint(labels, control.Down, serversLabel))
 	}
 	if a.ForgetLabel != "" && setupHidden {
 		label := a.ForgetLabel

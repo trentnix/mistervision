@@ -2,17 +2,19 @@
 
 This document records missing features, current limitations, and intentional exclusions for Jellyfin and Plex without assigning a release schedule. MiSTerVision targets personal media on a consumer CRT and also supports HDMI displays. Both providers are supported, but matching every feature of either ecosystem is not the goal.
 
-Implementation status was reviewed October 20, 2026. The release baseline is v1.7.2. Comparisons with other clients retain the September 19 documentation review.
+The release baseline is v1.8.0. The development notes cover changes since v1.8.0.
 
 ## Additions in v1.7.0
 
-Music playback offers repeat and shuffle. The album list marks the playing track and lets the listener switch songs. Both providers support library-wide album browsing and playing an album in order. See [music navigation](GO_MUSIC.md). Movie and episode previews offer Mark watched and Mark unwatched for the active user. Music options use Select/Tab, and X/O changes the music background. On a movie or episode preview, X/O changes watched state directly with inline feedback. Held Left/Right now repeats seeking without list acceleration. Holding Start for two seconds opens an exit confirmation from any screen. Manual segment skipping offers a contextual X/O action for server-provided intros, credits, recaps, previews, and commercials. Episode completion now offers Play next episode or Back to episodes for Plex and Jellyfin, without a countdown. Automatic segment skipping remains separate work. See [segment skipping](GO_PLAYBACK.md#segment-skipping) and [next episode](GO_PLAYBACK.md#next-episode). Watched movies and episodes also show their status inline in lists. Loading, buffering, and seeking boxes have subtly rounded corners. List rows use stable text positions so descending letters do not shift subtitle spacing.
+Music playback offers repeat and shuffle. The album list marks the playing track and lets the listener switch songs. Both providers support library-wide album browsing and playing an album in order. See [music navigation](GO_MUSIC.md). Movie and episode previews offer Mark watched and Mark unwatched for the active user. Music options use Select/Tab, and X/O changes the music background. On a movie or episode preview, Down changes watched state directly with inline feedback. Held Left/Right now repeats seeking without list acceleration. Holding Start for two seconds opens an exit confirmation from any screen. Manual segment skipping offers a contextual X/O action for server-provided intros, credits, recaps, previews, and commercials. Episode completion now offers Play next episode or Back to episodes for Plex and Jellyfin, without a countdown. Automatic segment skipping remains separate work. See [segment skipping](GO_PLAYBACK.md#segment-skipping) and [next episode](GO_PLAYBACK.md#next-episode). Watched movies and episodes also show their status inline in lists. Loading, buffering, and seeking boxes have subtly rounded corners. List rows use stable text positions so descending letters do not shift subtitle spacing.
 
 ## Current baseline
 
 Both providers support discovery, saved connections, user switching, Continue Watching, movie and episode playback, resume, seeking, audio and subtitle selection, picture modes, music, photos, collections, and playlists. Plex Home includes avatars, PINs, and sign-out. Plex tuner Live TV includes captions and alternate audio when available. Album and playlist playback can advance through entries. Playlist support does not include an editor.
 
-The development build adds [gapless music playback on MiSTer](GO_MUSIC.md#gapless-playback-on-mister) for prepared tracks from either provider. Desktop playback uses the existing track transitions.
+v1.8.0 ships [gapless music playback on MiSTer](GO_MUSIC.md#gapless-playback-on-mister) when the next track is ready, browsing music by genre, and letter jumps in music lists. Desktop playback uses the existing track transitions.
+
+Development adds audio and subtitle selection before playback, thumbnail chapter selection, seek previews when the server supplies images, letter jumps in other library lists, and a configurable subtitle offset. Live TV adds favorite stars for both providers and favorite editing for Jellyfin. Use Plex Web to edit Plex favorites.
 
 Both providers now supply current and next Live TV programs through the shared channel-list guide. Valid cached listings appear immediately on return while the server refreshes them. Channel logos and friendly Plex guide names appear when available. See [Live TV listings](GO_BROWSING.md#live-tv-listings).
 
@@ -51,15 +53,15 @@ Other Jellyfin and Plex clients offer the capabilities below. Availability varie
 
 | Feature | What MiSTerVision lacks | Provider differences |
 | --- | --- | --- |
-| Search, filters, and sorting | Text search, selectable genre/year/unwatched filters, and sort controls. | Both adapters need query support. Current ordering is fixed by the adapters. |
-| Personal shortcuts | A favorites view and favorite/unfavorite actions. | Jellyfin favorites are not equivalent to Plex Universal Watchlist or cloud Lists. Do not silently map one to the other. |
+| Search, filters, and sorting | Text search, video genre/year/unwatched filters, and sort controls. | Music genre filtering is available on both providers. Current ordering is fixed by the adapters. |
+| Personal shortcuts | A favorites view or favorite actions for movies, shows, and music. | Jellyfin favorites, Plex Universal Watchlist, and Plex cloud Lists have distinct meanings. |
 | Optional post-play extensions | A configurable countdown or earlier end-of-episode prompt. v1.7.0 implements [the next-episode experience (#26)](https://github.com/trentnix/mistervision/issues/26) with an explicit choice after completion. Existing album and playlist advancement is separate. | Both providers use the shared catalog lookup to follow episode order across seasons, including playback started from Continue Watching. |
 | Queue controls | Adding, removing, or reordering individual entries from the player. Album track selection, repeat, and shuffle are implemented for music. | Jellyfin remote commands already exercise shared queue functionality. The local UI can reuse it. Plex remote queues remain unfinished. |
 | Playlist editing | Creating playlists and adding/removing entries from the device. Existing playlists browse and play. | Persist changes through the active provider, respecting its permissions. |
 | Source-version selection | A chooser for alternate encodes or versions. Source metadata already exists internally. | Both providers represent multiple sources. Plex multi-file movies are a separate unsupported case. |
 | Trailers and extras | A dedicated extras browser and trailer playback flow. | Jellyfin exposes local extras. Plex can also supply subscription-dependent online extras. |
 | Playback speed | Faster/slower playback controls. | Requires decoder capabilities as well as shared controls. |
-| Live TV schedule grid and DVR | A full schedule grid, browsing beyond the current/next display, editing favorite channels, and recording scheduling. The channel list shows server-managed favorites first. | Both adapters implement `media.ProgramGuide`. DVR operations need separate capabilities. Existing recordings can play from ordinary libraries. |
+| Live TV schedule grid and DVR | A full schedule grid, browsing beyond the current/next display, editing Plex favorites from MiSTerVision, and recording scheduling. | Both adapters implement `media.ProgramGuide`. DVR operations need separate capabilities. Existing recordings can play from ordinary libraries. |
 | Music discovery and lyrics | Lyrics display and related-track mixes. | Jellyfin Instant Mix works through remote commands but has no local action. Plexamp radio/sonic features are different services. |
 | Offline media | Downloaded media and offline browsing. Artwork caching does not provide offline playback. | Available in selected clients in each ecosystem, not every client. |
 | Original-video playback | A Direct Play option for video. Both current adapters transcode video within configured limits. | Decoder and output constraints determine feasibility. HDMI output scaling is supported, but it does not establish smooth native HD decoding or HDR support. |
@@ -71,7 +73,7 @@ Plex documents [library controls](https://support.plex.tv/articles/200392126-usi
 ## Jellyfin-specific gaps and limits
 
 - **SyncPlay:** MiSTerVision can receive ordinary Jellyfin remote commands, but cannot join a synchronized multi-client viewing group. SyncPlay adds clock coordination and group buffering behavior. It is a separate feature, not a missing remote-control button. See [SyncPlay operations](https://typescript-sdk.jellyfin.org/classes/generated-client.SyncPlayApi.html).
-- **Favorites and local Instant Mix controls:** MiSTerVision has no favorites management or local Instant Mix action. Jellyfin remote `PlayInstantMix` commands already resolve a server-generated mix and start the shared queue. A local action can reuse that path.
+- **Library favorites and local Instant Mix controls:** MiSTerVision has no favorites management for movies, shows, or music and no local Instant Mix action. Jellyfin remote `PlayInstantMix` commands already resolve a server-generated mix and start the shared queue. A local action can reuse that path.
 - **Sign-in alternatives:** Saved Quick Connect users work. A general username/password entry flow is not implemented. An on-screen server-address editor is also missing for both providers. These are optional setup additions, not unfinished user switching.
 - **Live TV alternate audio:** MiSTerVision does not expose it for Jellyfin. The tested negotiated stream contained only one audio track, even when the broadcast carried another. A client-side track chooser alone would not make the missing stream available.
 - **Books, comics, and audiobooks:** Dedicated categories are intentionally excluded from the carousel. Plex audiobooks stored in an ordinary music library cannot be distinguished from music. These formats are not planned parity work.
@@ -113,7 +115,7 @@ The first guide increment shipped in v1.4.0. Channel rows show current-program t
 
 Both adapters implement the optional `media.ProgramGuide` interface. The browser requests a bounded six-hour window, refreshes once a minute while browsing, and refreshes on every return to the list while retaining valid cached data. Provider identifiers and requests stay inside the adapters. The UI and cache behavior are shared.
 
-Plex guide information has been tested with the maintainer’s server on MiSTer. Jellyfin has automated adapter coverage, but its guide display still needs validation against a Jellyfin server with populated listings. A full schedule grid, channel favorites, DVR scheduling, and timeshifting remain separate gaps.
+Plex guide information has been tested with the maintainer’s server on MiSTer. Jellyfin has automated adapter coverage, but its guide display still needs validation against a Jellyfin server with populated listings. A full schedule grid, DVR scheduling, and timeshifting remain separate gaps.
 
 ## Status and scope
 

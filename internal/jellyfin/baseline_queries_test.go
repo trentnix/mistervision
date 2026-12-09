@@ -87,10 +87,11 @@ func TestLiveTVQueriesAndLibraryNames(t *testing.T) {
 				}
 				want := url.Values{"userId": {"user"}, "StartIndex": {start}, "Limit": {limit}, "AddCurrentProgram": {"true"}, "EnableImages": {"true"}, "ImageTypeLimit": {"1"}, "EnableImageTypes": {"Primary"}}
 				want.Set("EnableFavoriteSorting", "true")
+				want.Set("EnableUserData", "true")
 				if r.URL.Path != "/LiveTv/Channels" || !reflect.DeepEqual(r.URL.Query(), want) {
 					t.Errorf("channels query: %s want %v", r.URL, want)
 				}
-				fmt.Fprint(w, `{"Items":[{"Id":"b","Name":"News","Type":"Channel","Number":"12.2","CurrentProgram":{"Name":"Evening News"}},{"Id":"a","Name":"Arts","ChannelNumber":"3.1"}],"TotalRecordCount":66}`)
+				fmt.Fprint(w, `{"Items":[{"Id":"b","Name":"News","Type":"Channel","Number":"12.2","CurrentProgram":{"Name":"Evening News"},"UserData":{"IsFavorite":true}},{"Id":"a","Name":"Arts","ChannelNumber":"3.1","UserData":{"Likes":true}}],"TotalRecordCount":66}`)
 			}))
 			defer server.Close()
 			c := NewClient(Config{Server: server.URL}, Session{UserID: "user"})
@@ -111,6 +112,9 @@ func TestLiveTVQueriesAndLibraryNames(t *testing.T) {
 			channels, err := c.List(context.Background(), Location{Kind: "livetv"}, 64, 64)
 			if err != nil || len(channels.Items) != 2 || channels.Items[0].ID != "b" || channels.Items[1].ID != "a" || channels.Items[0].Type != "TvChannel" || channels.Items[0].Number != "12.2" || channels.Items[1].ChannelNumber != "3.1" || channels.Items[0].CurrentProgram.Name != "Evening News" {
 				t.Fatalf("channels: %+v %v", channels, err)
+			}
+			if !channels.Items[0].UserData.IsFavorite || channels.Items[1].UserData.IsFavorite {
+				t.Fatalf("incorrect channel favorite flags: %+v", channels.Items)
 			}
 		})
 	}

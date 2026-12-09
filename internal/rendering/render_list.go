@@ -80,9 +80,16 @@ func (p *screenPainter) list() [][]controlHint {
 		item := v.Page.Items[index]
 		y := int(math.Round((float64(index) - scroll) * float64(rowHeight)))
 		rowWidth := width
+		var markerText string
+		switch {
+		case live && item.UserData.IsFavorite:
+			markerText = "★"
+		case s.isNowPlaying(item.ID, v.Start+index):
+			markerText = "Now Playing"
+		}
 		var marker *ui.RasterImage
-		if s.isNowPlaying(item.ID, v.Start+index) {
-			marker = p.textImage("Now Playing", width, listSecondarySize, 1, titleColor, true)
+		if markerText != "" {
+			marker = p.textImage(markerText, width, listSecondarySize, 1, titleColor, true)
 			if marker != nil {
 				rowWidth -= marker.Bounds().Dx() + 8
 			}
@@ -91,7 +98,7 @@ func (p *screenPainter) list() [][]controlHint {
 		geometry := p.placeListText(line != nil, rowHeight)
 
 		if marker != nil {
-			// Use a flat-bottomed glyph to align the two font sizes.
+			// Use a flat-bottomed glyph to align the title and row marker.
 			// The song title's descenders must not move the marker.
 			titleBaseline := p.listText("H", 64, listTitleSize, 0xffffff, true).Bounds().Max.Y
 			markerBaseline := p.listText("H", 64, listSecondarySize, 0xffffff, true).Bounds().Max.Y
@@ -135,6 +142,12 @@ func (s Scene) listControls(width int) [][]controlHint {
 		selectItem = hint(s.Controls, control.Open, action)
 	}
 	var shortcuts []controlHint
+	if s.ServersAvailable {
+		shortcuts = append(shortcuts, hint(s.Controls, control.Down, serversLabel))
+	}
+	if s.ChannelFavoriteAction != "" {
+		shortcuts = append(shortcuts, hint(s.Controls, control.Options, s.ChannelFavoriteAction))
+	}
 	if s.AlbumListening && s.OptionsAvailable {
 		shortcuts = append(shortcuts, hint(s.Controls, control.Select, "Playback"))
 	}
