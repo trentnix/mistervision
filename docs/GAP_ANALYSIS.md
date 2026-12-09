@@ -2,7 +2,7 @@
 
 This document records missing features, current limitations, and intentional exclusions for Jellyfin and Plex without assigning a release schedule. MiSTerVision targets personal media on a consumer CRT and also supports HDMI displays. Both providers are supported, but matching every feature of either ecosystem is not the goal.
 
-The release baseline is v1.8.0. The development notes cover changes since v1.8.0.
+The release baseline is v1.9.0.
 
 ## Additions in v1.7.0
 
@@ -14,7 +14,7 @@ Both providers support discovery, saved connections, user switching, Continue Wa
 
 v1.8.0 ships [gapless music playback on MiSTer](GO_MUSIC.md#gapless-playback-on-mister) when the next track is ready, browsing music by genre, and letter jumps in music lists. Desktop playback uses the existing track transitions.
 
-Development adds audio and subtitle selection before playback, thumbnail chapter selection, seek previews when the server supplies images, letter jumps in other library lists, and a configurable subtitle offset. Live TV adds favorite stars for both providers and favorite editing for Jellyfin. Use Plex Web to edit Plex favorites.
+v1.9.0 adds audio and subtitle selection before playback, thumbnail chapter selection, seek previews when the server supplies images, letter jumps in other library lists, and a configurable subtitle offset. Live TV adds favorite stars for both providers and favorite editing for Jellyfin. Use Plex Web to edit Plex favorites.
 
 Both providers now supply current and next Live TV programs through the shared channel-list guide. Valid cached listings appear immediately on return while the server refreshes them. Channel logos and friendly Plex guide names appear when available. See [Live TV listings](GO_BROWSING.md#live-tv-listings).
 
