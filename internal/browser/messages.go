@@ -8,7 +8,7 @@ const (
 	titleSignOutCleanup         = "Finishing sign out"
 	messageSignOutCleanup       = "Removing remaining saved sign-in data."
 	messageRetry                = "Try again."
-	messageSignInAgain          = "Sign in again through About > Connections."
+	messageSignInAgain          = "Sign in again through About > Servers."
 	messageTunerUnavailable     = "Try another channel or check that your tuner is available."
 	messageConversionFailed     = "The server could not prepare this video. Check its playback and conversion settings."
 	messageRequestTimeout       = "The server took too long to respond. Try again."

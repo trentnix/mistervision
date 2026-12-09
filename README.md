@@ -110,9 +110,9 @@ At 720p or 1080p HDMI timing, MiSTerVision uses a 640×360 framebuffer. MiSTer�
 With no saved or explicit connection, the app starts Jellyfin discovery.
 
 - **Jellyfin:** Select a server and approve its Quick Connect code in a signed-in Jellyfin client. See [discovery troubleshooting](docs/GO_BROWSING.md#jellyfin-discovery) if no server appears.
-- **Plex:** Open About with Start, choose **Connections**, then **Plex**. Approve the code at [plex.tv/link](https://plex.tv/link), choose a Home viewer if offered, and select a server. Plex prefers a reachable local address. Linking and Home profile checks require internet access.
+- **Plex:** Open About with Start, choose **Servers**, then **Plex**. Approve the code at [plex.tv/link](https://plex.tv/link), choose a Home viewer if offered, and select a server. Plex prefers a reachable local address. Linking and Home profile checks require internet access.
 
-The last successful connection opens automatically. Use **About → Connections → Use existing connection** to switch servers. Only the active connection accepts remote commands. Back cancels setup and returns to the previous connection when one is available.
+The last successful connection opens automatically. Use **About → Servers → Use existing connection** to switch servers. Only the active connection accepts remote commands. Back cancels setup and returns to the previous connection when one is available.
 
 ### Specify an address
 
@@ -183,7 +183,7 @@ Connection and application settings live in **`settings.json`**, normally `/medi
 
 | Setting | Defaults and options | Guide |
 | --- | --- | --- |
-| `connections.profiles` | No configured entries. Discovered connections are remembered automatically. Add up to 16 named server connections. | [Connections](docs/GO_CONFIGURATION.md#multiple-connections) |
+| `connections.profiles` | No configured entries. Discovered connections are remembered automatically. Add up to 16 named server connections. | [Server connections](docs/GO_CONFIGURATION.md#multiple-connections) |
 | `server` | Provider: `jellyfin`. URL required when the section exists. TLS verified. Transcode size follows the playback display. Bitrate limit: 12 Mbps. Explicit dimensions cap automatic sizing. | [Connection](docs/GO_CONFIGURATION.md#server-connection) |
 | `ui.title` | Heading: `MiSTerVision`. An explicit empty `title` hides it. Long titles are truncated. | [Title](docs/GO_CONFIGURATION.md#browsing-title) |
 | `ui.show_collections`, `ui.show_playlists` | Both `true`. Show nonempty categories. Set either to `false` to hide its card. | [Carousel](docs/GO_CONFIGURATION.md#carousel-categories) |

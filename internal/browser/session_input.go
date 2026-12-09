@@ -175,6 +175,14 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	if photo {
 		s.handlePhotoKey(key)
 	}
+	if key == control.Down {
+		if s.canOpenServers() {
+			return !repeated && s.openServers()
+		}
+		if s.setup.Kind == rendering.SetupFailure {
+			return false
+		}
+	}
 	if s.setup.Kind != rendering.SetupHidden {
 		return s.handleSetupKey(key)
 	}
@@ -243,6 +251,14 @@ func (s *browserSession) handlePhotoKey(key control.Action) {
 
 func (s *browserSession) handleBrowseKey(key control.Action) bool {
 	s.watched.close()
+	if s.model.Current().Location.Kind == "livetv" && s.model.Current().Detail == nil {
+		if key == control.Back {
+			s.cancelChannelFavorite()
+		}
+		if key == control.Options && s.channelFavoriteAction() != "" {
+			return s.toggleChannelFavorite()
+		}
+	}
 	if s.playbackQueue.albumList {
 		switch key {
 		case control.Back:

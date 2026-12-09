@@ -68,6 +68,7 @@ type Item struct {
 	UserData                       struct {
 		LastPlayedDate        *time.Time
 		Played                bool
+		IsFavorite            bool `json:"IsFavorite,omitempty"`
 		PlaybackPositionTicks int64
 	}
 }

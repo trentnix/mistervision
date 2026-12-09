@@ -26,7 +26,7 @@ The library heading shows the active genre. During playback, Select or Tab opens
 
 ## Connections and sign-in
 
-Open About with Start on a controller or F1 on a keyboard, then press Down for Connections. **Use existing connection** appears only when a configured, remembered, or current connection is available.
+Open About with Start on a controller or F1 on a keyboard, then press Down for Servers. **Use existing connection** appears only when a configured, remembered, or current connection is available.
 
 | Connection choices | Jellyfin discovery |
 | --- | --- |
@@ -60,7 +60,7 @@ The profile picker shows three cards at a time. Left/Right scrolls through addit
 
 | About and account controls | Plex sign-out confirmation |
 | --- | --- |
-| ![About with the current viewer, Switch profile, Sign out, Connections, and update controls](images/screenshots/about.png) | ![Confirmation before removing the saved Plex sign-in from this connection](images/screenshots/plex-sign-out.png) |
+| ![About with the current viewer, Switch profile, Sign out, Servers, and update controls](images/screenshots/about.png) | ![Confirmation before removing the saved Plex sign-in from this connection](images/screenshots/plex-sign-out.png) |
 
 See [Plex Home behavior](GO_PLEX.md#plex-home-profiles) for remembered viewers, retry messages, cancellation, and permissions.
 

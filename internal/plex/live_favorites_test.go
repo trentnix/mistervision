@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"mistervision/internal/media"
 	"mistervision/internal/serverstate"
 )
 
@@ -55,12 +56,17 @@ func TestLiveLineupRefreshesFavoritesWhenReopened(t *testing.T) {
 		t.Fatalf("lineup lengths = %d, %d, favorites calls = %d", len(first), len(second), calls)
 	}
 	for i, want := range []string{"10.1", "2.10", "2.2", "3.1"} {
-		if first[i].Number != want {
-			t.Fatalf("first lineup row %d = %s, want %s", i, first[i].Number, want)
+		if first[i].Number != want || first[i].UserData.IsFavorite != (i < 2) {
+			t.Fatalf("first lineup row %d = %s (favorite: %t), want %s", i, first[i].Number, first[i].UserData.IsFavorite, want)
 		}
 	}
 	if second[0].Number != "2.2" {
 		t.Fatalf("reopened lineup first channel = %s, want 2.2", second[0].Number)
+	}
+	for i, item := range second {
+		if item.UserData.IsFavorite != (i == 0) {
+			t.Fatalf("reopened lineup row %d has incorrect favorite flag", i)
+		}
 	}
 }
 
@@ -117,5 +123,30 @@ func TestFavoriteRefreshKeepsSuccessAfterConcurrentFailure(t *testing.T) {
 	}
 	if ranks := client.favoriteChannels(ctx); ranks[key] != 1 {
 		t.Fatalf("successful result not cached: %v", ranks)
+	}
+}
+
+func TestPlexShowsFavoritesWithoutOfferingEdits(t *testing.T) {
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/livetv/dvrs" {
+			fmt.Fprint(w, strings.Replace(testDVRs, `"epgIdentifier":"tv.plex.providers.epg.cloud:2",`, "", 1))
+			return
+		}
+		fmt.Fprint(w, `{"MediaContainer":{}}`)
+	})
+	client.Session.ServerID = "server"
+	if _, ok := any(client).(media.LiveChannelFavorites); ok {
+		t.Fatal("Plex cannot safely edit favorites")
+	}
+	client.accountHTTP.Transport = discoveryTransportFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			t.Errorf("favorite listing sent %s", req.Method)
+		}
+		body := `{"MediaContainer":{"FavoriteChannel":[{"source":"server://server/tv.plex.provider.epg","id":"ten"}]}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	items, err := client.LiveChannels(t.Context())
+	if err != nil || len(items) == 0 || items[0].Number != "10.1" || !items[0].UserData.IsFavorite {
+		t.Fatalf("DVR without a guide identifier lost its favorite: %+v, %v", items, err)
 	}
 }

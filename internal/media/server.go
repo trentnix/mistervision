@@ -98,6 +98,13 @@ type LiveChannelCatalog interface {
 	LiveChannels(context.Context) ([]Item, error)
 }
 
+// LiveChannelFavorites edits a channel for the active profile and refreshes the
+// order after the edit. Ordinary browsing uses Catalog.List or LiveChannelCatalog.
+type LiveChannelFavorites interface {
+	SetChannelFavorite(context.Context, string, bool) error
+	RefreshLiveChannels(context.Context) ([]Item, error)
+}
+
 // LiveTV is an optional capability for negotiating tuner streams.
 type LiveTV interface {
 	PrepareLive(context.Context, LiveRequest) (PreparedStream, error)

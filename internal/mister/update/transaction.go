@@ -94,6 +94,7 @@ func writeJournal(stage string, entries []entry) error {
 }
 
 func (i *Installer) recover() (bool, error) {
+	i.cleanRetired()
 	pending := filepath.Join(i.root, pendingName)
 	info, err := os.Lstat(pending)
 	if errors.Is(err, os.ErrNotExist) {
@@ -108,7 +109,7 @@ func (i *Installer) recover() (bool, error) {
 	}
 	committed, err := readRecord(filepath.Join(pending, "committed"), 16)
 	if err == nil && string(committed) == "1\n" {
-		_ = os.RemoveAll(pending)
+		_ = i.retirePending()
 		i.removeStages()
 		return false, nil
 	}
@@ -154,14 +155,33 @@ func (i *Installer) recover() (bool, error) {
 			return false, errors.Join(updateapi.ErrRecovery, err)
 		}
 	}
-	if err := os.RemoveAll(pending); err != nil {
-		return true, errors.Join(updateapi.ErrRecovery, err)
-	}
-	if err := syncDir(i.root); err != nil {
+	if err := i.retirePending(); err != nil {
 		return true, errors.Join(updateapi.ErrRecovery, err)
 	}
 	i.removeStages()
 	return true, nil
+}
+
+// retirePending removes a finished transaction from the recovery path before
+// deleting its files. A reboot during deletion can only leave retired files.
+func (i *Installer) retirePending() error {
+	retired := filepath.Join(i.root, retiredName)
+	if err := os.Rename(filepath.Join(i.root, pendingName), retired); err != nil {
+		return err
+	}
+	if err := syncDir(i.root); err != nil {
+		return err
+	}
+	_ = os.RemoveAll(retired)
+	return nil
+}
+
+// cleanRetired retries deletion, including a prior failure to sync the rename.
+func (i *Installer) cleanRetired() {
+	retired := filepath.Join(i.root, retiredName)
+	if _, err := os.Lstat(retired); err == nil && syncDir(i.root) == nil {
+		_ = os.RemoveAll(retired)
+	}
 }
 
 // removeStages discards downloads left by a process that stopped before the

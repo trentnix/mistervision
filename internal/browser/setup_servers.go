@@ -103,12 +103,7 @@ func (s *browserSession) handleSetupBack() bool {
 		return true
 	}
 	s.connection.newAccount = false
-	if len(s.about.Connections) > 0 {
-		s.about.Visible = true
-		s.about.ConnectionsVisible = true
-		s.about.ConnectionPath = nil
-		s.about.ConnectionSelected = 0
-		s.about.ConnectionMessage = ""
+	if s.openServers() {
 		return true
 	}
 	s.connection.cancel()

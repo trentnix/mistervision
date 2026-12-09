@@ -32,6 +32,8 @@ type Scene struct {
 	GenreShortcut               control.Action // Space to reserve for the Genres hint.
 	GenresAvailable             bool           // The genre catalog has choices or the filter can be cleared.
 	ClearGenreLabel             string         // Destination shown when clearing the active filter.
+	ServersAvailable            bool           // Down can open the server chooser from the current error.
+	ChannelFavoriteAction       string         // Add or remove the selected Live TV channel.
 	ListJumpLetter              string         // An ellipsis means the letter index is still loading.
 	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.

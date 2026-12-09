@@ -36,6 +36,7 @@ func (s *browserSession) authenticate() {
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
+	s.cancelChannelFavorite()
 	s.counts.reset()
 	s.about.AccountMessage = ""
 	s.pendingAuthError = nil
@@ -86,10 +87,7 @@ func (s *browserSession) load(req *Request) {
 				lineup = result.channelLineup
 			}
 			if result.err == nil {
-				total := len(lineup)
-				start := min(max(0, req.Start), total)
-				end := min(start+PageSize, total)
-				result.page = media.Page{Items: lineup[start:end:end], TotalRecordCount: &total}
+				result.page = channelPage(lineup, req.Start)
 			}
 		default:
 			result.page, result.err = client.List(work, req.Location, req.Start, PageSize)

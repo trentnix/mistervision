@@ -5,6 +5,8 @@
 package browser
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"mistervision/internal/input/control"
@@ -27,6 +29,7 @@ type View struct {
 	Error                         string
 	Detail                        *media.Item
 	fetching, prefetchFailed      bool
+	serverUnavailable             bool
 	direction                     int
 	channelLineup                 []media.Item // Complete lineup for this visit, if supplied by the server.
 }
@@ -73,7 +76,7 @@ func (m *Model) Load(start int) *Request {
 	v.Loading = true
 	v.fetching = true
 	v.prefetchFailed = false
-	v.Error = ""
+	v.Error, v.serverUnavailable = "", false
 	v.PendingStart = start
 	return &Request{m.Generation, v.Location, start}
 }
@@ -104,7 +107,7 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		v.Page.TotalRecordCount = &total
 		v.Target = v.Start + v.Selected
 		v.centerSelection(m.rowsFor(v))
-		v.Error = ""
+		v.Error, v.serverUnavailable = "", false
 		return true
 	}
 	if err != nil || (len(page.Items) == 0 && req.Start > 0) {
@@ -112,8 +115,10 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		if waiting {
 			if err != nil {
 				v.Error = requestFailure(messageListFailed, err)
+				v.serverUnavailable = errors.Is(err, media.ErrUnavailable) ||
+					errors.Is(err, context.DeadlineExceeded) || errors.Is(err, media.ErrServerFailure)
 			} else {
-				v.Error = messageListChanged
+				v.Error, v.serverUnavailable = messageListChanged, false
 			}
 		}
 		return true
@@ -123,7 +128,7 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		target = v.Target
 	}
 	v.retainPage(req.Start, page, target, m.rowsFor(v))
-	v.Error = ""
+	v.Error, v.serverUnavailable = "", false
 	v.prefetchFailed = false
 	return true
 }
@@ -341,7 +346,7 @@ func (m *Model) selectRow(target int) *Request {
 	}
 	v.Selected = max(0, target-v.Start)
 	v.Loading = false
-	v.Error = ""
+	v.Error, v.serverUnavailable = "", false
 	v.centerSelection(m.rowsFor(v))
 	return nil
 }

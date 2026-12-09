@@ -240,6 +240,42 @@ func TestSetupBackOffersOtherConnections(t *testing.T) {
 	}
 }
 
+func TestSetupFailureOpensConnectionsDirectly(t *testing.T) {
+	for _, previous := range []string{"", "jellyfin"} {
+		t.Run(fmt.Sprintf("previous=%s", previous), func(t *testing.T) {
+			s := testSession(t)
+			s.controller.running = false
+			// A discovery failure still has a server-picker Back route.
+			s.setup = connection.Presentation{Kind: connection.SetupFailure, Back: connection.BackServers, Retry: "Retry"}
+			s.config.ReturnConnectionID = previous
+			if previous != "" {
+				s.setup.Back = connection.BackConnection
+			}
+			if s.dispatchKey(control.Down) || s.about.Visible {
+				t.Fatal("shortcut opened a chooser without connections")
+			}
+			s.about.Connections = []connection.Choice{{ID: "plex", Name: "Plex"}}
+			if s.dispatchKey(control.Down.Repeat()) || s.about.Visible {
+				t.Fatal("held Down opened Connections")
+			}
+			if !s.dispatchKey(control.Down) || !s.about.Visible || !s.about.ConnectionsVisible || s.model.Quit {
+				t.Fatal("Down did not open Connections directly")
+			}
+			if previous == "" {
+				s.dispatchKey(control.Open)
+				if s.connectionChange == nil || s.connectionChange.ID != "plex" {
+					t.Fatal("could not choose Plex from the failure shortcut")
+				}
+				return
+			}
+			s.dispatchKey(control.Back)
+			if !s.model.Quit || s.connectionChange == nil || s.connectionChange.ID != previous {
+				t.Fatal("Back did not restore the last working connection")
+			}
+		})
+	}
+}
+
 func TestConnectionMenuBackReturnsToBrowsing(t *testing.T) {
 	s := testSession(t)
 	s.controller.running = false
@@ -383,5 +419,45 @@ func TestAuthenticationRefreshesCatalogSnapshot(t *testing.T) {
 	s.handleAuth(authResult{generation: s.connection.generation, connection: &authenticatedConnection{client: switchServer{id: "plex"}}})
 	if len(s.about.Connections) != 2 || s.about.Connections[0].Children[0].Name != "Living room" {
 		t.Fatal("authenticated browser kept the startup catalog")
+	}
+}
+
+func TestBrowsingFailureOffersServersAndBackRestoresList(t *testing.T) {
+	for _, requestErr := range []error{media.ErrUnavailable, context.DeadlineExceeded, media.ErrServerFailure, media.ErrNotFound} {
+		t.Run(requestErr.Error(), func(t *testing.T) {
+			s := testSession(t)
+			s.controller.running = false
+			s.about.Connections = []connection.Choice{{ID: "plex", Name: "Plex"}}
+			s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "items"}, Page: media.Page{
+				Items: []media.Item{{ID: "movie", Type: "Movie"}},
+			}})
+			s.selection.key = "movie"
+			req := s.model.Load(0)
+			s.handlePage(pageResult{connectionGeneration: s.connection.generation, request: *req, err: requestErr})
+			wantsServers := requestErr != media.ErrNotFound
+			if s.canOpenServers() != wantsServers {
+				t.Fatalf("Servers shortcut available = %t, want %t", s.canOpenServers(), wantsServers)
+			}
+			if !wantsServers {
+				return
+			}
+			s.dispatchKey(control.Down.Repeat())
+			if s.about.ConnectionsVisible {
+				t.Fatal("held Down opened Servers")
+			}
+			s.dispatchKey(control.Down)
+			if !s.about.ConnectionsVisible {
+				t.Fatal("Down did not open Servers")
+			}
+			s.dispatchKey(control.Back)
+			if s.about.Visible || s.about.ConnectionsVisible || s.model.Quit || s.model.Current().Error == "" {
+				t.Fatal("Back did not return to the failed list")
+			}
+			req = s.model.Load(0)
+			s.handlePage(pageResult{connectionGeneration: s.connection.generation, request: *req, page: s.model.Current().Page})
+			if s.canOpenServers() {
+				t.Fatal("successful retry retained the failure shortcut")
+			}
+		})
 	}
 }

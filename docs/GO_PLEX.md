@@ -4,7 +4,7 @@ MiSTerVision’s Plex adapter supports account linking, movie, TV, music, and ph
 
 ## Server discovery
 
-Open **About → Connections → Plex**. Enter the displayed code at [plex.tv/link](https://plex.tv/link) in a browser signed in to your Plex account. If the account belongs to a Plex Home, choose a viewing profile first. The server picker shows the active viewer and reachable servers. Select a server to connect. No server address is required in configuration.
+Open **About → Servers → Plex**. Enter the displayed code at [plex.tv/link](https://plex.tv/link) in a browser signed in to your Plex account. If the account belongs to a Plex Home, choose a viewing profile first. The server picker shows the active viewer and reachable servers. Select a server to connect. No server address is required in configuration.
 
 Discovery combines the servers listed by your account with a short GDM scan of the local IPv4 network. LAN replies only add addresses for servers available to the linked account. Direct local connections take priority, with HTTPS preferred within local and remote groups. Each group probes its addresses concurrently for up to two seconds, so unreachable container interfaces do not prevent fallback to another group.
 
@@ -12,11 +12,11 @@ Each candidate must report the expected server identity before receiving its ser
 
 For LAN discovery, enable **Settings → Server → Network → Enable local network discovery (GDM)** in Plex and allow UDP port `32414` on the server network. Containers must expose discovery traffic to the LAN. If GDM is unavailable or receives no replies, discovery still checks the account’s advertised addresses. An explicit server address also works. See [Plex network settings](https://support.plex.tv/articles/200430283-network/).
 
-The successful choice reconnects automatically on later launches. About → Connections → Use existing connection returns to it while another provider is active. Selecting Plex again opens a fresh picker. Back cancels selection and lets you return to the previous connection. Failed or canceled selection preserves the working server.
+The successful choice reconnects automatically on later launches. About → Servers → Use existing connection returns to it while another provider is active. Selecting Plex again opens a fresh picker. Back cancels selection and lets you return to the previous connection. Failed or canceled selection preserves the working server.
 
 Reopening a saved account without Plex Home checks the media server directly. Plex Home connections refresh profile access through plex.tv before opening media. If that address fails, MiSTerVision refreshes account and LAN discovery once and offers a verified new address for the same server. When **Server address changed** appears, select the server to confirm or press Back to leave setup. Recovery preserves HTTPS when the saved address used HTTPS and respects servers that require it. Explicitly configured URLs stay fixed unless you edit `server.url`. After an edit, the client checks the new endpoint’s identity and obtains a matching server grant from the linked account. It does not send the previous endpoint’s token to the new address.
 
-Account linking, refreshing the server list, and address recovery require internet access. Temporary server or account-service outages preserve sign-in and show Retry. Canceling recovery, rejecting a candidate, or failing to save its address preserves the previous connection. Missing or rejected server credentials return to account validation and selection. Use About → Connections → Plex to choose a different server.
+Account linking, refreshing the server list, and address recovery require internet access. Temporary server or account-service outages preserve sign-in and show Retry. Canceling recovery, rejecting a candidate, or failing to save its address preserves the previous connection. Missing or rejected server credentials return to account validation and selection. Use About → Servers → Plex to choose a different server.
 
 On **Choose a Plex server**, select **Sign in with another account** to get a new code. Open plex.tv/link with the account you want to use. Back cancels linking and returns to the saved account’s server picker. The replacement account is saved only after its selected server connects successfully. Scan again refreshes the server list without discarding the pending sign-in. Accounts with no reachable servers can still choose another sign-in.
 

@@ -81,7 +81,7 @@ Keep application settings in one `settings.json`. Add named accounts under `conn
 }
 ```
 
-Open About with Start/F1, then press Down for Connections. The **Connect to your media** screen offers Jellyfin and Plex. **Use existing connection** appears only when a configured, remembered, or currently connected server is available. A server remembered through discovery needs no configuration entry. Successful discoveries appear immediately in Use existing connection and remain available when you switch providers during the same run.
+Open About with Start/F1, then press Down for Servers. If the connection fails, press Down directly from the failure screen. The **Connect to your media** screen offers Jellyfin and Plex. **Use existing connection** appears only when a configured, remembered, or currently connected server is available. A server remembered through discovery needs no configuration entry. Successful discoveries appear immediately in Use existing connection and remain available when you switch providers during the same run.
 
 Jellyfin starts a fresh discovery scan. Plex links your account and lists reachable servers. Both provider choices leave configured profiles available under Use existing connection.
 

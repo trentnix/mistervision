@@ -65,3 +65,32 @@ func TestChannelGuideIgnoresUnscheduledCatalogTitle(t *testing.T) {
 		t.Fatal("channel row displayed catalog text without a valid schedule")
 	}
 }
+
+func TestFavoriteChannelStarAppearsOnSelectedAndUnselectedRows(t *testing.T) {
+	const w, h = 640, 240
+	for _, selected := range []int{0, 1} {
+		scene := Scene{ListMode: true, Content: Content{Title: "Live TV", Selected: selected, Page: media.Page{Items: []media.Item{
+			{ID: "one", Name: "PBS", Number: "13.1", Type: "TvChannel"},
+			{ID: "two", Name: "ABC", Number: "8.1", Type: "TvChannel"},
+		}}}}
+		r := NewRenderer()
+		before := bytes.Clone(r.Render(w, h, scene).UI)
+		scene.Content.Page.Items[0].UserData.IsFavorite = true
+		after := r.Render(w, h, scene).UI
+		changed := false
+		for i := 0; i < len(after); i += 4 {
+			if bytes.Equal(before[i:i+4], after[i:i+4]) {
+				continue
+			}
+			x, y := (i/4)%w, (i/4)/w
+			right := w - 24 - listSideWidth
+			if x < right-32 || x >= right || y < 24 || y >= 60 {
+				t.Fatalf("favorite marker changed pixels outside its title row at %d,%d", x, y)
+			}
+			changed = true
+		}
+		if !changed {
+			t.Fatalf("favorite marker missing with row %d selected", selected)
+		}
+	}
+}

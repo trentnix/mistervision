@@ -796,6 +796,7 @@ class BrowseIntegrationTests(BrowserFixture):
         self.key(b"\x1b[C\x1b[C\x1b[Cb")
         params = self.wait_request("/LiveTv/Channels", StartIndex=0, Limit=64)
         self.assertEqual(params["AddCurrentProgram"], ["true"])
+        self.assertEqual(params["EnableUserData"], ["true"])
         self.assertNotIn("SortBy", params)
         self.assertFalse(any(parse_qs(urlparse(r).query).get("ParentId") == ["view-live-tv"]
                              for r in self.requests))

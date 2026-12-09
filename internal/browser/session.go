@@ -18,6 +18,8 @@ import (
 // browserSession owns one browser run. Only the event loop mutates its state.
 // Workers capture their inputs and return results through channels.
 type browserSession struct {
+	serversFromBrowse bool // Back returns to browsing when an error opened Servers.
+
 	confirmExit      bool // Global confirmation survives asynchronous navigation changes.
 	seekInput        seekRepeat
 	seekPreview      seekPreviewState
@@ -27,6 +29,7 @@ type browserSession struct {
 	preview          previewTrackPicker
 	options          itemOptions
 	watched          watchedChange
+	channelFavorite  *channelFavoriteChange
 	update           updateWork
 	connectionChange *connection.Change
 	remote           remoteSession
@@ -120,6 +123,7 @@ func (s *browserSession) close() {
 	s.postPlay.close()
 	s.options.close()
 	s.watched.close()
+	s.cancelChannelFavorite()
 	s.preview.reset()
 	s.ticker.Stop()
 	s.guide.reset()

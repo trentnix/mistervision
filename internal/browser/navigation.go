@@ -18,7 +18,7 @@ func (s *browserSession) rememberNavigation() {
 	}
 	s.model.Quit = false
 	s.model.ExitConfirm = false
-	*s.config.Navigation = Navigation{model: s.model, identity: s.client.Identity(), about: s.about.Visible}
+	*s.config.Navigation = Navigation{model: s.model, identity: s.client.Identity(), about: s.about.Visible && !s.serversFromBrowse}
 }
 
 // restoreNavigation rejects stale account state and clears canceled page work.

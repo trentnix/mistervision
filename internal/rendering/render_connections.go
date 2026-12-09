@@ -2,6 +2,8 @@ package rendering
 
 import "mistervision/internal/input/control"
 
+const serversLabel = "Servers"
+
 // connectionChoices draws provider routes with the same safe margins and input
 // badges as setup. Backend construction and persistence stay outside rendering.
 func (p *screenPainter) connectionChoices() {
