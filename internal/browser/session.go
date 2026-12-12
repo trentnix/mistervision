@@ -66,6 +66,7 @@ type browserSession struct {
 	ticker           *time.Ticker
 	frameInterval    time.Duration
 	lastVideoOverlay []byte
+	screen           string // Identity of the last drawn screen, for output transitions.
 	controls         control.Labels
 	feedback         sound.Feedback
 }

@@ -68,3 +68,9 @@ func PresentUI(d platform.Presenter, f Frame) error {
 	}
 	return platform.PresentRaster(d, f.UI, f.UIWidth, f.UIHeight)
 }
+
+// Transitioner optionally animates the change to a different screen. The
+// browser calls Transition before presenting that screen's first frame.
+type Transitioner interface {
+	Transition()
+}

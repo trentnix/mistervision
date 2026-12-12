@@ -14,6 +14,7 @@ import (
 	"mistervision/internal/mister"
 	"mistervision/internal/mister/displaymode"
 	"mistervision/internal/platform"
+	"mistervision/internal/platform/pinedra"
 	"mistervision/internal/update"
 )
 
@@ -43,15 +44,18 @@ func run() (err error) {
 	defer stop()
 	interlaced := os.Getenv(displaymode.ActiveEnv) == "1"
 	mode, loadErr := displaymode.Parse(source.Section("display"))
-	consoleMode := o.headless == "" && !interlaced && displaymode.ConsoleModeActive()
+	// The Pinedra core scans out its own picture, so no framebuffer route applies.
+	gpu := o.headless == "" && mode.Renderer == "pinedra"
+	gpuClient := gpu && os.Getenv(displaymode.PinedraEnv) == "1"
+	consoleMode := o.headless == "" && !gpu && !interlaced && displaymode.ConsoleModeActive()
 	var progressive bool
-	if o.headless == "" && !interlaced && !mode.Interlaced && !consoleMode && loadErr == nil {
+	if o.headless == "" && !gpu && !interlaced && !mode.Interlaced && !consoleMode && loadErr == nil {
 		loadErr = displaymode.ValidateMenuFramebuffer()
 		if loadErr == nil {
 			progressive = displaymode.NeedsProgressiveSupervisor()
 		}
 	}
-	supervised := o.headless == "" && !interlaced && (mode.Interlaced || progressive || consoleMode) && loadErr == nil
+	supervised := o.headless == "" && !interlaced && (mode.Interlaced || progressive || consoleMode || gpu && !gpuClient) && loadErr == nil
 	trace, err := openStartupDiagnostics(o, supervised, source)
 	if err != nil {
 		return err
@@ -63,6 +67,10 @@ func run() (err error) {
 	}
 	if o.headless == "" {
 		mister.RecordStartup(trace.log, interlaced)
+	}
+	if gpu && !gpuClient {
+		trace.phase("pinedra-supervisor")
+		return displaymode.RunPinedra(ctx, filepath.Dir(source.Path), os.Args[1:])
 	}
 	if consoleMode {
 		trace.phase("consolemode-supervisor")
@@ -80,6 +88,14 @@ func run() (err error) {
 	d, err := platform.Open(platform.Options{Device: o.device, Headless: o.headless, Output: o.output, AspectRatio: mode.AspectRatio})
 	if err != nil {
 		return err
+	}
+	if gpuClient {
+		trace.phase("pinedra-open")
+		gpuDisplay, gpuErr := pinedra.Open(d)
+		if gpuErr != nil {
+			return errors.Join(gpuErr, d.Close())
+		}
+		d = gpuDisplay
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
 	g := d.Geometry()
