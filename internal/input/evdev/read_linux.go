@@ -258,10 +258,27 @@ func openDevices(devices map[string]*device, config Config, source MappingSource
 // A nil source uses built-in bindings followed by explicit profiles.
 // The terminal is not read here, so virtual joystick echoes cannot fire twice.
 func Read(ctx context.Context, config Config, source MappingSource, log *diagnostics.Log) (<-chan control.Event, <-chan struct{}, error) {
+	return ReadWith(ctx, config, source, log)
+}
+
+// Injected is a device whose input_event records another component writes,
+// such as the pad a GPU core passes on while MiSTer's main program holds the
+// real devices. FD is the nonblocking read end of a pipe; Read closes it.
+type Injected struct {
+	Name   string
+	FD     int
+	Labels control.Labels
+}
+
+// ReadWith is Read with extra injected devices, which use the built-in bindings.
+func ReadWith(ctx context.Context, config Config, source MappingSource, log *diagnostics.Log, extra ...Injected) (<-chan control.Event, <-chan struct{}, error) {
 	if err := config.Validate(); err != nil {
 		return nil, nil, err
 	}
 	devices := make(map[string]*device)
+	for _, e := range extra {
+		devices["injected:"+e.Name] = &device{fd: e.FD, name: e.Name, held: make(map[uint16]control.Action), axes: make(map[uint16]*mappedAxis), legend: e.Labels}
+	}
 	openDevices(devices, config, source, log)
 	if len(devices) == 0 {
 		return nil, nil, errors.New("cannot open hardware input devices")

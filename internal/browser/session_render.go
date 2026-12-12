@@ -2,11 +2,13 @@ package browser
 
 import (
 	"bytes"
+	"fmt"
 	"time"
 
 	"mistervision/internal/musicviz"
 	"mistervision/internal/playback"
 	"mistervision/internal/rendering"
+	"mistervision/internal/videoout"
 )
 
 // draw owns frame pacing and the paused-overlay refresh check.
@@ -110,6 +112,17 @@ func (s *browserSession) draw() error {
 	if interval != s.frameInterval {
 		s.frameInterval = interval
 		s.ticker.Reset(interval)
+	}
+	if t, ok := s.output.(videoout.Transitioner); ok {
+		detail := ""
+		if scene.Content.Detail != nil {
+			detail = scene.Content.Detail.ID
+		}
+		screen := fmt.Sprint(len(s.model.Stack), scene.Content.Title, detail, scene.About.Visible, scene.Setup.Kind, scene.Video, scene.Audio, scene.PostPlay != nil)
+		if s.screen != "" && screen != s.screen {
+			t.Transition()
+		}
+		s.screen = screen
 	}
 	frame := s.renderer.Render(s.geometry.Width, s.geometry.Height, scene)
 	if err := s.output.Present(frame); err != nil {

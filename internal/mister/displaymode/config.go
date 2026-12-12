@@ -33,6 +33,8 @@ type Config struct {
 	// non-CRT outputs. Zero selects 640 and 480. Native CRT rasters are preserved.
 	FramebufferMaxWidth  int `json:"framebuffer_max_width"`
 	FramebufferMaxHeight int `json:"framebuffer_max_height"`
+	// Renderer is framebuffer (empty) or pinedra: draw through the Pinedra GPU core.
+	Renderer string `json:"renderer"`
 }
 
 // Load reads legacy display settings. A missing file selects conservative defaults.
@@ -51,6 +53,15 @@ func Parse(source settings.Section) (Config, error) {
 	m := c.SafeMargin
 	if m.Left < 0 || m.Left > 64 || m.Right < 0 || m.Right > 64 || m.Top < 0 || m.Top > 16 || m.Bottom < 0 || m.Bottom > 16 {
 		return Config{}, errors.New("display safe_margin must be 0–64 pixels per horizontal edge and 0–16 per vertical edge")
+	}
+	switch c.Renderer {
+	case "", "framebuffer":
+	case "pinedra":
+		if c.Interlaced {
+			return Config{}, errors.New("display renderer pinedra cannot be combined with interlaced output")
+		}
+	default:
+		return Config{}, errors.New("display renderer must be framebuffer or pinedra")
 	}
 	switch c.AspectRatio {
 	case "", "auto", "4:3", "16:9":
