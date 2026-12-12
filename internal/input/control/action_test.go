@@ -52,3 +52,10 @@ func TestRepeatRetainsActionWithoutBecomingABinding(t *testing.T) {
 		t.Fatal("disabled action gained a repeat")
 	}
 }
+
+func TestPreviousFolderBindingCyclesLibraryViews(t *testing.T) {
+	var binding Action
+	if err := json.Unmarshal([]byte("\"browse-folders\""), &binding); err != nil || binding != BrowseLibrary {
+		t.Fatalf("previous folder binding = %q, %v", binding, err)
+	}
+}

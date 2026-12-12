@@ -208,7 +208,6 @@ func (m metadata) item() media.Item {
 	case "season":
 		item.SeriesID = string(m.ParentID)
 		item.SeriesName = m.ParentTitle
-
 	}
 	for i, v := range m.Media {
 		// Multi-file movies need an explicit handoff policy before exposure.

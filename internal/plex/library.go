@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -30,7 +31,13 @@ func (c *Client) Libraries(ctx context.Context) (media.Page, error) {
 			return media.Page{}, errors.New("invalid Plex library ID")
 		}
 		item := media.Item{ID: "library:" + section.Key, Name: section.Title, Type: "CollectionFolder", CollectionType: collection, IsFolder: true}
-		if section.Type == "artist" {
+		switch collection {
+		case "movies":
+			item.LibraryViews = []string{media.FolderListing}
+		case "tvshows":
+			item.LibraryViews = []string{media.LibrarySeasons, media.LibraryEpisodes, media.FolderListing}
+		case "music":
+			item.LibraryViews = []string{media.LibraryTracks, media.FolderListing}
 			item.CountType = "MusicArtist"
 		}
 		result.Items = append(result.Items, item)
@@ -66,6 +73,8 @@ func (c *Client) List(ctx context.Context, loc media.Location, start, limit int)
 	path := ""
 	q := url.Values{}
 	switch loc.Kind {
+	case media.FolderListing:
+		return c.folderPage(ctx, loc.ParentID, start, limit)
 	case "albums":
 		if !validID(loc.ParentID) {
 			return media.Page{}, errors.New("invalid Plex artist ID")
@@ -105,7 +114,14 @@ func (c *Client) List(ctx context.Context, loc media.Location, start, limit int)
 
 func sectionItemsQuery(loc media.Location) url.Values {
 	q := url.Values{"sort": {"titleSort:asc"}}
-	if loc.Kind == "library-albums" {
+	switch loc.Kind {
+	case media.LibrarySeasons:
+		q.Set("type", "3")
+	case media.LibraryEpisodes:
+		q.Set("type", "4")
+	case media.LibraryTracks:
+		q.Set("type", "10")
+	case "library-albums":
 		q.Set("type", "9")
 		if loc.GenreID != "" {
 			q.Set("genre", loc.GenreID)
@@ -113,9 +129,11 @@ func sectionItemsQuery(loc media.Location) url.Values {
 		if loc.AlbumArtistID != "" {
 			q.Set("artist.id", loc.AlbumArtistID)
 		}
-	} else if loc.Kind == "items" && loc.Collection == "music" && loc.GenreID != "" {
-		q.Set("type", "8")
-		q.Set("album.genre", loc.GenreID)
+	case "items":
+		if loc.Collection == "music" && loc.GenreID != "" {
+			q.Set("type", "8")
+			q.Set("album.genre", loc.GenreID)
+		}
 	}
 	return q
 }
@@ -138,12 +156,27 @@ func (c *Client) page(ctx context.Context, path string, q url.Values, start, lim
 		return media.Page{}, errors.New("invalid Plex item count")
 	}
 	result := media.Page{Items: []media.Item{}, TotalRecordCount: container.Total}
-	entries := container.entries()
+	section := folderSection(path)
+	var entries []metadata
+	if section == "" {
+		entries = container.entries()
+	} else {
+		// Folder listings also contain directories without rating keys.
+		entries = slices.Concat(container.Metadata, container.Directories, container.Photos)
+	}
 	if result.TotalRecordCount == nil && container.Offset == 0 && start == 0 && len(entries) < max(1, min(limit, 200)) {
 		total := len(entries)
 		result.TotalRecordCount = &total
 	}
 	for _, entry := range entries {
+		if section != "" && entry.ID == "" {
+			folder, err := plexFolderItem(section, entry)
+			if err != nil {
+				return media.Page{}, err
+			}
+			result.Items = append(result.Items, folder)
+			continue
+		}
 		if !validID(string(entry.ID)) {
 			return media.Page{}, errors.New("invalid Plex item ID")
 		}

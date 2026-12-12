@@ -10,7 +10,9 @@ import (
 // IndexList reads lightweight metadata for ordinary libraries. Other lists
 // use their normal endpoints and ordering.
 func (c *Client) IndexList(ctx context.Context, loc media.Location) (media.ListIndex, error) {
-	if loc.Kind != "items" && loc.Kind != "library-albums" {
+	switch loc.Kind {
+	case "items", "library-albums", media.LibraryEpisodes, media.LibraryTracks, media.FolderListing:
+	default:
 		return media.IndexCatalogList(ctx, c, loc)
 	}
 	if loc.Kind == "items" && loc.Collection == "music" && loc.GenreID != "" {

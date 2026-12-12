@@ -7,6 +7,7 @@ package browser
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"mistervision/internal/input/control"
@@ -29,6 +30,7 @@ type View struct {
 	Error                         string
 	Detail                        *media.Item
 	fetching, prefetchFailed      bool
+	revalidating                  bool // The retained window has yet to be checked on this visit.
 	serverUnavailable             bool
 	direction                     int
 	channelLineup                 []media.Item // Complete lineup for this visit, if supplied by the server.
@@ -40,6 +42,8 @@ type Request struct {
 	Generation int
 	Location   media.Location
 	Start      int
+	pages      int  // Number of pages to replace together. Zero requests one page.
+	refresh    bool // Preserve the highlighted item when revalidating a view.
 }
 
 // Model owns navigation, the music queue screen, and photo control visibility.
@@ -54,7 +58,7 @@ type Model struct {
 	Notice                      string
 	musicQueue                  bool
 	albumView                   bool
-	musicViewGeneration         int // Pending artist/album switch; expires on navigation.
+	library                     libraryBrowse
 	photoControlsUntil          time.Time
 }
 
@@ -78,12 +82,7 @@ func (m *Model) Load(start int) *Request {
 	v.prefetchFailed = false
 	v.Error, v.serverUnavailable = "", false
 	v.PendingStart = start
-	return &Request{m.Generation, v.Location, start}
-}
-
-// switchingMusicView reports whether the current list is waiting for the other music view.
-func (m *Model) switchingMusicView() bool {
-	return m.musicViewGeneration != 0 && m.musicViewGeneration == m.Generation
+	return &Request{Generation: m.Generation, Location: v.Location, Start: start}
 }
 
 // Apply accepts only the active listing request. A foreground result selects
@@ -93,11 +92,15 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		return false
 	}
 	v := m.Current()
-	if m.switchingMusicView() {
+	if m.switchingLibraryView() {
 		// The response replaces the outgoing view and its selection together.
-		*v = View{Title: v.Title, Location: req.Location, GenreName: v.GenreName, Loading: true}
-		m.musicViewGeneration = 0
+		*v = View{Title: v.Title, Location: req.Location, Loading: true}
+		if req.Location.GenreID != "" {
+			v.GenreName = m.library.genreName
+		}
+		m.library.pending = libraryViewSwitch{}
 	}
+	v.PendingStart = req.Start
 	waiting := v.Loading
 	v.Loading, v.fetching = false, false
 	if err == nil && len(page.Items) == 0 && req.Start == v.Start+len(v.Page.Items) && v.Page.TotalRecordCount == nil {
@@ -123,11 +126,22 @@ func (m *Model) Apply(req Request, page media.Page, err error) bool {
 		}
 		return true
 	}
-	target := v.Start + v.Selected
+	selected := v.Start + v.Selected
+	target := selected
 	if waiting {
 		target = v.Target
 	}
+	if req.refresh && target == selected {
+		if item := v.Item(); item != nil && item.ID != "" {
+			if index := slices.IndexFunc(page.Items, func(row media.Item) bool { return row.ID == item.ID }); index >= 0 {
+				target = req.Start + index
+			}
+		}
+	}
 	v.retainPage(req.Start, page, target, m.rowsFor(v))
+	if req.refresh {
+		v.PendingStart = v.Target / PageSize * PageSize
+	}
 	v.Error, v.serverUnavailable = "", false
 	v.prefetchFailed = false
 	return true
@@ -212,12 +226,15 @@ func (m *Model) Key(key control.Action) *Request {
 		m.Current().Loading = false
 		return nil
 	}
-	if m.switchingMusicView() {
+	if m.switchingLibraryView() {
 		return nil
 	}
 	if key == control.Retry {
 		if v.Detail != nil || v.Location.Kind == "music-genres" {
 			return nil
+		}
+		if v.revalidating && v.Target == v.Start+v.Selected {
+			return m.refreshWindow(true)
 		}
 		return m.Load(v.PendingStart)
 	}
@@ -267,6 +284,7 @@ func (m *Model) Key(key control.Action) *Request {
 			next.Title = "Continue Watching"
 			next.Location = media.Location{Kind: "continue"}
 		case v.Location.Kind == "views":
+			m.enterLibrary(*item)
 			next.Location.Collection = item.CollectionType
 			switch item.CollectionType {
 			case "music":
@@ -304,7 +322,10 @@ func (m *Model) Key(key control.Action) *Request {
 		case item.Type == "MusicAlbum":
 			next.Location.Kind = "album-tracks"
 			next.Title = v.Title + " / " + item.Name
-		case item.IsFolder || item.Type == "Folder" || item.Type == "PhotoAlbum" || item.Type == "MusicArtist" || item.Type == "MusicAlbum" || item.Type == "BoxSet" || item.Type == "Playlist":
+		case item.IsFolder || item.Type == "Folder" || item.Type == "PhotoAlbum":
+			if v.Location.Kind == media.FolderListing {
+				next.Location.Kind = media.FolderListing
+			}
 		default:
 			copy := *item
 			next.Detail = &copy
@@ -336,8 +357,8 @@ func (m *Model) push(next View) *Request {
 func (m *Model) selectRow(target int) *Request {
 	v := m.Current()
 	v.Target = target
+	start := target / PageSize * PageSize
 	if target < v.Start || target >= v.Start+len(v.Page.Items) {
-		start := target / PageSize * PageSize
 		if v.fetching && v.PendingStart == start {
 			v.Loading = true
 			return nil
@@ -348,6 +369,10 @@ func (m *Model) selectRow(target int) *Request {
 	v.Loading = false
 	v.Error, v.serverUnavailable = "", false
 	v.centerSelection(m.rowsFor(v))
+	if v.revalidating && v.fetching && v.PendingStart != v.Start {
+		// The user returned to the cached window before an outside page arrived.
+		return m.refreshWindow(false)
+	}
 	return nil
 }
 

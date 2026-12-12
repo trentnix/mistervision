@@ -162,10 +162,13 @@ func (m *Model) setMusicGenre(genre media.Item) *Request {
 	}
 	loc := root.Location
 	loc.GenreID = genre.ID
+	delete(m.library.pages, "items")
+	delete(m.library.pages, "library-albums")
 	name := genre.Name
 	if genre.ID == "" {
 		name = ""
 	}
+	m.library.genreID, m.library.genreName = genre.ID, name
 	*root = View{Title: root.Title, Location: loc, GenreName: name}
 	return m.Load(0)
 }

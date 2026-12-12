@@ -4,6 +4,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"mistervision/internal/media"
 )
 
 type catalogItem struct {
@@ -31,7 +33,7 @@ func listMayContainEditions(loc Location) bool {
 	switch loc.Kind {
 	case "", "items":
 		return loc.Collection != "music"
-	case "episodes", "collection", "playlist":
+	case media.FolderListing, media.LibraryEpisodes, "episodes", "collection", "playlist":
 		return true
 	default:
 		return false

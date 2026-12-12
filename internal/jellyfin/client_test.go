@@ -21,7 +21,7 @@ func TestCollectionQueries(t *testing.T) {
 		{"movies", "Recursive=true&IncludeItemTypes=Movie", "ProductionYear,RunTimeTicks", "true"},
 		{"musicvideos", "Recursive=true&IncludeItemTypes=MusicVideo", "ProductionYear,RunTimeTicks", "true"},
 		{"music", "", "ProductionYear,RunTimeTicks,ChildCount", "true"},
-		{"homevideos", "IncludeItemTypes=Folder,PhotoAlbum,Video,Photo", "ProductionYear,RunTimeTicks", "false"},
+		{"homevideos", "Recursive=false&IncludeItemTypes=Folder,PhotoAlbum,Video,Photo", "ProductionYear,RunTimeTicks", "false"},
 		{"mixed", "", "ProductionYear,RunTimeTicks", "true"},
 		{"tvshows", "", "ProductionYear,RunTimeTicks,ChildCount,RecursiveItemCount", "true"},
 		{"plugin-defined", "", "ProductionYear,RunTimeTicks,ChildCount,RecursiveItemCount", "true"},

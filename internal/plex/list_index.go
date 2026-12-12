@@ -14,7 +14,12 @@ func (c *Client) IndexList(ctx context.Context, loc media.Location) (media.ListI
 	section, ok := sectionID(loc.ParentID)
 	// Mixed photo results group albums and photos within each response, so
 	// changing the batch size can move rows even with identical sort options.
-	if !ok || loc.Collection == "photos" || (loc.Kind != "items" && loc.Kind != "library-albums") {
+	if !ok || loc.Collection == "photos" {
+		return media.IndexCatalogList(ctx, c, loc)
+	}
+	switch loc.Kind {
+	case "items", "library-albums", media.LibrarySeasons, media.LibraryEpisodes, media.LibraryTracks:
+	default:
 		return media.IndexCatalogList(ctx, c, loc)
 	}
 	const limit = 1000

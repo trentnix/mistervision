@@ -116,21 +116,27 @@ func (p *screenPainter) header(title string, titleY int) {
 	p.clock()
 }
 
-var musicBrowseWidths = controlWidths{
-	"Browse by Album": textWidth("Browse by Artist", 1),
+var libraryViewWidths = controlWidths{
+	"Titles":          textWidth("Episodes", 1),
+	"Shows":           textWidth("Episodes", 1),
+	"Seasons":         textWidth("Episodes", 1),
+	"Artists":         textWidth("Episodes", 1),
+	"Albums":          textWidth("Episodes", 1),
+	"Tracks":          textWidth("Episodes", 1),
+	"Folders":         textWidth("Episodes", 1),
 	"Show all albums": textWidth("Show all artists", 1),
 }
 
 var albumPlaybackWidths = controlWidths{"Play": textWidth(returnToPlayer, 1)}
 
-// footerControlWidths keeps the same wrapping and alignment across music views
+// footerControlWidths keeps the same wrapping and alignment across library views
 // and when focus moves off the playing song.
 func (s Scene) footerControlWidths() controlWidths {
 	if s.AlbumListening {
 		return albumPlaybackWidths
 	}
-	if s.MusicLibraryRoot {
-		return musicBrowseWidths
+	if s.LibraryViewRoot {
+		return libraryViewWidths
 	}
 	return nil
 }
@@ -151,7 +157,7 @@ func (p *screenPainter) footer(controls [][]controlHint) {
 				hidden = append(hidden, "Genres")
 			}
 		}
-		if s.MusicLibraryRoot && !s.Content.Loading && s.Content.Item() == nil {
+		if s.LibraryViewRoot && !s.Content.Loading && s.Content.Item() == nil {
 			hidden = append(hidden, "Select")
 		}
 		s.footerControlWidths().draw(c, bottom, controls, hidden...)
@@ -167,7 +173,10 @@ func (p *screenPainter) footer(controls [][]controlHint) {
 			messageWidth -= bounds.Dx() + 16
 		}
 	}
-	message := p.footerMessage()
+	message, color := v.LoadingMessage, uint32(dimColor)
+	if message == "" {
+		message, color = p.footerMessage(), 0xff6060
+	}
 	if message != "" {
 		if c.MeasureText(message, 1) > messageWidth {
 			// Longer explanations wrap above the controls instead of losing
@@ -175,7 +184,7 @@ func (p *screenPainter) footer(controls [][]controlHint) {
 			lines := messageLines(message, w-88, 6)
 			drawNotice(c, "", message, max(p.safeY, messageY-len(lines)*10-24), 6)
 		} else {
-			c.Text(24+(messageWidth-c.MeasureText(message, 1))/2, messageY, message, 0xff6060, w-24)
+			c.Text(24+(messageWidth-c.MeasureText(message, 1))/2, messageY, message, color, w-24)
 		}
 	}
 	if !s.ExitConfirm && s.Notice != "" {

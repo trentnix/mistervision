@@ -21,6 +21,8 @@ type Content struct {
 	Detail                  *media.Item
 	Loading, Fetching       bool
 	Error                   string
+	// LoadingMessage uses the reserved footer space without changing list layout.
+	LoadingMessage string
 	// Continue selects resume/next-episode labels. Capabilities describe actions
 	// the caller supports. Drawing must not infer navigation or playback policy.
 	Continue, CanResume bool

@@ -155,3 +155,70 @@ func TestLiveLineupKeepsItsOrderUntilReopened(t *testing.T) {
 		t.Fatalf("lineup was not refreshed on reopen, calls = %d", c.calls)
 	}
 }
+
+func TestReadListingRejectsChangesBetweenPages(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		firstTotal int
+		secondPage media.Page
+	}{
+		{"new total", 140, windowPage(64, 141)},
+		{"duplicate with the same total", 140, windowPage(63, 140)},
+		{"unexpected end without reported total", 140, media.Page{}},
+		{"unexpected end with unchanged total", 140, media.Page{TotalRecordCount: windowPage(0, 140).TotalRecordCount}},
+		{"full page extending past the last reported total", 70, media.Page{Items: windowPage(64, 128).Items}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog := listingTestSource(func(start int) media.Page {
+				if start == 0 {
+					return windowPage(0, tc.firstTotal)
+				}
+				return tc.secondPage
+			})
+			m, refresh := restoredMovieLibrary(PageSize)
+			start, page, err := readListing(t.Context(), catalog, *refresh, true)
+			if !errors.Is(err, errListingChanged) || len(page.Items) != 0 {
+				t.Fatalf("read published an inconsistent window: rows=%d error=%v", len(page.Items), err)
+			}
+			refresh.Start = start
+			m.Apply(*refresh, page, err)
+			if v := m.Current(); v.Item().ID != "64" || len(v.Page.Items) != 2*PageSize || v.Error != "" {
+				t.Fatalf("background failure replaced the visible list: %+v", v.Item())
+			}
+		})
+	}
+}
+
+func TestReadListingRecoversAtNearbyEndWithoutTotal(t *testing.T) {
+	for _, total := range []int{128, 113, 64, 20, 0} {
+		t.Run(fmt.Sprint(total), func(t *testing.T) {
+			var offsets []int
+			catalog := listingTestSource(func(start int) media.Page {
+				offsets = append(offsets, start)
+				page := windowPage(start, total)
+				page.TotalRecordCount = nil
+				return page
+			})
+			m, _ := restoredMovieLibrary(2*PageSize - 1)
+			request := m.Key(control.Down)
+			start, page, err := readListing(t.Context(), catalog, *request, true)
+			if want := max(0, total-1) / PageSize * PageSize; err != nil || start != want ||
+				page.TotalRecordCount == nil || *page.TotalRecordCount != total {
+				t.Fatalf("unexpected recovery after requests %v: start=%d rows=%d error=%v", offsets, start, len(page.Items), err)
+			}
+			request.Start = start
+			m.Apply(*request, page, nil)
+			v := m.Current()
+			if total == 0 && v.Item() != nil || total > 0 && (v.Item() == nil || v.Item().ID != fmt.Sprint(total-1)) ||
+				v.More() || v.PendingStart != start || v.Error != "" {
+				t.Fatalf("did not settle at the new end: item=%+v pending=%d error=%q", v.Item(), v.PendingStart, v.Error)
+			}
+		})
+	}
+}
+
+type listingTestSource func(start int) media.Page
+
+func (f listingTestSource) List(_ context.Context, _ media.Location, start, _ int) (media.Page, error) {
+	return f(start), nil
+}

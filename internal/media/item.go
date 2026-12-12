@@ -37,6 +37,8 @@ type MusicArtRef struct {
 type Item struct {
 	// LibraryCount is a cached home-list total. Nil means unavailable.
 	LibraryCount *int `json:"-"`
+	// LibraryViews lists additional browsing locations supported by a library.
+	LibraryViews []string `json:"-"`
 	// Edition is the provider-supplied label for this specific catalog entry.
 	Edition string `json:"-"`
 	// CountType identifies a provider-specific count unit, such as MusicArtist.
@@ -92,7 +94,20 @@ type Page struct {
 	TotalRecordCount *int
 }
 
+// FolderListing requests the immediate children in a library’s folder view.
+const FolderListing = "folders"
+
+const (
+	// LibrarySeasons lists seasons across a television library.
+	LibrarySeasons = "library-seasons"
+	// LibraryEpisodes lists episodes across a television library.
+	LibraryEpisodes = "library-episodes"
+	// LibraryTracks lists tracks across a music library.
+	LibraryTracks = "library-tracks"
+)
+
 // Location identifies a browsing query. ParentID scopes the library or folder.
+// FolderListing uses server-provided IDs for its library and child folders.
 // For music, "library-albums" lists a library's albums, "albums" lists an
 // artist's releases, and "album-tracks"
 // follows disc and track order. GenreID filters library artists and albums.

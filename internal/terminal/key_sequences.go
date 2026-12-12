@@ -22,6 +22,8 @@ func characterAction(c rune) control.Action {
 		return control.Open
 	case 'o', 'O':
 		return control.Options
+	case 'f', 'F':
+		return control.BrowseLibrary
 	case 'g', 'G':
 		return control.MusicGenres
 	case 'i', 'I':

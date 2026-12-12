@@ -24,10 +24,13 @@ func sceneFromModel(m *Model, playback rendering.PlaybackPresentation, setup ren
 		Now:                  now,
 		PhotoControlsVisible: m.PhotoControlsVisible(now),
 	}
-	if m.switchingMusicView() && len(s.Content.Page.Items) > 0 {
-		// The outgoing list stays visible. A footer loading message would flash
-		// between two otherwise steady views.
+	if m.switchingLibraryView() {
+		// Keep the outgoing list visible and use its reserved footer space
+		// for feedback only if the switch takes long enough.
 		s.Content.Loading, s.Content.Fetching = false, false
+		if pending := m.library.pending; !now.Before(pending.showAt) {
+			s.Content.LoadingMessage = pending.message
+		}
 	}
 	if item := s.Content.Item(); s.Root && item != nil {
 		s.LibraryCount = item.LibraryCount
@@ -50,7 +53,7 @@ func contentFromView(v *View) rendering.Content {
 		Scroll:        v.Scroll,
 		Detail:        v.Detail,
 		Loading:       v.Loading,
-		Fetching:      v.fetching,
+		Fetching:      v.fetching && len(v.Page.Items) > 0 && v.PendingStart >= v.Start+len(v.Page.Items),
 		Error:         v.Error,
 		Continue:      v.Location.Kind == "continue",
 		CanResume:     resumableVideo(v.Detail),

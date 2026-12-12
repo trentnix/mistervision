@@ -2,6 +2,7 @@ package rendering
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"mistervision/internal/media"
@@ -15,6 +16,8 @@ func subtitle(i media.Item) (string, uint32) {
 func subtitleMetadata(i media.Item) (string, uint32) {
 	color := uint32(dimColor)
 	switch i.Type {
+	case "Folder", "CollectionFolder":
+		return "Folder", color
 	case "TvChannel", "LiveTvChannel":
 		if i.CurrentProgram.Name != "" {
 			return i.CurrentProgram.Name, color
@@ -56,6 +59,37 @@ func subtitleMetadata(i media.Item) (string, uint32) {
 		color = 0xffc040
 	}
 	return strings.TrimPrefix(s, " - "), color
+}
+
+// libraryRowSubtitle identifies episodes and tracks outside their parent lists.
+func libraryRowSubtitle(kind string, item media.Item) (string, uint32) {
+	text, color := subtitle(item)
+	var primary, secondary string
+	switch kind {
+	case "library-albums":
+		primary = item.AlbumArtist
+		if primary == "" {
+			primary = strings.Join(item.Artists, ", ")
+		}
+	case media.LibraryTracks:
+		primary, secondary = item.Album, strings.Join(item.Artists, ", ")
+	case media.LibraryEpisodes:
+		switch {
+		case item.ParentIndexNumber != nil && item.IndexNumber != nil:
+			primary = fmt.Sprintf("S%02dE%02d", *item.ParentIndexNumber, *item.IndexNumber)
+		case item.IndexNumber != nil:
+			primary = fmt.Sprintf("Episode %d", *item.IndexNumber)
+		case item.ParentIndexNumber != nil:
+			primary = fmt.Sprintf("Season %d", *item.ParentIndexNumber)
+		}
+		secondary = item.SeriesName
+	case media.LibrarySeasons:
+		primary = item.SeriesName
+	default:
+		return text, color
+	}
+	parts := []string{primary, secondary, text}
+	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), " · "), color
 }
 
 func itemTitle(i media.Item) string {

@@ -3,7 +3,6 @@ package rendering
 import (
 	"image"
 	"math"
-	"strings"
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
@@ -113,7 +112,7 @@ func (p *screenPainter) list() [][]controlHint {
 			list.Blit(line, 34, y+geometry.subtitleY, line.Bounds().Dx(), line.Bounds().Dy())
 		}
 	}
-	if len(v.Page.Items) == 0 && !v.Loading && v.Error == "" {
+	if len(v.Page.Items) == 0 && !v.Loading && v.LoadingMessage == "" && v.Error == "" {
 		center(c, h/2, "Nothing here", dimColor, 1)
 	}
 	if live {
@@ -131,7 +130,7 @@ func (s Scene) isNowPlaying(id string, row int) bool {
 func (s Scene) listControls(width int) [][]controlHint {
 	var selectItem controlHint
 	item := s.Content.Item()
-	if item != nil || s.MusicLibraryRoot {
+	if item != nil || s.LibraryViewRoot {
 		action := "Select"
 		if s.AlbumListening && item != nil && item.Type == "Audio" {
 			action = "Play"
@@ -158,12 +157,8 @@ func (s Scene) listControls(width int) [][]controlHint {
 	if s.GenreShortcut != "" {
 		shortcuts = append(shortcuts, hint(s.Controls, s.GenreShortcut, genreLabel))
 	}
-	if s.MusicShortcut != "" {
-		key := control.MusicBrowse
-		if s.Controls.Name(key) == "" {
-			key = control.Options
-		}
-		shortcuts = append(shortcuts, hint(s.Controls, key, s.MusicShortcut))
+	if s.ListShortcut != "" {
+		shortcuts = append(shortcuts, hint(s.Controls, s.ListShortcut, s.ListShortcutLabel))
 	}
 	back := "Back"
 	if s.AlbumListening {
@@ -213,19 +208,7 @@ func (p *screenPainter) listRowText(item media.Item, width int, selected, live b
 		color = 0xffffff
 	}
 	title := p.textImage(itemTitle(item), width, listTitleSize, 1, color, true)
-	s, col := subtitle(item)
-	if p.scene.Content.Identity[0] == "library-albums" && item.Type == "MusicAlbum" {
-		artist := item.AlbumArtist
-		if artist == "" {
-			artist = strings.Join(item.Artists, ", ")
-		}
-		if artist != "" {
-			if s != "" {
-				artist += " · " + s
-			}
-			s = artist
-		}
-	}
+	s, col := libraryRowSubtitle(p.scene.Content.Identity[0], item)
 	if p.scene.Root {
 		s = ""
 		if item.LibraryCount != nil {

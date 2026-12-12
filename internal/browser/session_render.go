@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"time"
 
+	"mistervision/internal/input/control"
+
 	"mistervision/internal/musicviz"
 	"mistervision/internal/playback"
 	"mistervision/internal/rendering"
@@ -34,7 +36,21 @@ func (s *browserSession) draw() error {
 	preview := s.previewTracks()
 	scene.PreviewTracks = preview.presentation()
 	scene.PreviewTrackSummary = preview.summary
-	scene.MusicShortcut = s.musicAction().label()
+	v := s.model.Current()
+	if next := s.model.nextLibraryView(); next != "" {
+		scene.LibraryViewRoot = true
+		scene.ListShortcut = s.libraryViewBinding()
+		scene.ListShortcutLabel = libraryViewLabel(next, v.Location.Collection)
+		if v.Location.Kind != "items" || v.Location.Collection == "music" {
+			scene.Content.Title += " / " + libraryViewLabel(v.Location.Kind, v.Location.Collection)
+		}
+	} else if s.canPlayAlbumFromList() && !s.playbackQueue.albumList {
+		scene.ListShortcut = control.MusicBrowse
+		if s.controls.Name(scene.ListShortcut) == "" {
+			scene.ListShortcut = control.Options
+		}
+		scene.ListShortcutLabel = playAlbum
+	}
 	scene.GenreShortcut = s.musicGenreShortcut()
 	scene.GenresAvailable = s.musicGenreBinding() != ""
 	scene.ClearGenreLabel = s.model.musicGenreClearLabel()
@@ -44,7 +60,6 @@ func (s *browserSession) draw() error {
 
 	scene.BackToAlbum = s.canReturnToAlbum()
 	if s.playbackQueue.albumList {
-		scene.MusicShortcut = ""
 		scene.AlbumListening = true
 		current := s.playbackQueue.queue.Current()
 		if !s.playbackQueue.switching && s.controller.running {
@@ -60,14 +75,6 @@ func (s *browserSession) draw() error {
 	if s.inMusicLibrary() && s.model.Current().Location.Kind != "music-genres" {
 		if genre := s.model.Stack[1].GenreName; genre != "" {
 			scene.Content.Title = genre + " / " + scene.Content.Title
-		}
-	}
-	scene.MusicLibraryRoot = s.atMusicLibraryRoot()
-	if scene.MusicLibraryRoot {
-		if s.model.Current().Location.Kind == "library-albums" {
-			scene.Content.Title += " / Albums"
-		} else {
-			scene.Content.Title += " / Artists"
 		}
 	}
 	if s.postPlay.visible {

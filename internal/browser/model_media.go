@@ -38,6 +38,9 @@ func (m *Model) ReturnToParent() bool {
 	}
 	m.Generation++
 	m.Stack = m.Stack[:len(m.Stack)-1]
+	if len(m.Stack) == 1 {
+		m.library = libraryBrowse{}
+	}
 	m.Current().Loading = false
 	m.Current().fetching = false
 	m.Notice = ""

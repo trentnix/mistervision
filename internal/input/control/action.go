@@ -30,9 +30,11 @@ const (
 	// Options changes the music background, opens audio and subtitle choices on
 	// a video preview, or skips the indicated segment during video playback.
 	Options Action = "options"
-	// MusicBrowse switches artist and album views, plays the current album,
+	// MusicBrowse cycles library views, plays the current album,
 	// or toggles track info during playback.
 	MusicBrowse Action = "music-browse"
+	// BrowseLibrary cycles the selected library's views.
+	BrowseLibrary Action = "browse-library"
 	// MusicTrackInfo toggles track info during music playback.
 	MusicTrackInfo Action = "music-track-info"
 	// PreviewTracks opens subtitle and audio choices before video playback.
@@ -64,7 +66,7 @@ const (
 // ToggleControls is synthesized during playback. Repeats come from input readers.
 func (a Action) ValidBinding() bool {
 	switch a {
-	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, MusicTrackInfo, MusicGenres, PreviewTracks, Chapters, Retry, Quit,
+	case "", About, Up, Down, Previous, Next, Open, Back, Select, Options, MusicBrowse, BrowseLibrary, MusicTrackInfo, MusicGenres, PreviewTracks, Chapters, Retry, Quit,
 		TrackPrevious, TrackNext, SeekBackward, SeekForward:
 		return true
 	}
@@ -74,6 +76,9 @@ func (a Action) ValidBinding() bool {
 // ParseBinding accepts the documented action names and an empty disabled binding.
 // It rejects misspellings, internal actions, and synthetic repeat suffixes.
 func ParseBinding(text string) (Action, error) {
+	if text == "browse-folders" {
+		return BrowseLibrary, nil
+	}
 	action := Action(text)
 	if !action.ValidBinding() {
 		return "", fmt.Errorf("unknown input action %q", text)

@@ -30,50 +30,17 @@ func (s *browserSession) atMusicLibraryRoot() bool {
 const (
 	repeatMusic  = "Repeat"
 	shuffleMusic = "Shuffle"
-	byAlbums     = "Browse by Album"
-	byArtists    = "Browse by Artist"
 	playAlbum    = "Play Album"
 )
 
-type musicLibraryAction uint8
-
-const (
-	noMusicAction musicLibraryAction = iota
-	browseAlbums
-	browseArtists
-	playCurrentAlbum
-)
-
-func (a musicLibraryAction) label() string {
-	switch a {
-	case browseAlbums:
-		return byAlbums
-	case browseArtists:
-		return byArtists
-	case playCurrentAlbum:
-		return playAlbum
-	default:
-		return ""
-	}
-}
-
-// musicAction selects the shortcut by view. At the library root it always
-// changes views, even when an album row is selected.
-func (s *browserSession) musicAction() musicLibraryAction {
+// canPlayAlbumFromList exposes Play Album within a music library.
+func (s *browserSession) canPlayAlbumFromList() bool {
 	v := s.model.Current()
-	if !s.inMusicLibrary() || v.Detail != nil {
-		return noMusicAction
+	if !s.inMusicLibrary() || v.Detail != nil || len(s.model.Stack) < 3 {
+		return false
 	}
-	if s.atMusicLibraryRoot() {
-		if v.Location.Kind == "library-albums" {
-			return browseArtists
-		}
-		return browseAlbums
-	}
-	if item := v.Item(); item != nil && (item.Type == "MusicAlbum" || v.Location.Kind == "album-tracks") {
-		return playCurrentAlbum
-	}
-	return noMusicAction
+	item := v.Item()
+	return item != nil && (item.Type == "MusicAlbum" || v.Location.Kind == "album-tracks")
 }
 
 func (s *browserSession) handleMusicLibraryKey(key control.Action) bool {
@@ -94,17 +61,10 @@ func (s *browserSession) handleMusicLibraryKey(key control.Action) bool {
 	if key != control.MusicBrowse && (key != control.Options || s.controls.Name(control.MusicBrowse) != "") {
 		return false
 	}
-	switch action := s.musicAction(); action {
-	case browseArtists, browseAlbums:
-		if s.model.switchingMusicView() {
-			return false
-		}
-		s.switchMusicView(action == browseAlbums)
-	case playCurrentAlbum:
-		s.loadAlbum()
-	default:
+	if !s.canPlayAlbumFromList() {
 		return false
 	}
+	s.loadAlbum()
 	return true
 }
 
@@ -194,22 +154,22 @@ func (s *browserSession) resumeMusicList() {
 	}
 }
 
-// switchMusicView requests the other mode while retaining the current rows and artwork.
-func (s *browserSession) switchMusicView(albums bool) {
-	kind := "items"
-	if albums {
-		kind = "library-albums"
+// rememberMusicView persists the preferred artist or album landing view.
+func (s *browserSession) rememberMusicView() {
+	if !s.atMusicLibraryRoot() {
+		return
+	}
+	kind := s.model.Current().Location.Kind
+	albums := kind == "library-albums"
+	if s.model.albumView == albums {
+		return
 	}
 	s.model.albumView = albums
-	req := s.model.Load(0)
-	req.Location.Kind = kind
-	s.model.musicViewGeneration = req.Generation
 	if dir := s.config.StateDir; dir != "" {
 		if err := serverstate.WriteFile(filepath.Join(dir, "music-browse-view"), []byte(kind)); err != nil {
 			s.model.Notice = messageMusicViewSaveFailed
 		}
 	}
-	s.load(req)
 }
 
 // loadAlbum resolves the entire album, including tracks beyond the visible page.

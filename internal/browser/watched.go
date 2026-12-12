@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"mistervision/internal/diagnostics"
@@ -86,13 +87,24 @@ func (r watchedResult) apply(s *browserSession) bool {
 			item.UserData.PlaybackPositionTicks = 0
 		}
 	}
+	updatePage := func(page media.Page) media.Page {
+		if slices.ContainsFunc(page.Items, func(item media.Item) bool { return item.ID == r.id }) {
+			page.Items = slices.Clone(page.Items)
+			for i := range page.Items {
+				update(&page.Items[i])
+			}
+		}
+		return page
+	}
 	for i := range s.model.Stack {
 		v := &s.model.Stack[i]
 		update(v.Detail)
-		for j := range v.Page.Items {
-			update(&v.Page.Items[j])
-		}
+		v.Page = updatePage(v.Page)
 		v.fetching = false
+	}
+	for kind, view := range s.model.library.pages {
+		view.Page = updatePage(view.Page)
+		s.model.library.pages[kind] = view
 	}
 	// The controller's stopped-position shortcut must not restore a resume
 	// position that the user explicitly cleared after cleanup.

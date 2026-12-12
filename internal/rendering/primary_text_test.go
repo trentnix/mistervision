@@ -88,6 +88,19 @@ func TestListingTitleOmitsFolderPrefix(t *testing.T) {
 	}
 }
 
+func TestListingLabelsDirectories(t *testing.T) {
+	for _, tc := range []struct{ kind, want string }{
+		{"Folder", "Folder"},
+		{"CollectionFolder", "Folder"},
+		{"Video", ""},
+		{"Series", ""},
+	} {
+		if got, _ := subtitle(media.Item{Name: "Title", Type: tc.kind}); got != tc.want {
+			t.Errorf("%s subtitle = %q, want %q", tc.kind, got, tc.want)
+		}
+	}
+}
+
 func TestRootHeadingDoesNotMoveBetweenListAndCarousel(t *testing.T) {
 	for _, height := range []int{240, 288} {
 		renderer := NewRenderer()
@@ -130,6 +143,26 @@ func TestListTextRetainsDenseInk(t *testing.T) {
 			if !ink.In(im.Source.Bounds()) {
 				t.Errorf("%dx%d %q: ink %v clipped to %v", size.w, size.h, text, ink, im.Source.Bounds())
 			}
+		}
+	}
+}
+
+func TestLibraryRowsDistinguishEpisodesAndTracks(t *testing.T) {
+	first, second := 1, 2
+	for _, tc := range []struct {
+		kind string
+		item media.Item
+		want string
+	}{
+		{media.LibraryEpisodes, media.Item{Type: "Episode", SeriesName: "Series", ParentIndexNumber: &first, IndexNumber: &first}, "S01E01 · Series"},
+		{media.LibraryEpisodes, media.Item{Type: "Episode", SeriesName: "Series", ParentIndexNumber: &second, IndexNumber: &first}, "S02E01 · Series"},
+		{media.LibraryEpisodes, media.Item{Type: "Episode", SeriesName: "Series", IndexNumber: &second}, "Episode 2 · Series"},
+		{media.LibraryTracks, media.Item{Type: "Audio", Album: "First Album", Artists: []string{"Artist"}}, "First Album · Artist · 0:00"},
+		{media.LibraryTracks, media.Item{Type: "Audio", Album: "Second Album", Artists: []string{"Artist"}}, "Second Album · Artist · 0:00"},
+		{media.LibraryTracks, media.Item{Type: "Audio", Artists: []string{"Artist"}}, "Artist · 0:00"},
+	} {
+		if got, _ := libraryRowSubtitle(tc.kind, tc.item); got != tc.want {
+			t.Errorf("%s label = %q, want %q", tc.kind, got, tc.want)
 		}
 	}
 }

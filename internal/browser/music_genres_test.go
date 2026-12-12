@@ -29,6 +29,7 @@ func TestBrowseMusicGenresKeepsLibraryAndSelection(t *testing.T) {
 		Selected: 1,
 		Target:   1,
 	})
+	s.model.enterLibrary(media.Item{CollectionType: "music"})
 	server := genreServer{requests: make(chan string, 1), page: media.MusicGenrePage([]media.Item{
 		{ID: "a", Name: "Ambient", Type: "MusicGenre", IsFolder: true},
 		{ID: "j", Name: "Jazz", Type: "MusicGenre", IsFolder: true},
@@ -40,7 +41,7 @@ func TestBrowseMusicGenresKeepsLibraryAndSelection(t *testing.T) {
 		t.Fatal("Genres should reserve space before the provider returns choices")
 	}
 	result := receiveOptionsResult(t, s)
-	if !result.apply(s) || <-server.requests != "music" || s.musicGenreBinding() != control.Options || s.musicAction() != browseAlbums {
+	if !result.apply(s) || <-server.requests != "music" || s.musicGenreBinding() != control.Options || s.model.nextLibraryView() != "library-albums" {
 		t.Fatal("controller Genres replaced the artist/album toggle or lost the selected library")
 	}
 	s.controls = control.KeyboardLabels()
@@ -91,7 +92,7 @@ func TestBrowseMusicGenresKeepsLibraryAndSelection(t *testing.T) {
 	s.client = musicListServer{}
 	s.dispatchKey(control.MusicBrowse)
 	switchResult := receiveOptionsResult(t, s).(pageResult)
-	if !s.model.Current().Loading || s.musicAction() != browseAlbums || s.musicGenreBinding() != control.Options || s.model.Current().Item().ID != "artist" {
+	if !s.model.Current().Loading || s.model.nextLibraryView() != "library-albums" || s.musicGenreBinding() != control.Options || s.model.Current().Item().ID != "artist" {
 		t.Fatal("the current list changed before the album page arrived")
 	}
 	if s.handleMusicLibraryKey(control.Options) || len(s.model.Stack) != 2 {
@@ -102,7 +103,7 @@ func TestBrowseMusicGenresKeepsLibraryAndSelection(t *testing.T) {
 		t.Fatalf("album toggle lost genre: %+v", switchResult.request)
 	}
 	s.client = nil
-	if !s.model.Apply(switchResult.request, albums, nil) || s.musicAction() != browseArtists {
+	if !s.model.Apply(switchResult.request, albums, nil) || s.model.nextLibraryView() != "items" {
 		t.Fatal("the album page and browse shortcut did not switch together")
 	}
 	s.dispatchKey(control.Options)

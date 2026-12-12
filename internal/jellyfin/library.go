@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
+
+	"mistervision/internal/media"
 )
 
 // itemsQuery preserves collection-specific field costs and folder hierarchy.
@@ -25,6 +28,8 @@ func itemsQuery(user, parent, collection string, start, limit int) url.Values {
 		q.Set("Fields", "ProductionYear,RunTimeTicks")
 		// Mixed-library movies need the same watched/resume data as movie libraries.
 		if collection == "homevideos" {
+			// Jellyfin otherwise expands the typed query at the library root.
+			q.Set("Recursive", "false")
 			q.Set("EnableUserData", "false")
 			q.Set("IncludeItemTypes", "Folder,PhotoAlbum,Video,Photo")
 		}
@@ -38,7 +43,17 @@ func itemsQuery(user, parent, collection string, start, limit int) url.Values {
 
 func libraryItemsQuery(user string, loc Location, start, limit int) url.Values {
 	q := itemsQuery(user, loc.ParentID, loc.Collection, start, limit)
-	if loc.Kind == "library-albums" {
+	switch loc.Kind {
+	case media.FolderListing:
+		q = itemsQuery(user, loc.ParentID, "", start, limit)
+		q.Set("Recursive", "false")
+	case media.LibraryEpisodes:
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "Episode")
+	case media.LibraryTracks:
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "Audio")
+	case "library-albums":
 		q.Set("Recursive", "true")
 		q.Set("IncludeItemTypes", "MusicAlbum")
 		if loc.GenreID != "" {
@@ -213,8 +228,20 @@ func (c *Client) Libraries(ctx context.Context) (Page, error) {
 	}
 	present := make(map[string]bool)
 	views := page.Items
+	folders := slices.ContainsFunc(views, func(item Item) bool { return item.CollectionType == "folders" })
 	page.Items = make([]Item, 0, len(views)+3)
 	for _, item := range views {
+		switch item.CollectionType {
+		case "tvshows":
+			item.LibraryViews = []string{media.LibraryEpisodes}
+		case "music":
+			item.LibraryViews = []string{media.LibraryTracks}
+		}
+		// Grouped user views can combine multiple libraries without one folder root.
+		if folders && item.Type == "CollectionFolder" &&
+			(item.CollectionType == "movies" || item.CollectionType == "tvshows" || item.CollectionType == "music") {
+			item.LibraryViews = append(item.LibraryViews, media.FolderListing)
+		}
 		present[item.CollectionType] = true
 		if loc, ok := organizationLocation(item); ok {
 			children, err := c.List(ctx, loc, 0, 1)

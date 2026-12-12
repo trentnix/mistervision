@@ -32,9 +32,10 @@ func TestPreviewUsesSharedButtonBadges(t *testing.T) {
 				s := Scene{Content: Content{Detail: &item, CanResume: tc.position > 0}, Controls: tc.labels, Now: time.Unix(100, 0)}
 				got := renderScene(ui.New(640, height), nil, s, Animation{})
 				want := ui.New(640, height)
-				rows := controlRows(640, tc.want)
+				widths := s.footerControlWidths()
+				rows := widths.rows(640, tc.want)
 				bottom := height - 8 - safeY(640, height)
-				drawControls(want, bottom, rows)
+				widths.draw(want, bottom, rows)
 				start := controlsTop(bottom, rows) * 640 * 4
 				if !bytes.Equal(got[start:], want.Pixels[start:]) {
 					t.Fatal("preview did not render the expected shared badges")
@@ -138,8 +139,8 @@ func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 			name                                 string
 			root, list, empty, failed, musicRoot bool
 			clearGenreLabel                      string
-			musicShortcut                        string
-			genreShortcut                        control.Action
+			listShortcutLabel                    string
+			genreShortcut, listShortcut          control.Action
 			secondRow                            int
 			labels                               control.Labels
 			want                                 []controlHint
@@ -147,9 +148,11 @@ func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 			{name: "keyboard carousel", root: true, labels: control.KeyboardLabels(), want: []controlHint{{"Tab", "List"}, {"F1", "About"}, {"Esc", "Exit"}, {"Enter", "Select"}}},
 			{name: "controller carousel", root: true, want: []controlHint{{"Select", "List"}, {"Start", "About"}, {"A", "Exit"}, {"B", "Select"}}},
 			{name: "controller library", want: []controlHint{{"A", "Back"}, {"B", "Select"}}},
+			{name: "controller folder shortcut", listShortcut: control.MusicBrowse, listShortcutLabel: "Folders", want: []controlHint{{"Y", "Folders"}, {"A", "Back"}, {"B", "Select"}}},
+			{name: "keyboard folder shortcut", listShortcut: control.BrowseLibrary, listShortcutLabel: "Folders", labels: control.KeyboardLabels(), want: []controlHint{{"F", "Folders"}, {"Esc", "Back"}, {"Enter", "Select"}}},
 			{name: "root list", root: true, list: true, want: []controlHint{{"Select", "Carousel"}, {"Start", "About"}, {"A", "Exit"}, {"B", "Select"}}},
-			{name: "music browsing", musicRoot: true, musicShortcut: "Browse by Artist", genreShortcut: control.Options, want: []controlHint{{"X", "Genres"}, {"Y", "Browse by Artist"}, {"A", "Back"}, {"B", "Select"}}},
-			{name: "wrapped music genres", musicRoot: true, musicShortcut: "Browse by Artist", genreShortcut: control.Options, secondRow: 2, labels: control.Labels{control.Open: "First button", control.Back: "Final button", control.Options: "X", control.MusicBrowse: "Y"}, want: []controlHint{{"X", "Genres"}, {"Y", "Browse by Artist"}, {"Final button", "Back"}, {"First button", "Select"}}},
+			{name: "music browsing", musicRoot: true, listShortcut: control.MusicBrowse, listShortcutLabel: "Artists", genreShortcut: control.Options, want: []controlHint{{"X", "Genres"}, {"Y", "Artists"}, {"A", "Back"}, {"B", "Select"}}},
+			{name: "wrapped music genres", musicRoot: true, listShortcut: control.MusicBrowse, listShortcutLabel: "Artists", genreShortcut: control.Options, secondRow: 2, labels: control.Labels{control.Open: "Confirm selection button", control.Back: "Return to previous list button", control.Options: "X", control.MusicBrowse: "Y"}, want: []controlHint{{"X", "Genres"}, {"Y", "Artists"}, {"Return to previous list button", "Back"}, {"Confirm selection button", "Select"}}},
 			{name: "clear active genre from picker", clearGenreLabel: "Show all albums", genreShortcut: control.Options, want: []controlHint{{"X", "Show all albums"}, {"A", "Back"}, {"B", "Select"}}},
 			{name: "clear empty genre list", clearGenreLabel: "Show all artists", empty: true, labels: control.KeyboardLabels(), genreShortcut: control.MusicGenres, want: []controlHint{{"G", "Show all artists"}, {"Esc", "Back"}}},
 			{name: "empty library", empty: true, want: []controlHint{{"A", "Back"}}},
@@ -167,15 +170,16 @@ func TestBrowsingUsesConfiguredBadges(t *testing.T) {
 				if tc.failed {
 					v.Error = "Could not load library"
 				}
-				s := Scene{Content: v, Root: tc.root, ListMode: tc.list, Controls: tc.labels, MusicLibraryRoot: tc.musicRoot, MusicShortcut: tc.musicShortcut, GenreShortcut: tc.genreShortcut, GenresAvailable: tc.genreShortcut != "", ClearGenreLabel: tc.clearGenreLabel, Now: time.Unix(100, 0)}
+				s := Scene{Content: v, Root: tc.root, ListMode: tc.list, Controls: tc.labels, LibraryViewRoot: tc.musicRoot, ListShortcutLabel: tc.listShortcutLabel, ListShortcut: tc.listShortcut, GenreShortcut: tc.genreShortcut, GenresAvailable: tc.genreShortcut != "", ClearGenreLabel: tc.clearGenreLabel, Now: time.Unix(100, 0)}
 				got := renderScene(ui.New(640, height), nil, s, Animation{})
 				want := ui.New(640, height)
-				rows := controlRows(640, tc.want)
+				widths := s.footerControlWidths()
+				rows := widths.rows(640, tc.want)
 				if tc.secondRow != 0 {
 					rows = [][]controlHint{tc.want[:tc.secondRow], tc.want[tc.secondRow:]}
 				}
 				bottom := height - 8 - safeY(640, height)
-				drawControls(want, bottom, rows)
+				widths.draw(want, bottom, rows)
 				start := controlsTop(bottom, rows) * 640 * 4
 				if !bytes.Equal(got[start:], want.Pixels[start:]) {
 					t.Fatal("browsing badges differ or overlap list content, count, or error")
@@ -190,12 +194,13 @@ func TestGenreArrivalDoesNotResizeMusicList(t *testing.T) {
 		const width = 640
 		total := 100
 		scene := Scene{
-			Content:          Content{Title: "Music / Artists", Page: media.Page{TotalRecordCount: &total}},
-			MusicLibraryRoot: true,
-			MusicShortcut:    "Browse by Album",
-			GenreShortcut:    control.Options,
-			Controls:         control.Labels{control.Open: "First button", control.Back: "Final button", control.Options: "X", control.MusicBrowse: "Y"},
-			Now:              time.Unix(100, 0),
+			Content:           Content{Title: "Music / Artists", Page: media.Page{TotalRecordCount: &total}},
+			LibraryViewRoot:   true,
+			ListShortcut:      control.MusicBrowse,
+			ListShortcutLabel: "Albums",
+			GenreShortcut:     control.Options,
+			Controls:          control.Labels{control.Open: "Confirm selection button", control.Back: "Return to previous list button", control.Options: "X", control.MusicBrowse: "Y"},
+			Now:               time.Unix(100, 0),
 		}
 		for i := 0; i < VisibleRows(width, height); i++ {
 			scene.Content.Page.Items = append(scene.Content.Page.Items, media.Item{Name: "Artist", Type: "MusicArtist"})
@@ -205,10 +210,10 @@ func TestGenreArrivalDoesNotResizeMusicList(t *testing.T) {
 		ready := renderScene(ui.New(width, height), nil, scene, Animation{})
 		bottom := height - 8 - safeY(width, height)
 		genre := controlHint{"X", "Genres"}
-		browse := controlHint{"Y", "Browse by Album"}
+		browse := controlHint{"Y", "Albums"}
 		controls := [][]controlHint{
 			{genre, browse},
-			{{"Final button", "Back"}, {"First button", "Select"}},
+			{{"Return to previous list button", "Back"}, {"Confirm selection button", "Select"}},
 		}
 		start := controlsTop(bottom, controls) * width * 4
 		if !bytes.Equal(pending[:start], ready[:start]) {
@@ -216,8 +221,7 @@ func TestGenreArrivalDoesNotResizeMusicList(t *testing.T) {
 		}
 		before := ui.New(width, height)
 		drawControls(before, bottom, controls[1:])
-		longestBrowse := controlHint{"Y", "Browse by Artist"}
-		x := (width-genre.width()-20-longestBrowse.width())/2 + genre.width() + 20
+		x := (width-genre.width()-20-scene.footerControlWidths().hintWidth(browse))/2 + genre.width() + 20
 		drawControlHint(before, x, controlsTop(bottom, controls)+3, browse)
 		if !bytes.Equal(pending[start:], before.Pixels[start:]) || bytes.Equal(pending[start:], ready[start:]) {
 			t.Fatalf("genre hint did not appear in its reserved place at %d lines", height)
@@ -541,19 +545,30 @@ func TestMusicViewSwitchKeepsControlsInPlace(t *testing.T) {
 		// Long custom labels can put the row right at the wrap boundary.
 		footerStart := (bottom - 2*controlRowHeight) * width * 4
 		scene := Scene{
-			Content:          Content{Title: "Music", Loading: true},
-			MusicLibraryRoot: true,
-			GenreShortcut:    control.Options,
-			GenresAvailable:  true,
-			Controls:         tc.labels,
-			Now:              time.Unix(100, 0),
+			Content:         Content{Title: "Music", Loading: true},
+			LibraryViewRoot: true,
+			GenreShortcut:   control.Options,
+			GenresAvailable: true,
+			Controls:        tc.labels,
+			ListShortcut:    control.MusicBrowse,
+			Now:             time.Unix(100, 0),
+		}
+		if tc.labels != nil && tc.labels.Name(control.MusicBrowse) == "" {
+			scene.ListShortcut = control.BrowseLibrary
 		}
 		var positions []image.Point
-		for _, shortcut := range []string{"Browse by Artist", "Browse by Album"} {
-			scene.MusicShortcut = shortcut
+		for _, shortcut := range []string{"Artists", "Albums", "Tracks", "Folders"} {
+			scene.ListShortcutLabel = shortcut
 			scene.Content.Loading = false
 			scene.Content.Page.Items = []media.Item{{Name: "Selection", Type: "MusicArtist"}}
 			loaded := renderScene(ui.New(width, height), nil, scene, Animation{})
+			scene.Content.LoadingMessage = "Loading " + shortcut + "..."
+			delayed := renderScene(ui.New(width, height), nil, scene, Animation{})
+			badgeStart := controlsTop(bottom, scene.listControls(width)) * width * 4
+			if bytes.Equal(loaded, delayed) || !bytes.Equal(loaded[badgeStart:], delayed[badgeStart:]) {
+				t.Fatalf("loading %s was invisible or changed the badges at %dx%d", shortcut, width, height)
+			}
+			scene.Content.LoadingMessage = ""
 			scene.Content.Loading = true
 			scene.Content.Page.Items = nil
 			waiting := renderScene(ui.New(width, height), nil, scene, Animation{})
@@ -575,16 +590,17 @@ func TestEmptyFilteredMusicViewsKeepClearActionInPlace(t *testing.T) {
 	bottom := height - 8 - safeY(width, height)
 	footerStart := (bottom - 2*controlRowHeight) * width * 4
 	scene := Scene{
-		Content:          Content{Title: "Ambient / Music / Albums"},
-		MusicLibraryRoot: true,
-		MusicShortcut:    "Browse by Artist",
-		ClearGenreLabel:  "Show all albums",
-		GenreShortcut:    control.Options,
-		GenresAvailable:  true,
-		Now:              time.Unix(100, 0),
+		Content:           Content{Title: "Ambient / Music / Albums"},
+		LibraryViewRoot:   true,
+		ListShortcut:      control.MusicBrowse,
+		ListShortcutLabel: "Artists",
+		ClearGenreLabel:   "Show all albums",
+		GenreShortcut:     control.Options,
+		GenresAvailable:   true,
+		Now:               time.Unix(100, 0),
 	}
 	albums := renderScene(ui.New(width, height), nil, scene, Animation{})
-	scene.MusicShortcut = "Browse by Album"
+	scene.ListShortcutLabel = "Albums"
 	scene.ClearGenreLabel = "Show all artists"
 	artists := renderScene(ui.New(width, height), nil, scene, Animation{})
 	want := footerBadgePositions(albums, footerStart, width)
@@ -598,15 +614,16 @@ func TestMusicFooterCountsShareReadableBaseline(t *testing.T) {
 	bottom := height - 8 - safeY(width, height)
 	badgeTop := controlsTop(bottom, nil)
 	scene := Scene{
-		MusicLibraryRoot: true,
-		GenreShortcut:    control.Options,
-		GenresAvailable:  true,
-		Content:          Content{Page: media.Page{Items: []media.Item{{Name: "Selection"}}}},
+		LibraryViewRoot: true,
+		ListShortcut:    control.MusicBrowse,
+		GenreShortcut:   control.Options,
+		GenresAvailable: true,
+		Content:         Content{Page: media.Page{Items: []media.Item{{Name: "Selection"}}}},
 	}
 	var top, end int
 	for i, total := range []int{4100, 1332} {
 		scene.Content.Page.TotalRecordCount = &total
-		scene.MusicShortcut = []string{"Browse by Artist", "Browse by Album"}[i]
+		scene.ListShortcutLabel = []string{"Artists", "Albums"}[i]
 		frame := renderScene(ui.New(width, height), nil, scene, Animation{})
 		first, last := badgeTop, 0
 		for y := badgeTop - 24; y < badgeTop; y++ {

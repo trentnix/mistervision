@@ -60,7 +60,7 @@ func (j *listJump) letter() string {
 func (s *browserSession) canJumpList() bool {
 	v := s.model.Current()
 	return (len(s.model.Stack) > 1 || s.model.ListMode) && v.Detail == nil &&
-		!s.model.switchingMusicView() && !s.about.Visible && !s.confirmExit && !s.model.ExitConfirm && !s.options.visible &&
+		!s.model.switchingLibraryView() && !s.about.Visible && !s.confirmExit && !s.model.ExitConfirm && !s.options.visible &&
 		!s.postPlay.visible && s.model.Notice == "" && s.setup.Kind == rendering.SetupHidden && !s.media.pending &&
 		(!s.controller.running || s.controller.stoppedByUser || s.playbackQueue.albumList)
 }

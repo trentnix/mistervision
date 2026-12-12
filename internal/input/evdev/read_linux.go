@@ -108,6 +108,8 @@ func action(name string, kind, code uint16, value int32) control.Action {
 		return control.MusicBrowse // Xbox Y
 	case 307, 24:
 		return control.Options // Xbox X, O
+	case 33:
+		return control.BrowseLibrary // F on a physical keyboard
 	case 34:
 		return control.MusicGenres // G on a physical keyboard
 	case 23:

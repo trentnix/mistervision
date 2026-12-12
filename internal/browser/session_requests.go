@@ -74,7 +74,8 @@ func (s *browserSession) load(req *Request) {
 	work, stop := context.WithCancel(s.ctx)
 	s.requests.cancel = stop
 	client, generation := s.client, s.connection.generation
-	lineup := s.model.Current().channelLineup
+	view := s.model.Current()
+	lineup, revalidating := view.channelLineup, view.revalidating
 	go func() {
 		result := pageResult{connectionGeneration: generation, request: *req}
 		channels, hasLineup := client.(media.LiveChannelCatalog)
@@ -90,10 +91,92 @@ func (s *browserSession) load(req *Request) {
 				result.page = channelPage(lineup, req.Start)
 			}
 		default:
-			result.page, result.err = client.List(work, req.Location, req.Start, PageSize)
+			result.request.Start, result.page, result.err = readListing(work, client, *req, revalidating)
 		}
 		s.send(work, result)
 	}()
+}
+
+var errListingChanged = errors.New("library changed while reading pages")
+
+// readListing keeps the server's page size for restored windows. A request
+// that supersedes a refresh still recovers if the saved offsets disappeared.
+func readListing(ctx context.Context, client itemLister, req Request, revalidating bool) (int, media.Page, error) {
+	start := req.Start
+	page, err := client.List(ctx, req.Location, start, PageSize)
+	if revalidating && err == nil && len(page.Items) == 0 && start > 0 {
+		start, page, err = recoverListingEnd(ctx, client, req.Location, start, page)
+	}
+	if err != nil || req.pages <= 1 {
+		return start, page, err
+	}
+
+	// These windows contain catalog items. Playlists keep their own paging
+	// path because the same item can occur at multiple positions.
+	seen := make(map[string]bool, req.pages*PageSize)
+	for _, item := range page.Items {
+		seen[item.ID] = true
+	}
+	batchSize := len(page.Items)
+	for remaining := req.pages - 1; remaining > 0 && batchSize == PageSize; remaining-- {
+		next := start + len(page.Items)
+		if page.TotalRecordCount != nil && next >= *page.TotalRecordCount {
+			break
+		}
+		batch, err := client.List(ctx, req.Location, next, PageSize)
+		if err != nil {
+			return start, media.Page{}, err
+		}
+		batchSize = len(batch.Items)
+		end := next + batchSize
+		total := batch.TotalRecordCount
+		if total == nil {
+			total = page.TotalRecordCount
+			if batchSize < PageSize {
+				total = &end
+			}
+		}
+		if total != nil && (end > *total || batchSize < PageSize && end != *total ||
+			page.TotalRecordCount != nil && *page.TotalRecordCount != *total) {
+			return start, media.Page{}, errListingChanged
+		}
+		for _, item := range batch.Items {
+			if seen[item.ID] {
+				return start, media.Page{}, errListingChanged
+			}
+			seen[item.ID] = true
+		}
+		page.Items = append(page.Items, batch.Items...)
+		if total != nil {
+			page.TotalRecordCount = total
+		}
+	}
+	return start, page, nil
+}
+
+// recoverListingEnd uses the last page reported by the server. When the total
+// is unknown, try the preceding page before falling back to the beginning.
+func recoverListingEnd(ctx context.Context, client itemLister, loc media.Location, emptyStart int, empty media.Page) (int, media.Page, error) {
+	end := emptyStart
+	if empty.TotalRecordCount != nil {
+		end = *empty.TotalRecordCount
+	}
+	start := max(0, end-1) / PageSize * PageSize
+	if start >= emptyStart {
+		return emptyStart, empty, nil
+	}
+	page, err := client.List(ctx, loc, start, PageSize)
+	if err == nil && len(page.Items) == 0 && start > 0 {
+		end, start = start, 0
+		page, err = client.List(ctx, loc, start, PageSize)
+	}
+	if err == nil && page.TotalRecordCount == nil {
+		total := start + len(page.Items)
+		if len(page.Items) < PageSize || total == end {
+			page.TotalRecordCount = &total
+		}
+	}
+	return start, page, err
 }
 
 func (s *browserSession) handleAuthCode(r authCodeResult) bool {
@@ -203,6 +286,7 @@ func (s *browserSession) handlePage(r pageResult) bool {
 		return false
 	}
 	if r.err == nil {
+		s.rememberMusicView()
 		if r.channelLineup != nil {
 			s.model.Current().channelLineup = r.channelLineup
 		}

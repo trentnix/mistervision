@@ -18,6 +18,11 @@ func (v *View) centerSelection(rows int) {
 // Each view retains at most three pages. Published item slices are immutable,
 // including when a media worker borrows the parent view.
 func (v *View) retainPage(start int, page media.Page, target, rows int) {
+	if v.revalidating {
+		// A response verifies only the rows it returned. Drop pages from the previous visit.
+		v.Page = media.Page{}
+		v.revalidating = false
+	}
 	end := start + len(page.Items)
 	oldEnd := v.Start + len(v.Page.Items)
 	if len(v.Page.Items) > 0 && start <= oldEnd && end >= v.Start {
@@ -48,15 +53,30 @@ func (v *View) retainPage(start int, page media.Page, target, rows int) {
 	}
 	v.Page, v.Start = page, start
 	v.Selected = min(max(0, target-start), max(0, len(page.Items)-1))
+	v.Target = v.Start + v.Selected
 	v.centerSelection(rows)
 }
 
-// Prefetch starts one neighboring page near the loaded edge. A failed background
-// request waits for explicit navigation or retry instead of polling the server.
+// refreshWindow replaces the saved rows together so a fresh page boundary
+// cannot move the highlight within an unchanged list.
+func (m *Model) refreshWindow(loading bool) *Request {
+	v := m.Current()
+	req := m.Load(v.Start)
+	v.Loading, v.revalidating = loading, true
+	req.pages = min(3, max(1, (len(v.Page.Items)+PageSize-1)/PageSize))
+	req.refresh = true
+	return req
+}
+
+// Prefetch resumes an interrupted refresh or loads a neighboring page near the
+// edge. After a failure, it waits for explicit navigation or retry.
 func (m *Model) Prefetch() *Request {
 	v := m.Current()
 	if v.Detail != nil || v.Loading || v.fetching || v.prefetchFailed || len(v.Page.Items) == 0 || v.Location.Kind == "views" || v.Location.Kind == "seasons" {
 		return nil
+	}
+	if v.revalidating {
+		return m.refreshWindow(false)
 	}
 	start := -1
 	if v.direction < 0 && v.Start > 0 && v.Selected < prefetchRows {
@@ -70,5 +90,5 @@ func (m *Model) Prefetch() *Request {
 	m.Generation++
 	v.fetching = true
 	v.PendingStart = start
-	return &Request{m.Generation, v.Location, start}
+	return &Request{Generation: m.Generation, Location: v.Location, Start: start}
 }

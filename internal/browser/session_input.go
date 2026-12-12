@@ -45,7 +45,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	repeated := key.IsRepeat()
 	key = key.Base()
 	preview := s.previewTracks()
-	if repeated && (key == control.MusicBrowse || key == control.MusicTrackInfo || key == control.MusicGenres || key == control.PreviewTracks || key == control.Options || key == control.Select || ((s.options.visible || preview.visible) && key != control.Up && key != control.Down)) {
+	if repeated && (key == control.MusicBrowse || key == control.MusicTrackInfo || key == control.MusicGenres || key == control.BrowseLibrary || key == control.PreviewTracks || key == control.Options || key == control.Select || ((s.options.visible || preview.visible) && key != control.Up && key != control.Down)) {
 		return false
 	}
 	if s.watched.busy {
@@ -192,7 +192,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 	if repeated && key == control.Down && isVideoPreview(s.model.Current().Detail) {
 		return false
 	}
-	return s.handleBrowseKey(key)
+	return s.handleBrowseKey(key, now)
 }
 
 func (s *browserSession) handleMusicKey(key control.Action) bool {
@@ -249,7 +249,7 @@ func (s *browserSession) handlePhotoKey(key control.Action) {
 	}
 }
 
-func (s *browserSession) handleBrowseKey(key control.Action) bool {
+func (s *browserSession) handleBrowseKey(key control.Action, now time.Time) bool {
 	s.watched.close()
 	if s.model.Current().Location.Kind == "livetv" && s.model.Current().Detail == nil {
 		if key == control.Back {
@@ -275,6 +275,12 @@ func (s *browserSession) handleBrowseKey(key control.Action) bool {
 	if key == control.Open && s.controller.running && s.controller.stoppedByUser {
 		// A stopping decoder still owns audio or video output.
 		return false
+	}
+	if s.model.switchingLibraryView() && key != control.Back {
+		return false
+	}
+	if s.handleLibraryViewKey(key, now) {
+		return true
 	}
 	if s.handleMusicLibraryKey(key) {
 		return true

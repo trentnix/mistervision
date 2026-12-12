@@ -104,7 +104,7 @@ func TestPlayAlbumCancelsStaleLookupAndPreservesOrder(t *testing.T) {
 	tracks := []media.Item{{ID: "first", Name: "Z", Type: "Audio"}, {ID: "second", Name: "A", Type: "Audio"}}
 	s.model.Stack = append(s.model.Stack, View{Location: media.Location{Collection: "music", Kind: "library-albums"}, Page: media.Page{Items: []media.Item{{ID: "album", Type: "MusicAlbum"}}}})
 	s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "album-tracks", Collection: "music", ParentID: "album"}, Page: media.Page{Items: tracks}, Selected: 1})
-	if s.musicAction() != playCurrentAlbum {
+	if !s.canPlayAlbumFromList() {
 		t.Fatal("missing direct album action")
 	}
 	s.controller.running = false
@@ -133,9 +133,10 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 	s.config.StateDir = t.TempDir()
 	s.model.Current().Page.Items = []media.Item{{ID: "lib", Name: "Music", CollectionType: "music"}}
 	s.model.Key(control.Open)
+	s.model.Current().Loading = false
 	// The root preference survives the model and applies only to music libraries.
 	s.client = musicListServer{}
-	if s.musicAction() != browseAlbums {
+	if s.model.nextLibraryView() != "library-albums" {
 		t.Fatal("missing album-view shortcut")
 	}
 	v := s.model.Current()
@@ -149,14 +150,14 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 	s.dispatchKey(control.MusicBrowse.Repeat())
 	s.dispatchKey(control.Down)
 	if result.request.Location.ParentID != "lib" || result.request.Location.Kind != "library-albums" ||
-		!v.Loading || v.Selected != 1 || v.Location.Kind != "items" || s.musicAction() != browseAlbums ||
+		!v.Loading || v.Selected != 1 || v.Location.Kind != "items" || s.model.nextLibraryView() != "library-albums" ||
 		s.canJumpList() || s.options.visible || s.selection.current.artwork.Primary != art {
 		t.Fatal("pending album lookup disrupted the artist view")
 	}
 	result.page.Items = []media.Item{{ID: "album"}}
 	s.client = nil // Applying the result does not require a live artwork loader.
 	if !result.apply(s) || v.Location.Kind != "library-albums" || v.Item() == nil || v.Item().ID != "album" ||
-		v.Loading || s.musicAction() != browseArtists {
+		v.Loading || s.model.nextLibraryView() != "items" {
 		t.Fatal("album results, selection, and controls did not switch together")
 	}
 	s.model = New()
@@ -167,13 +168,14 @@ func TestLibraryAlbumsScopedAndRemembered(t *testing.T) {
 		t.Fatal("saved album mode did not reopen in the chosen library")
 	}
 	s.client = musicListServer{}
+	s.model.Current().Loading = false
 	s.dispatchKey(control.MusicBrowse)
 	result = receiveOptionsResult(t, s).(pageResult)
-	if result.request.Location.Kind != "items" || s.model.albumView || s.options.visible {
+	if result.request.Location.Kind != "items" || !s.model.albumView || s.options.visible {
 		t.Fatal("could not request the artist view again")
 	}
 	s.model.Key(control.Back)
-	if result.apply(s) || len(s.model.Stack) != 1 || s.model.switchingMusicView() {
+	if result.apply(s) || len(s.model.Stack) != 1 || s.model.switchingLibraryView() {
 		t.Fatal("a late artist page reopened a canceled switch")
 	}
 }

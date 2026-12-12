@@ -26,9 +26,10 @@ type Scene struct {
 	OptionsAvailable            bool
 	BackToAlbum, AlbumListening bool
 	NowPlayingID                string
-	NowPlayingRow               *int // Absolute occurrence when the source provides a row mapping.
-	MusicShortcut               string
-	MusicLibraryRoot            bool           // The artist or album index uses fixed footer slots.
+	NowPlayingRow               *int           // Absolute occurrence when the source provides a row mapping.
+	ListShortcut                control.Action // Cycles views or plays an album.
+	ListShortcutLabel           string         // Text for the action on the current list.
+	LibraryViewRoot             bool           // Keep the view selector and Select slots steady.
 	GenreShortcut               control.Action // Space to reserve for the Genres hint.
 	GenresAvailable             bool           // The genre catalog has choices or the filter can be cleared.
 	ClearGenreLabel             string         // Destination shown when clearing the active filter.

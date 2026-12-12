@@ -71,7 +71,7 @@ On-screen badges follow the active [input profile](GO_INPUT.md). Back at home op
 
 Held directions accelerate. Lists keep selection near the center except at the first and last rows. Neighboring pages load ahead, and arrivals preserve the selected position. A late page leaves existing rows visible with a loading message. Back restores the parent selection.
 
-For Jellyfin, movies and music videos use filtered recursive lists. Music retains artist → album → track navigation. Mixed and home-video libraries retain folders. Series and seasons use Jellyfin's Shows endpoints. Live TV preserves server channel order and opens a channel directly into playback. Stopping returns to that channel in the list.
+For Jellyfin, movies and music videos use filtered recursive lists. Music retains artist → album → track navigation. Mixed Media and Home Videos and Photos open into their folder hierarchy. Series and seasons use Jellyfin's Shows endpoints. Live TV preserves server channel order and opens a channel directly into playback. Stopping returns to that channel in the list.
 
 Movie and episode lists show watched status beneath the title, for example `150 min - Watched`, with the entire line in green. In-progress items show the duration and resume position in amber. Unwatched items show only the duration. The indicator uses the active user’s server state and does not apply to series, seasons, or music.
 
@@ -80,6 +80,20 @@ Details show available artwork, overview, year, rating, runtime, and resume/watc
 On a movie or episode preview, Down marks the item watched or unwatched. The button hint names the action. Saving and completion appear inline on the preview without a menu or popup. The change applies to the signed-in user and clears the saved resume position. The preview and retained list update after the server accepts the change, and Continue Watching refreshes. This action waits for any final playback report to finish. It does not mark whole seasons or libraries.
 
 Interface text and subtitles share a broad Unicode font set. Navigation hints and the clock retain the bitmap font and its more limited fallback. See [text coverage](GO_RENDERING.md#text-coverage). Search is not implemented.
+
+### Library views
+
+At a library root, press **Y** on the default controller or **F** on a keyboard to switch views. The hint names the next view. The last view wraps back to the first. Each view restores its selection and scroll position during the current library visit, then refreshes the visible list and nearby cached rows in the background. If a new view takes 200 ms to load, the footer shows the name of the view being loaded. Back from any root view returns to the carousel. Back inside a folder moves up one level.
+
+| Library | View order |
+| --- | --- |
+| Movies and Plex Other Videos | Titles → Folders |
+| TV shows | Shows → Seasons (Plex) → Episodes → Folders |
+| Music | Artists → Albums → Tracks → Folders |
+
+Plex supplies folder views directly. For Jellyfin, enable **Display a folder view to show plain media folders** under **Dashboard → Libraries → Display** to make Folders available in individual Movies, TV Shows, and Music libraries. The shared **Folders** card can still open individual libraries that Jellyfin groups into one title view. Mixed Media and Home Videos and Photos open directly into their hierarchy.
+
+Music remembers the last Artists or Albums view across visits. A genre filter applies to Artists and Albums and is restored when you cycle back from Tracks or Folders. **X** still opens Genres in those two views on the default controller.
 
 ### Jump by letter
 

@@ -140,6 +140,9 @@ func watchedSession(t *testing.T, err error) *browserSession {
 
 func TestWatchedChangeUpdatesRetainedViews(t *testing.T) {
 	s := watchedSession(t, nil)
+	s.model.library.pages = map[string]View{
+		media.FolderListing: {Page: s.model.Stack[0].Page},
+	}
 	stream := media.MediaStream{Type: "Subtitle", Index: 1, Language: "eng"}
 	preview := s.previewTracks()
 	preview.setTracks(playback.VideoTrackMetadata(media.Item{MediaStreams: []media.MediaStream{stream}}))
@@ -155,7 +158,10 @@ func TestWatchedChangeUpdatesRetainedViews(t *testing.T) {
 	if tracks := s.previewTracks().initial(); tracks == nil || tracks.Subtitle == nil || *tracks.Subtitle != stream {
 		t.Fatal("changing watched status discarded the preview subtitle choice")
 	}
-	for _, item := range []media.Item{*s.model.Current().Detail, s.model.Stack[0].Page.Items[0]} {
+	for _, item := range []media.Item{
+		*s.model.Current().Detail, s.model.Stack[0].Page.Items[0],
+		s.model.library.pages[media.FolderListing].Page.Items[0],
+	} {
 		if !item.UserData.Played || item.UserData.PlaybackPositionTicks != 0 {
 			t.Fatal("stale retained metadata", item.UserData)
 		}
