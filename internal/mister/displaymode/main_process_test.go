@@ -36,23 +36,26 @@ func TestFindMainOwnership(t *testing.T) {
 	standard := process{"MiSTer", "/media/fat/MiSTer", "S (sleeping)"}
 	zaparoo := process{"MiSTer_Zaparoo", "/media/fat/zaparoo/MiSTer_Zaparoo", "S (sleeping)"}
 	for _, tc := range []struct {
-		name      string
-		processes []process
-		wantPID   int
-		wantError string
+		name       string
+		processes  []process
+		wantPID    int
+		wantError  string
+		wantFolder bool
 	}{
-		{"standard", []process{standard}, 100, ""},
-		{"zaparoo", []process{zaparoo}, 100, ""},
-		{"stopped host", []process{{zaparoo.name, zaparoo.executable, "T (stopped)"}}, 100, ""},
-		{"physical disc", []process{{"MiSTer_Physical", "/media/fat/MiSTer_Physical-CD", "S (sleeping)"}}, 100, ""},
-		{"service and host", []process{{"zaparoo", "/media/fat/zaparoo/zaparoo", "S (sleeping)"}, zaparoo}, 101, ""},
-		{"ambiguous", []process{standard, zaparoo}, 0, "multiple MiSTer processes found"},
-		{"duplicate host", []process{zaparoo, zaparoo}, 0, "multiple MiSTer processes found"},
-		{"zombie", []process{{zaparoo.name, zaparoo.executable, "Z (zombie)"}, standard}, 101, ""},
-		{"dead", []process{{zaparoo.name, zaparoo.executable, "X (dead)"}}, 0, "MiSTer process not found"},
-		{"vanished status", []process{{zaparoo.name, zaparoo.executable, ""}}, 0, "MiSTer process not found"},
-		{"unrelated executable", []process{{zaparoo.name, "/tmp/MiSTer_Zaparoo", zaparoo.state}}, 0, "MiSTer process not found"},
-		{"missing", nil, 0, "MiSTer process not found"},
+		{"standard", []process{standard}, 100, "", true},
+		{"standard stopped for playback", []process{{standard.name, standard.executable, "T (stopped)"}}, 100, "", true},
+		{"standard executable replaced", []process{{standard.name, standard.executable + " (deleted)", standard.state}}, 100, "", false},
+		{"zaparoo", []process{zaparoo}, 100, "", false},
+		{"stopped host", []process{{zaparoo.name, zaparoo.executable, "T (stopped)"}}, 100, "", false},
+		{"physical disc", []process{{"MiSTer_Physical", "/media/fat/MiSTer_Physical-CD", "S (sleeping)"}}, 100, "", false},
+		{"service and host", []process{{"zaparoo", "/media/fat/zaparoo/zaparoo", "S (sleeping)"}, zaparoo}, 101, "", false},
+		{"ambiguous", []process{standard, zaparoo}, 0, "multiple MiSTer processes found", false},
+		{"duplicate host", []process{zaparoo, zaparoo}, 0, "multiple MiSTer processes found", false},
+		{"zombie", []process{{zaparoo.name, zaparoo.executable, "Z (zombie)"}, standard}, 101, "", true},
+		{"dead", []process{{zaparoo.name, zaparoo.executable, "X (dead)"}}, 0, "MiSTer process not found", false},
+		{"vanished status", []process{{zaparoo.name, zaparoo.executable, ""}}, 0, "MiSTer process not found", false},
+		{"unrelated executable", []process{{zaparoo.name, "/tmp/MiSTer_Zaparoo", zaparoo.state}}, 0, "MiSTer process not found", false},
+		{"missing", nil, 0, "MiSTer process not found", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -76,6 +79,9 @@ func TestFindMainOwnership(t *testing.T) {
 			got, err := findMainIn(root)
 			if got != tc.wantPID || (err != nil) != (tc.wantError != "") || (err != nil && !strings.Contains(err.Error(), tc.wantError)) {
 				t.Fatalf("got (%d, %v), want (%d, %q)", got, err, tc.wantPID, tc.wantError)
+			}
+			if err := requireStandardINIHost(root); (err == nil) != tc.wantFolder {
+				t.Fatalf("INI folder host check: %v, want accepted=%t", err, tc.wantFolder)
 			}
 		})
 	}

@@ -55,9 +55,9 @@ func prepareConsoleModeCore(directory string, interlaced bool) (string, error) {
 		return "", err
 	}
 	if interlaced {
-		return prepareCore(directory)
+		return prepareCore(directory, true)
 	}
-	ini, err := ActiveINIPath()
+	ini, err := activeINIPath(true)
 	if err != nil {
 		return "", err
 	}

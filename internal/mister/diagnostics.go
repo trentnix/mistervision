@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"mistervision/internal/diagnostics"
@@ -48,7 +47,7 @@ func recordActiveINI(log *diagnostics.Log) {
 		log.Record("mister.ini_profile", slog.String("error_kind", diagnostics.ErrorKind(err)))
 		return
 	}
-	log.Record("mister.ini_profile", slog.String("file", filepath.Base(ini)))
+	log.Record("mister.ini_profile", slog.String("file", strings.TrimPrefix(ini, "/media/fat/")))
 	f, err := os.Open(ini)
 	if err != nil {
 		log.Record("mister.settings", slog.String("error_kind", diagnostics.ErrorKind(err)))
