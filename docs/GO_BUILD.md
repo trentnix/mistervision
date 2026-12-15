@@ -27,11 +27,11 @@ Build the matching patched player from [Dockerfile.mistervision](../docker/Docke
 make native-player
 ```
 
-The outputs are `build/mistervision-mplayer-arm` and its source/compiler record, `build/mistervision-mplayer-build.txt`. The base image is pinned by digest, and the build verifies the MPlayer source archive with SHA-256. The Bullseye toolchain targets MiSTer's glibc 2.31. The patches provide shared overlays, picture changes, captions, progressive and interlaced page flipping, native analog synchronization, and playback timing fixes.
+The native player uses MPlayer r38681 and FFmpeg 7.1.6. The build verifies both source archives with SHA-256. The digest-pinned Bullseye image targets MiSTer's glibc 2.31. The patches provide shared overlays, picture changes, captions, progressive and interlaced page flipping, native analog synchronization, and playback timing fixes.
 
 The original C client's player cannot substitute for this build. Update both binaries together when their protocol changes. See [third-party notices](THIRD_PARTY.md) for corresponding source and licenses.
 
-The native build also exports `build/mistervision-mplayer-source.tar.xz`, the verified upstream source used by that build. The source archive includes MPlayer's bundled FFmpeg. The Go vulnerability scan does not audit these native dependencies.
+The build writes `build/mistervision-mplayer-arm` and records the sources, checksums, and compiler in `build/mistervision-mplayer-build.txt`. It exports both verified inputs as `build/mistervision-mplayer-source.tar.xz` and `build/mistervision-ffmpeg-source.tar.xz`. The Go vulnerability scan covers Go code.
 
 ## Release bundles
 
@@ -46,14 +46,14 @@ This command rebuilds both ARM executables, records their metadata and checksums
 | Artifact | Contents |
 | --- | --- |
 | `mistervision-v1.7.0-progressive.zip` | Both binaries, optional interlaced core, default launcher, examples, notices, metadata, and checksums. Also used for automatic updates. |
-| `mistervision-v1.7.0-source.tar.gz` | Committed project source plus the exact upstream MPlayer and interlaced Menu source archives. Patches and build recipes remain under `docker/`. |
+| `mistervision-v1.7.0-source.tar.gz` | Committed project source plus the exact MPlayer, FFmpeg, and interlaced Menu source archives. Patches and build recipes are under `docker/`. |
 | `SHA256SUMS` | Checksums for the application ZIP and source archive. |
 
 There is one application ZIP. Its established `-progressive.zip` filename remains unchanged for installed updaters and Downloader. New installations leave interlacing off. Both output modes use the same binaries and included core. Enable optional interlacing through configuration on a compatible CRT. See [display setup](GO_DISPLAY.md#choose-an-output).
 
 The ZIP contains only example configuration files. It contains no active `jellyfin.conf`, `settings.json`, sign-in, preferences, or caches. Read its `INSTALL.txt` before copying files. The ZIP includes the pinned interlaced core. The first-launch preset creates `settings.json` only if no current or legacy configuration exists. Neither reinstalling nor updating replaces active settings. `tools/interlaced-core.json` pins the bundled interlaced core and complete upstream source archive. The [FPGA build recipe](../fpga/interlaced/README.md) supplies the Y/C extension and corresponding source. Release builds use the checked-in bitstream, download missing upstream source, verify hashes, and fail on corrupt inputs.
 
-To rebuild MPlayer from the source bundle, run `make native-player` in its extracted project directory. Docker uses the included upstream archive and still verifies its checksum. The base image and compiler packages need network access or a local Docker cache.
+To rebuild MPlayer from the source bundle, run `make native-player` in its extracted project directory. Docker uses the included MPlayer and FFmpeg archives and verifies both checksums. The base image and compiler packages need network access or a local Docker cache.
 
 `make release-manifest` can run after separate `make arm` and `make native-player` builds. It writes `build/release-manifest.txt`, which records Go metadata, MPlayer source/compiler details, and both executable checksums. Packaging includes that record as `mistervision/BUILD.txt`, with the release version and source revision. Packaging the same inputs produces identical archives. This does not promise identical compiler output across toolchain or environment changes.
 
@@ -159,7 +159,7 @@ make test-browse
 
 `make lint` checks formatting, runs `go vet`, and uses pinned Staticcheck. [Linter settings](../staticcheck.conf) preserve proper-name capitalization in errors. `make vulnerability-check` uses pinned govulncheck to check reachable Go advisories. It does not scan native MPlayer dependencies.
 
-Staticcheck uses a separate [tool module](../tools/checks/go.mod) to pin a Go 1.27-compatible package importer without adding analysis dependencies to the application. `make lint` builds the pinned tool before running it.
+Staticcheck's separate [tool module](../tools/checks/go.mod) keeps analysis dependencies out of the application. `make lint` builds and runs the pinned version.
 
 `make test` covers Go with and without cgo plus Python/native adapter tests. `make test-browse` runs the built client against isolated HTTP/WebSocket fixtures. Generated media and local servers avoid a real media-server account or MiSTer dependency. Decoder tests can skip when their external dependencies are absent.
 

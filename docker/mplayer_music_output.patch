@@ -21,7 +21,7 @@
                  else if (sh_audio && mpctx->audio_out)
 --- /dev/null
 +++ b/libao2/ao_mistervision.c
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,225 @@
 +/* MiSTer music playback uses the FPGA queue directly. The Linux ALSA
 + * default PCM mirrors writes to this device but measures a dummy sound card. */
 +#include "config.h"
@@ -132,9 +132,10 @@
 +        return 0;
 +
 +    if (rate != RATE) {
-+        resampler = swr_alloc_set_opts(NULL, AV_CH_LAYOUT_STEREO, AV_SAMPLE_FMT_S16, RATE,
-+                                       AV_CH_LAYOUT_STEREO, AV_SAMPLE_FMT_S16, rate, 0, NULL);
-+        if (!resampler || swr_init(resampler) < 0)
++        const AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
++        if (swr_alloc_set_opts2(&resampler, &stereo, AV_SAMPLE_FMT_S16, RATE,
++                                &stereo, AV_SAMPLE_FMT_S16, rate, 0, NULL) < 0 ||
++            swr_init(resampler) < 0)
 +            goto failed;
 +    }
 +    /* On first use after a core switch the FPGA aligns its reader to the

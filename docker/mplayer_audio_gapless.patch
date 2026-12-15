@@ -49,13 +49,14 @@
    { MP_CMD_RUN, "run", 1, { {MP_CMD_ARG_STRING,{0}}, {-1,{0}} } },
 --- a/input/input.h
 +++ b/input/input.h
-@@ -51,6 +51,8 @@
+@@ -51,7 +51,9 @@
    MP_CMD_PANSCAN,
    MP_CMD_MUTE,
    MP_CMD_LOADFILE,
 +  MP_CMD_MISTERVISION_AUDIO_PREPARE,
 +  MP_CMD_MISTERVISION_AUDIO_NEXT,
    MP_CMD_LOADLIST,
+   MP_CMD_MISTERVISION_PICTURE,
    MP_CMD_VF_CHANGE_RECTANGLE,
    MP_CMD_GAMMA,
 --- a/libaf/af_export.c
@@ -180,9 +181,9 @@
  #endif
 +        /* A clipped AAC packet in MP4 can decode to a full frame. Respect
 +         * the duration passed above so the encoder's tail does not play. */
-+        if (frame->pkt_duration > 0 && frame->pkt_duration < frame->nb_samples &&
++        if (frame->duration > 0 && frame->duration < frame->nb_samples &&
 +            ((AVCodecContext *)sh_audio->context)->pkt_timebase.den == frame->sample_rate)
-+            frame->nb_samples = frame->pkt_duration;
++            frame->nb_samples = frame->duration;
          len2 = copy_samples(sh_audio->context, frame, buf, maxlen);
          if (len2 < 0)
              return len2;
@@ -752,6 +753,6 @@
 +        exit_player_with_rc(mv_audio_eof ? EXIT_EOF : EXIT_ERROR, !mv_audio_eof);
 +    }
 +
-     // time to uninit all, except global stuff:
-     uninit_player(INITIALIZED_ALL - (INITIALIZED_GUI + INITIALIZED_INPUT + (fixed_vo ? INITIALIZED_VO : 0)));
- 
+     if (mpctx->eof == PT_NEXT_ENTRY || mpctx->eof == PT_PREV_ENTRY) {
+         mpctx->eof = mpctx->eof == PT_NEXT_ENTRY ? 1 : -1;
+         if (play_tree_iter_step(mpctx->playtree_iter, mpctx->play_tree_step, 0) == PLAY_TREE_ITER_ENTRY) {

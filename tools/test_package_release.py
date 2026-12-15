@@ -31,16 +31,23 @@ class ReleaseTest(unittest.TestCase):
         for name, data in core.items():
             self.write("build/interlaced-core/" + name, data)
         self.write("docs/THIRD_PARTY.md", b"[license](../LICENSE) [external](https://example.org)\n")
-        archive = io.BytesIO()
-        with tarfile.open(fileobj=archive, mode="w:xz") as source:
-            for name in ("LICENSE", "Copyright", "ffmpeg/COPYING.GPLv2", "ffmpeg/COPYING.GPLv3", "ffmpeg/COPYING.LGPLv2.1", "ffmpeg/COPYING.LGPLv3"):
-                data = name.encode()
-                member = tarfile.TarInfo("MPlayer-1.5/" + name)
-                member.size = len(data)
-                source.addfile(member, io.BytesIO(data))
-        self.upstream = archive.getvalue()
-        self.write("docker/build-mplayer.sh", f"MPLAYER_VER=1.5\nMPLAYER_SHA256={release.sha256(self.upstream)}\n".encode())
-        self.write("build/mistervision-mplayer-source.tar.xz", self.upstream)
+        self.upstream = {}
+        recipe = []
+        for project, version, files in (
+            ("MPlayer", "1.5+svn38681", ("LICENSE", "Copyright")),
+            ("FFmpeg", "7.1.6", ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3")),
+        ):
+            archive = io.BytesIO()
+            with tarfile.open(fileobj=archive, mode="w:xz") as source:
+                for name in files:
+                    data = name.encode()
+                    member = tarfile.TarInfo(f"{project.lower()}-{version}/{name}")
+                    member.size = len(data)
+                    source.addfile(member, io.BytesIO(data))
+            self.upstream[project] = archive.getvalue()
+            self.write(f"build/mistervision-{project.lower()}-source.tar.xz", self.upstream[project])
+            recipe.append(f"{project.upper()}_VER={version}\n{project.upper()}_SHA256={release.sha256(self.upstream[project])}\n")
+        self.write("docker/build-mplayer.sh", "".join(recipe).encode())
         elf = bytearray(52)
         elf[:6] = b"\x7fELF\x01\x01"
         elf[16:20] = b"\x02\x00\x28\x00"
@@ -76,6 +83,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn("mistervision/jellyfin.conf.example", names)
             self.assertIn("mistervision/settings.example.json", names)
             self.assertIn("mistervision/licenses/mplayer/LICENSE", names)
+            self.assertEqual(archive.read("mistervision/licenses/mplayer/ffmpeg/COPYING.GPLv2"), b"COPYING.GPLv2")
             self.assertEqual(archive.read("mistervision/licenses/fusion-pixel.txt"), b"docs/licenses/fusion-pixel.txt")
             for name in ("noto", "go-text", "go-extensions"):
                 self.assertEqual(archive.read(f"mistervision/licenses/{name}.txt"), f"docs/licenses/{name}.txt".encode())
@@ -98,7 +106,8 @@ class ReleaseTest(unittest.TestCase):
         self.package()
         with tarfile.open(self.output / "mistervision-v0.1.0-source.tar.gz") as archive:
             prefix = "mistervision-v0.1.0/"
-            self.assertEqual(archive.extractfile(prefix + "docker/MPlayer-source.tar.xz").read(), self.upstream)
+            for project, upstream in self.upstream.items():
+                self.assertEqual(archive.extractfile(prefix + f"docker/{project}-source.tar.xz").read(), upstream)
             self.assertIn(prefix + "docker/build-mplayer.sh", archive.getnames())
             self.assertNotIn(prefix + "jellyfin.conf", archive.getnames())
             self.assertNotIn(prefix + "state/session.json", archive.getnames())
@@ -122,10 +131,13 @@ class ReleaseTest(unittest.TestCase):
             release.checkout(self.root, "v0.1.0")
 
     def test_rejects_corrupt_source_or_wrong_architecture(self):
-        self.write("build/mistervision-mplayer-source.tar.xz", b"bad archive")
-        with self.assertRaisesRegex(ValueError, "checksum"):
-            self.package()
-        self.write("build/mistervision-mplayer-source.tar.xz", self.upstream)
+        for project, upstream in self.upstream.items():
+            with self.subTest(project=project):
+                path = f"build/mistervision-{project.lower()}-source.tar.xz"
+                self.write(path, b"bad archive")
+                with self.assertRaisesRegex(ValueError, f"{project} source archive checksum"):
+                    self.package()
+                self.write(path, upstream)
         self.write("build/mistervision-arm", b"host executable")
         with self.assertRaisesRegex(ValueError, "ARM executable"):
             self.package()

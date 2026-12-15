@@ -27,23 +27,31 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
             verify(f.output, 'v0.1.0', f.revision, f.root)
 
-    def test_rehashed_source_from_another_revision_is_rejected(self):
+    def test_rehashed_source_with_changed_contents_is_rejected(self):
         f = self.fixture
         path = f.output / 'mistervision-v0.1.0-source.tar.gz'
         with tarfile.open(path) as archive:
             entries = [(entry, archive.extractfile(entry).read() if entry.isfile() else None)
                        for entry in archive]
-        with tarfile.open(path, 'w:gz') as archive:
-            for entry, data in entries:
-                if entry.name == 'mistervision-v0.1.0/LICENSE':
-                    data = b'changed license'
-                    entry.size = len(data)
-                archive.addfile(entry, io.BytesIO(data) if data is not None else None)
         manifest = f.output / 'SHA256SUMS'
-        manifest.write_text(''.join(hashlib.sha256((f.output / name).read_bytes()).hexdigest() + '  ' + name + '\n'
-                                    for name in checksums(manifest.read_bytes())))
-        with self.assertRaisesRegex(ValueError, 'source archive differs'):
-            verify(f.output, 'v0.1.0', f.revision, f.root)
+        for name, message in (
+            ('LICENSE', 'source archive differs'),
+            ('docker/FFmpeg-source.tar.xz', 'FFmpeg source checksum mismatch'),
+        ):
+            with self.subTest(name=name):
+                with tarfile.open(path, 'w:gz') as archive:
+                    for entry, data in entries:
+                        if entry.name == 'mistervision-v0.1.0/' + name:
+                            changed = b'changed source'
+                            entry.size = len(changed)
+                            archive.addfile(entry, io.BytesIO(changed))
+                            entry.size = len(data)
+                        else:
+                            archive.addfile(entry, io.BytesIO(data) if data is not None else None)
+                manifest.write_text(''.join(hashlib.sha256((f.output / name).read_bytes()).hexdigest() + '  ' + name + '\n'
+                                            for name in checksums(manifest.read_bytes())))
+                with self.assertRaisesRegex(ValueError, message):
+                    verify(f.output, 'v0.1.0', f.revision, f.root)
 
     def test_wrong_revision_fails_before_install(self):
         f = self.fixture

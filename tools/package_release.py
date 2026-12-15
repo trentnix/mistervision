@@ -69,30 +69,36 @@ def arm_executable(path):
     return data
 
 
-def player_source(root):
-    """Verify the exported upstream archive and read its unmodified license texts."""
+def player_sources(root):
+    """Verify the native source archives and read their unmodified license texts."""
     build = root / "build"
     script = (root / "docker/build-mplayer.sh").read_text()
-    version_match = re.search(r"^MPLAYER_VER=([0-9.]+)$", script, re.M)
-    checksum_match = re.search(r"^MPLAYER_SHA256=([0-9a-f]{64})$", script, re.M)
-    if version_match is None or checksum_match is None:
-        raise ValueError("MPlayer build recipe must declare its version and source checksum")
-    version, expected = version_match.group(1), checksum_match.group(1)
-    archive = (build / "mistervision-mplayer-source.tar.xz").read_bytes()
-    if sha256(archive) != expected:
-        raise ValueError("MPlayer source archive checksum does not match the build recipe")
+    sources = {}
     licenses = {}
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as source:
-        for name in ("LICENSE", "Copyright", "ffmpeg/COPYING.GPLv2", "ffmpeg/COPYING.GPLv3", "ffmpeg/COPYING.LGPLv2.1", "ffmpeg/COPYING.LGPLv3"):
-            member = source.getmember(f"MPlayer-{version}/{name}")
-            if not member.isfile():
-                raise ValueError(f"MPlayer license is not a regular file: {name}")
-            licenses[f"mistervision/licenses/mplayer/{name}"] = source.extractfile(member).read()
-    return archive, licenses
+    for project, license_prefix, license_names in (
+        ("MPlayer", "", ("LICENSE", "Copyright")),
+        ("FFmpeg", "ffmpeg/", ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3")),
+    ):
+        key = project.upper()
+        version = re.search(rf"^{key}_VER=([0-9.]+(?:\+svn[0-9]+)?)$", script, re.M)
+        checksum = re.search(rf"^{key}_SHA256=([0-9a-f]{{64}})$", script, re.M)
+        if version is None or checksum is None:
+            raise ValueError(f"build recipe must declare the {project} version and source checksum")
+        archive = (build / f"mistervision-{project.lower()}-source.tar.xz").read_bytes()
+        if sha256(archive) != checksum.group(1):
+            raise ValueError(f"{project} source archive checksum does not match the build recipe")
+        sources[f"docker/{project}-source.tar.xz"] = archive
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as source:
+            for name in license_names:
+                member = source.getmember(f"{project.lower()}-{version.group(1)}/{name}")
+                if not member.isfile():
+                    raise ValueError(f"{project} license is not a regular file: {name}")
+                licenses[f"mistervision/licenses/mplayer/{license_prefix}{name}"] = source.extractfile(member).read()
+    return sources, licenses
 
 
-def source_bundle(root, path, version, epoch, upstream, core_source):
-    """Include committed project source and the exact upstream player archive."""
+def source_bundle(root, path, version, epoch, upstream):
+    """Include committed project source and the exact upstream archives."""
     prefix = f"mistervision-{version}/"
     committed = git(root, "archive", "--format=tar", f"--prefix={prefix}", "HEAD")
     with path.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=epoch) as compressed:
@@ -100,8 +106,7 @@ def source_bundle(root, path, version, epoch, upstream, core_source):
             with tarfile.open(fileobj=io.BytesIO(committed)) as source:
                 for member in source:
                     output.addfile(member, source.extractfile(member) if member.isfile() else None)
-            for name, data in (("docker/MPlayer-source.tar.xz", upstream),
-                               ("third_party/Menu_MiSTer-source.tar.gz", core_source)):
+            for name, data in upstream.items():
                 member = tarfile.TarInfo(prefix + name)
                 member.size = len(data)
                 member.mtime = epoch
@@ -112,8 +117,9 @@ def source_bundle(root, path, version, epoch, upstream, core_source):
 def write_bundle(root, version, revision, output):
     """Package freshly built files without copying active configuration or state."""
     epoch = int(git(root, "show", "-s", "--format=%ct", "HEAD"))
-    upstream, licenses = player_source(root)
+    upstream, licenses = player_sources(root)
     core = interlaced_files(root)
+    upstream["third_party/Menu_MiSTer-source.tar.gz"] = core["Menu_MiSTer-source.tar.gz"]
     payload = {
         "Scripts/MiSTerVision.sh": (root / "tools/mistervision.sh").read_bytes(),
         "mistervision/InterlacedMenu.rbf": core["InterlacedMenu.rbf"],
@@ -157,7 +163,7 @@ def write_bundle(root, version, revision, output):
     write_zip(path, payload, epoch)
     paths = [path]
     source_path = output / f"mistervision-{version}-source.tar.gz"
-    source_bundle(root, source_path, version, epoch, upstream, core["Menu_MiSTer-source.tar.gz"])
+    source_bundle(root, source_path, version, epoch, upstream)
     paths.append(source_path)
     (output / "SHA256SUMS").write_text("".join(f"{sha256(path.read_bytes())}  {path.name}\n" for path in paths))
 
