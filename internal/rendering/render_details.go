@@ -11,8 +11,8 @@ import (
 	"mistervision/internal/ui"
 )
 
-// PreviewTracksLabel names the audio and subtitle picker on a video preview.
-const PreviewTracksLabel = "Audio & Subtitles"
+// PreviewTracksLabel names the playback options on a video preview.
+const PreviewTracksLabel = "Playback Options"
 
 // details draws metadata and reserves space for the preview's button badges.
 func (p *screenPainter) details() [][]controlHint {
@@ -107,7 +107,11 @@ func (p *screenPainter) details() [][]controlHint {
 		c.Text(metadataX+9, ty, rating, dimColor, w)
 		metadataX += 17 + c.MeasureText(rating, 1)
 	}
-	s, col := subtitle(*v.Detail)
+	item := *v.Detail
+	if p.scene.PreviewDurationTicks > 0 {
+		item.RunTimeTicks = p.scene.PreviewDurationTicks
+	}
+	s, col := subtitle(item)
 	if media.IsLive(*v.Detail) {
 		center(c, ty, truncate(s, w-48, 1), col, 1)
 	} else {

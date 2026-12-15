@@ -66,6 +66,12 @@ type Playback interface {
 	Subtitle(context.Context, string, string, int) ([]byte, error)
 }
 
+// VideoSourceSelector optionally ranks one item's video sources for the
+// requested transcode size. An empty result uses the first listed source.
+type VideoSourceSelector interface {
+	PreferredVideoSource(Item, VideoSize) string
+}
+
 // Server is an authenticated backend shared by a browser session. Its methods
 // may run concurrently. Authentication and configuration finish before use.
 type Server interface {

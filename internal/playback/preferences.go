@@ -74,6 +74,12 @@ func preferenceKey(c accountIdentity, item string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// sourcePreferenceKey keeps additional files under the same account and item.
+func sourcePreferenceKey(key, sourceID string) string {
+	sum := sha256.Sum256([]byte(sourceID))
+	return key + "-" + hex.EncodeToString(sum[:])
+}
+
 // load runs on the preparation worker. Recheck memory after disk I/O so an
 // immediate reopen sees a choice even if the writer has not saved it yet.
 func (p *Preferences) load(key string) *videoPreference {
@@ -122,6 +128,21 @@ func (v videoPreference) restore(t VideoTracks) TrackOptions {
 	return o
 }
 
+// restoreSource uses tracks from the selected file and the item's picture mode.
+// The original item record remains valid for files saved before version selection.
+func (p *Preferences) restoreSource(key string, item *videoPreference, tracks VideoTracks) TrackOptions {
+	if item.SourceID != tracks.SourceID {
+		if source := p.load(sourcePreferenceKey(key, tracks.SourceID)); source != nil {
+			choices := source.restore(tracks)
+			choices.Picture = item.Picture
+			return choices
+		}
+	}
+	return item.restore(tracks)
+}
+
+// save queues the running decoder's choices. Preparation loads the item record
+// before playback so switching files can preserve previously saved tracks.
 func (p *Preferences) save(key string, t VideoTracks) {
 	if p == nil {
 		return
@@ -135,8 +156,18 @@ func (p *Preferences) save(key string, t VideoTracks) {
 		v.Subtitle = stream
 	}
 	p.mu.Lock()
+	pictureChanged := false
+	if item, ok := p.values[key]; ok && item.SourceID != v.SourceID {
+		// Keep the original file's tracks and share picture mode across files.
+		if item.Picture != v.Picture {
+			item.Picture = v.Picture
+			p.values[key], p.pending[key] = item, item
+			pictureChanged = true
+		}
+		key = sourcePreferenceKey(key, v.SourceID)
+	}
 	_, dirty := p.pending[key]
-	if old, ok := p.values[key]; ok && old == v && !dirty {
+	if old, ok := p.values[key]; ok && old == v && !dirty && !pictureChanged {
 		p.mu.Unlock()
 		return
 	}

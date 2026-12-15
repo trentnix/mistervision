@@ -140,11 +140,11 @@ Without a saved MiSTer map, gamepads use the left stick for navigation by defaul
 | `back` | Return, dismiss, cancel, or stop playback. |
 | `about` | Toggle About while browsing. Hold for two seconds on Linux input devices to confirm exit from any screen. Default: Start or F1. |
 | `select` | Switch the home view, restart resumable video from details, open video options, or open music repeat/shuffle settings. |
-| `options` | Cycle music backgrounds, open Audio & Subtitles on a video preview, or skip the indicated segment during video playback. Default: controller X or keyboard O. |
+| `options` | Cycle music backgrounds, open Playback Options on a video preview, or skip the indicated segment during video playback. Default: controller X or keyboard O. |
 | `music-browse` | Cycle views at supported library roots. Play the album from its track list. Show or hide track info during playback. The default controller button is Y. Keyboards and controllers without this binding use the options button for Play Album. |
 | `browse-library` | Cycle the views available for the current library. Default is F on a keyboard. Controllers without a separate binding use `music-browse`, which defaults to Y. The previous `browse-folders` binding also works. |
 | `music-track-info` | Show or hide the track text, timing, and progress bar during music playback. Default is I on a keyboard. Map this action to give track info its own controller button. |
-| `preview-tracks` | Open track choices on a video preview. Default is T on a keyboard. If this action has no binding, `options` opens Audio & Subtitles. |
+| `preview-tracks` | Open playback options on a video preview. Default is T on a keyboard. If this action has no binding, `options` opens Playback Options. |
 | `chapters` | Open the chapter thumbnail strip from a video preview or the recorded video controls. Default is C on a keyboard. Controllers without this binding use `music-browse`, which defaults to Y. |
 | `music-genres` | Open the genre picker, or clear the active filter in the picker or an empty filtered list. Default: G on a keyboard. If the controller has a separate `music-browse` button, its options button opens Genres by default. |
 | `retry` | Retry or refresh the current request. |

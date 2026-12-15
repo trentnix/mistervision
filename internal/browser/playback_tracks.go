@@ -18,6 +18,14 @@ type trackPicker struct {
 	selected [3]int
 }
 
+// applyVideoTracks keeps the timeline on the same file as the decoder.
+func (c *PlaybackController) applyVideoTracks(tracks playback.VideoTracks) {
+	c.tracks, c.trackOptions = tracks, tracks.TrackOptions
+	if tracks.RunTimeTicks > 0 {
+		c.item.RunTimeTicks = tracks.RunTimeTicks
+	}
+}
+
 func (c *PlaybackController) hasTracks() bool {
 	if !c.running || c.item.Type == "Audio" {
 		return false

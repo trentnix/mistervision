@@ -90,10 +90,10 @@ func (l *selectionLoader) load(ctx context.Context, item media.Item, root, detai
 			return
 		}
 		updated.ContinueAction = item.ContinueAction
-		emit(selectionUpdate{kind: selectionDetails, detail: &updated, err: err})
 		if err == nil {
 			item = updated
 		}
+		emit(selectionUpdate{kind: selectionDetails, detail: &updated, err: err})
 	} else if !selectionDelay(ctx) {
 		return
 	}

@@ -87,18 +87,25 @@ func (s *browserSession) loadSelection() {
 	if item.ID == continueID && s.home.err != nil {
 		s.selection.err = messageContinueIncomplete
 	}
-	selected := *item
+	s.startSelectionLoad(*item, root, detail, postPlay, "")
+}
+
+func (s *browserSession) startSelectionLoad(selected media.Item, root, detail, postPlay bool, versionSourceID string) {
 	generation := s.selection.generation
 	work, stop := context.WithCancel(s.ctx)
 	s.selection.cancel = stop
 	loader, client := s.selection.loader, s.client
-	prefs := s.driver.config.Preferences
+	player := s.driver.config
 	go loader.load(work, selected, root, detail, func(update selectionUpdate) {
 		result := selectionResult{generation: generation, update: update}
+		if update.kind == selectionDetails {
+			result.versionSourceID = versionSourceID
+		}
 		if !postPlay && update.kind == selectionDetails && update.err == nil &&
 			update.detail.ID == selected.ID && isVideoPreview(update.detail) {
-			if tracks, err := playback.ResolvePreviewTracks(client, prefs, *update.detail); err == nil {
+			if tracks, versions, err := playback.ResolvePreviewOptions(client, player, *update.detail); err == nil {
 				result.tracks = &tracks
+				result.versions = versions
 			}
 		}
 		s.send(work, result)
@@ -112,6 +119,9 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 	if errors.Is(r.update.err, media.ErrUnauthorized) {
 		s.requireSignIn(r.update.err)
 		return true
+	}
+	if r.versionSourceID != "" {
+		return s.applyPreviewVersion(r)
 	}
 	backdropResolved := r.update.kind == selectionArtwork && r.update.art.kind == "Backdrop" && s.selection.backdropPending
 	coverResolved := r.update.kind == selectionArtwork && r.update.art.kind == "Primary" && s.selection.coverPending
@@ -157,7 +167,7 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 					if r.tracks == nil {
 						preview.message = messagePreviewTracksUnavailable
 					} else {
-						preview.setTracks(*r.tracks)
+						preview.setTracks(*r.tracks, r.versions...)
 					}
 				}
 			}

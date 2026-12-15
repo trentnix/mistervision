@@ -78,8 +78,7 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 			info := event.Tracks
 			c.pending.tracks = &info
 		} else if c.running && event.ID == c.active.id {
-			c.tracks = event.Tracks
-			c.trackOptions = c.tracks.TrackOptions
+			c.applyVideoTracks(event.Tracks)
 		}
 	case PlaybackSubtitle:
 		if !c.running || c.stoppedByUser || event.ID != c.active.id || c.seekPhase != seekInactive || c.state.SeekTarget != nil || event.Subtitle.Request != c.subtitleRequest {

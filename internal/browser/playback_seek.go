@@ -72,7 +72,7 @@ func (c *PlaybackController) launchPendingSeek(target int64) {
 	gate := make(chan struct{})
 	// The offset belongs to this request. Later retargets must not mutate it.
 	tracks := c.trackOptions
-	c.pending = c.launch(playback.Request{Item: c.item, StartTicks: &target, Start: gate, Tracks: &tracks})
+	c.pending = c.launch(playback.Request{Item: c.item, StartTicks: &target, Start: gate, Tracks: &tracks, VideoSourceID: c.tracks.SourceID})
 	c.pending.gate = gate
 }
 
@@ -84,8 +84,7 @@ func (c *PlaybackController) activatePendingSeek(now time.Time) {
 	c.picturePending = false
 	c.subtitleLoading = false
 	if c.active.tracks != nil {
-		c.tracks = *c.active.tracks
-		c.trackOptions = c.tracks.TrackOptions
+		c.applyVideoTracks(*c.active.tracks)
 	}
 	c.pending = playbackProcess{}
 	c.active.allowStart()

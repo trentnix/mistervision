@@ -2,6 +2,7 @@ package rendering
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"mistervision/internal/input/control"
@@ -9,14 +10,56 @@ import (
 	"mistervision/internal/ui"
 )
 
+func TestVersionBitrateRemainsVisibleWithLongName(t *testing.T) {
+	const w, h, x, top, width = 640, 240, 72, 60, 496
+	draw := func(label, bitrate string) *ui.Canvas {
+		canvas := ui.New(w, h)
+		menu := TrackMenu{Rows: []TrackRow{{Label: label, Detail: bitrate, Active: true}}}
+		drawTrackRows(canvas, x, top, width, top+24, &menu)
+		return canvas
+	}
+	const bitrate = "42.001 Mbps"
+	short := draw("Version name", bitrate)
+	long := draw(strings.Repeat("Version name ", 12), bitrate)
+	without := draw("Version name", "")
+	detailRight := x + width - 32 - short.MeasureText("Selected", 1) - 18
+	detailLeft := detailRight - short.MeasureText(bitrate, 1)
+	var detailDrawn bool
+	for y := top; y < top+24; y++ {
+		from, to := (y*w+detailLeft)*4, (y*w+detailRight)*4
+		if !bytes.Equal(short.Pixels[from:to], long.Pixels[from:to]) {
+			t.Fatal("long version name changed the bitrate pixels")
+		}
+		detailDrawn = detailDrawn || !bytes.Equal(short.Pixels[from:to], without.Pixels[from:to])
+	}
+	if !detailDrawn {
+		t.Fatal("bitrate did not render in its reserved column")
+	}
+}
+
+func TestPreviewShowsSelectedVersionDuration(t *testing.T) {
+	const w, h = 640, 240
+	const original, alternate = 90 * 600000000, 120 * 600000000
+	scene := Scene{Content: Content{Detail: &media.Item{Type: "Movie", Name: "Movie", RunTimeTicks: original}}}
+	before := renderScene(ui.New(w, h), nil, scene, Animation{})
+	scene.PreviewDurationTicks = alternate
+	selected := renderScene(ui.New(w, h), nil, scene, Animation{})
+	scene.PreviewDurationTicks = 0
+	scene.Content.Detail.RunTimeTicks = alternate
+	want := renderScene(ui.New(w, h), nil, scene, Animation{})
+	if bytes.Equal(before, selected) || !bytes.Equal(selected, want) {
+		t.Fatal("the selected version's duration did not replace the library duration in the preview")
+	}
+}
+
 func TestPreviewTrackHintShowsWithoutAvailableChoices(t *testing.T) {
 	for _, tc := range []struct {
 		labels control.Labels
 		action control.Action
 		want   []controlHint
 	}{
-		{nil, control.Options, []controlHint{{"X", "Audio & Subtitles"}, {"A", "Back"}, {"B", "Play"}}},
-		{control.KeyboardLabels(), control.PreviewTracks, []controlHint{{"T", "Audio & Subtitles"}, {"Esc", "Back"}, {"Enter", "Play"}}},
+		{nil, control.Options, []controlHint{{"X", "Playback Options"}, {"A", "Back"}, {"B", "Play"}}},
+		{control.KeyboardLabels(), control.PreviewTracks, []controlHint{{"T", "Playback Options"}, {"Esc", "Back"}, {"Enter", "Play"}}},
 	} {
 		const w, h = 640, 240
 		scene := Scene{
@@ -92,7 +135,7 @@ func TestPreviewChapterHintKeepsFooterAndVideoPreviewFixed(t *testing.T) {
 	after := renderScene(ui.New(w, h), nil, scene, Animation{})
 
 	hints := []controlHint{
-		{"Down", "Mark watched"}, {"Select", "Restart"}, {"X", "Audio & Subtitles"},
+		{"Down", "Mark watched"}, {"Select", "Restart"}, {"X", "Playback Options"},
 		{"Y", "Chapters"}, {"A", "Back"}, {"B", "Resume"},
 	}
 	rows := controlRows(w, hints[:3], hints[3:])

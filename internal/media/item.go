@@ -22,7 +22,17 @@ type MediaStream struct {
 // MediaSource identifies the file whose stream indexes server exposes.
 type MediaSource struct {
 	ID           string `json:"Id"`
+	Name         string
 	MediaStreams []MediaStream
+	// ItemID identifies a version with its own catalog and playback timeline.
+	// Providers set it only when the version is independently addressable.
+	ItemID string `json:"-"`
+	// VideoSize is the encoded raster when the provider reports it.
+	VideoSize VideoSize `json:"-"`
+	// RunTimeTicks is the duration of this file, if reported separately.
+	RunTimeTicks int64
+	// BitRate is the reported total bitrate in bits per second.
+	BitRate int64
 }
 
 // MusicArtRef identifies a related item that can supply the cover for a playing track.

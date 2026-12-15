@@ -39,10 +39,11 @@ type Scene struct {
 	Options                     *OptionsMenu
 	// PostPlay replaces the completed preview with a next-episode choice.
 	PostPlay *PostPlayPresentation
-	// PreviewTrackAction opens Audio & Subtitles from a video preview.
-	PreviewTrackAction  control.Action
-	PreviewTracks       *TrackMenu
-	PreviewTrackSummary TrackSummary
+	// PreviewTrackAction opens Playback Options from a video preview.
+	PreviewTrackAction   control.Action
+	PreviewTracks        *TrackMenu
+	PreviewTrackSummary  TrackSummary
+	PreviewDurationTicks int64 // Duration of the selected file, when known.
 	// PreviewChapterAction keeps the preview navigation on its own row while chapters load.
 	PreviewChapterAction     control.Action
 	PreviewChaptersAvailable bool

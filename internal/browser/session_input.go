@@ -55,7 +55,7 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 		return s.handleOptionsKey(key)
 	}
 	if preview.visible {
-		return preview.key(key)
+		return s.handlePreviewOptionsKey(preview, key)
 	}
 	if handled, changed := s.handleChapterKey(key, repeated, now); handled {
 		return changed

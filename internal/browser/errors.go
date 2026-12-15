@@ -34,6 +34,8 @@ func requestFailure(operation string, err error) string {
 		guidance = messageRequestTimeout
 	case errors.Is(err, media.ErrUnavailable):
 		guidance = messageServerUnavailable
+	case errors.Is(err, playback.ErrVideoSourceUnavailable):
+		guidance = messageVideoSourceUnavailable
 	case errors.Is(err, media.ErrNotFound):
 		guidance = messageItemMissing
 	case errors.Is(err, media.ErrServerFailure):
@@ -54,6 +56,8 @@ func (s *browserSession) showPlaybackError(err error) {
 		text = messagePlayerUnavailable
 	case errors.Is(err, playback.ErrTrackUnavailable):
 		text = messageTrackUnavailable
+	case errors.Is(err, playback.ErrVideoSourceUnavailable):
+		text = messageVideoSourceUnavailable
 	case errors.Is(err, playback.ErrStartupTimeout):
 		text = messageStartupTimeout
 	case errors.Is(err, playback.ErrNotStarted):

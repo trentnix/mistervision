@@ -39,11 +39,15 @@ func TestDecisionDiagnosticsDoNotInventServerDecision(t *testing.T) {
 
 func TestSourceVideoMetadata(t *testing.T) {
 	var m metadata
-	if err := json.Unmarshal([]byte(`{"ratingKey":"1","type":"movie","Media":[{"Width":3840,"Height":2160,"Part":[{"id":2,"Stream":[{"id":3,"streamType":1,"codec":"hevc","frameRate":"23.976","bitrate":40000}]}]}]}`), &m); err != nil {
+	if err := json.Unmarshal([]byte(`{"ratingKey":"1","type":"movie","Media":[{"Width":3840,"Height":2160,"bitrate":42001,"Part":[{"id":2,"Stream":[{"id":3,"streamType":1,"codec":"hevc","frameRate":"23.976","bitrate":40000}]}]}]}`), &m); err != nil {
 		t.Fatal(err)
 	}
 	item := m.item()
-	s := item.MediaSources[0].MediaStreams[0]
+	source := item.MediaSources[0]
+	if source.BitRate != 42001000 {
+		t.Fatalf("source bitrate = %d, want 42001000", source.BitRate)
+	}
+	s := source.MediaStreams[0]
 	if s.Width != 3840 || s.Height != 2160 || s.RealFrameRate != 23.976 || s.BitRate != 40000000 {
 		t.Fatalf("source metadata: %+v", s)
 	}

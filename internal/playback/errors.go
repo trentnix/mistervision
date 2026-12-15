@@ -20,3 +20,6 @@ var ErrPlayerUnavailable = errors.New("media player is unavailable")
 
 // ErrTrackUnavailable means a selected audio or subtitle track is no longer present.
 var ErrTrackUnavailable = errors.New("selected media track is unavailable")
+
+// ErrVideoSourceUnavailable means the version selected for playback disappeared.
+var ErrVideoSourceUnavailable = errors.New("selected video version is unavailable")

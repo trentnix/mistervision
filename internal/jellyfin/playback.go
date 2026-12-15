@@ -2,6 +2,7 @@ package jellyfin
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"net/url"
 	"strconv"
@@ -80,10 +81,32 @@ func (c *Client) PlaybackDetails(ctx context.Context, id string) (Item, error) {
 		return item, err
 	}
 	requireStyledSubtitleBurnIn(item.MediaStreams)
-	for _, source := range item.MediaSources {
+	for i := range item.MediaSources {
+		source := &item.MediaSources[i]
 		requireStyledSubtitleBurnIn(source.MediaStreams)
+		// Local versions are separate Jellyfin items. Source IDs for other
+		// kinds of media may be opaque and are used only as stream parameters.
+		if len(source.ID) == 32 {
+			if _, err := hex.DecodeString(source.ID); err == nil {
+				source.ItemID = source.ID
+				if strings.EqualFold(source.ID, item.ID) {
+					source.ItemID = item.ID
+				}
+			}
+		}
 	}
 	return item, nil
+}
+
+// PreferredVideoSource keeps Jellyfin on the selected library item's file.
+// Grouped versions can represent different cuts with separate timelines.
+func (c *Client) PreferredVideoSource(item media.Item, _ media.VideoSize) string {
+	for _, source := range item.MediaSources {
+		if strings.EqualFold(item.ID, source.ID) {
+			return source.ID
+		}
+	}
+	return ""
 }
 
 // styledSubtitle identifies formats that lose layout and timing in a SubRip export.

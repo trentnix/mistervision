@@ -65,7 +65,11 @@ func (s *browserSession) startPlayback(startTicks *int64, paused bool) {
 
 func (s *browserSession) startPreviewPlayback(startTicks *int64) {
 	item := *s.model.Current().Detail
-	s.startItemPlayback(playback.Request{Item: item, StartTicks: startTicks, InitialTracks: s.previewTracks().initial()}, false)
+	preview := s.previewTracks()
+	if preview.tracks.RunTimeTicks > 0 {
+		item.RunTimeTicks = preview.tracks.RunTimeTicks
+	}
+	s.startItemPlayback(playback.Request{Item: item, StartTicks: startTicks, InitialTracks: preview.initial(), VideoSourceID: preview.tracks.SourceID}, false)
 }
 
 func (s *browserSession) startItemPlayback(request playback.Request, paused bool) {
