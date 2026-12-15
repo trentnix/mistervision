@@ -23,24 +23,25 @@ const (
 
 // Playback failures and nonfatal reporting warnings.
 const (
-	titleUnsupportedDisplay    = "Unsupported display mode"
-	messageUnsupportedDisplay  = "Video playback does not support this %dx%d framebuffer. Use a supported CRT display mode. See the display setup guide."
-	titlePlaybackNotStarted    = "Playback didn't start"
-	titlePlaybackInterrupted   = "Playback interrupted"
-	titleProgressFailed        = "Progress update failed"
-	messagePlayerUnavailable   = "The media player is unavailable. Check the player configuration or reinstall the application and matching player."
-	messageTrackUnavailable    = "The selected audio or subtitle track is no longer available. Reopen the item and choose another track."
-	messageStartupTimeout      = "The stream did not start in time. Try playing it again. If this keeps happening, check your media server."
-	messagePlayerNotStarted    = "The player could not start this stream. Try again. If it keeps failing, check playback on your media server."
-	messagePlaybackInterrupted = "The player stopped unexpectedly. Try playing this item again."
-	messageProgressFailed      = "Could not update your playback progress. Your resume position may be out of date."
-	messagePictureFailed       = "Could not change the picture. Try again."
-	messageSubtitleFailed      = "Could not load these subtitles. Try again or choose another track."
-	messageControlFailed       = "The player could not apply that control. Try again."
-	messageWaitForPlayback     = "Wait for playback before changing options"
-	messageWaitForSubtitles    = "Wait for subtitles before changing options"
-	messagePlayerBusy          = "Player is busy. Try again."
-	messageUnsupportedPlayback = "Playback for this item type is not available yet."
+	titleUnsupportedDisplay       = "Unsupported display mode"
+	messageUnsupportedDisplay     = "Video playback does not support this %dx%d framebuffer. Use a supported CRT display mode. See the display setup guide."
+	titlePlaybackNotStarted       = "Playback didn't start"
+	titlePlaybackInterrupted      = "Playback interrupted"
+	titleProgressFailed           = "Progress update failed"
+	messagePlayerUnavailable      = "The media player is unavailable. Check the player configuration or reinstall the application and matching player."
+	messageTrackUnavailable       = "The selected audio or subtitle track is no longer available. Reopen the item and choose another track."
+	messageVideoSourceUnavailable = "This version is no longer available. Reopen the item to refresh its versions."
+	messageStartupTimeout         = "The stream did not start in time. Try playing it again. If this keeps happening, check your media server."
+	messagePlayerNotStarted       = "The player could not start this stream. Try again. If it keeps failing, check playback on your media server."
+	messagePlaybackInterrupted    = "The player stopped unexpectedly. Try playing this item again."
+	messageProgressFailed         = "Could not update your playback progress. Your resume position may be out of date."
+	messagePictureFailed          = "Could not change the picture. Try again."
+	messageSubtitleFailed         = "Could not load these subtitles. Try again or choose another track."
+	messageControlFailed          = "The player could not apply that control. Try again."
+	messageWaitForPlayback        = "Wait for playback before changing options"
+	messageWaitForSubtitles       = "Wait for subtitles before changing options"
+	messagePlayerBusy             = "Player is busy. Try again."
+	messageUnsupportedPlayback    = "Playback for this item type is not available yet."
 )
 
 // Browsing, selection, and queue failures.
@@ -97,6 +98,8 @@ const (
 	messagePreviewTracksUnavailable = "Could not load tracks. Go back and try again."
 	messagePreviewNoTrackChoices    = "This video has no alternate tracks."
 	messagePreviewTrackChoice       = "Choices apply when playback starts."
+	messageLoadingPreviewVersion    = "Loading version..."
+	messagePreviewVersionFailed     = "Could not load this version."
 )
 
 // Media options and explicit watched-state changes.

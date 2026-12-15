@@ -102,7 +102,13 @@ func drawTrackRows(c *ui.Canvas, x, top, width, bottom int, menu *TrackMenu) {
 		if row.Active {
 			c.Text(labelX, y+5, selectedLabel, 0xffffff, labelRight)
 		}
-		c.Text(x+12, y+5, row.Label, 0xffffff, labelX-18)
+		right := labelX - 18
+		if row.Detail != "" {
+			detailX := right - c.MeasureText(row.Detail, 1)
+			c.Text(detailX, y+5, row.Detail, 0xffffff, right)
+			right = detailX - 12
+		}
+		c.Text(x+12, y+5, row.Label, 0xffffff, right)
 	}
 	if start > 0 {
 		c.BitmapText(x+width-16, top+6, "^", titleColor, x+width)

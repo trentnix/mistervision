@@ -36,6 +36,7 @@ func (s *browserSession) draw() error {
 	preview := s.previewTracks()
 	scene.PreviewTracks = preview.presentation()
 	scene.PreviewTrackSummary = preview.summary
+	scene.PreviewDurationTicks = preview.tracks.RunTimeTicks
 	v := s.model.Current()
 	if next := s.model.nextLibraryView(); next != "" {
 		scene.LibraryViewRoot = true

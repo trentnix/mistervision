@@ -10,6 +10,7 @@ type TrackSummary struct {
 type TrackRow struct {
 	Index  int
 	Label  string
+	Detail string // Optional right-aligned text, such as a version's bitrate.
 	Active bool
 }
 

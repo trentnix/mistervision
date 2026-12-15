@@ -54,7 +54,7 @@ func TestPreviewTracksStayWithOneLocalPreview(t *testing.T) {
 			if got := s.previewTrackShortcut(); got != tc.action {
 				t.Fatalf("preview shortcut = %q, want %q", got, tc.action)
 			}
-			tracks, err := playback.ResolvePreviewTracks(previewCatalog{item: item}, nil, item)
+			tracks, _, err := playback.ResolvePreviewOptions(previewCatalog{item: item}, playback.Config{}, item)
 			if err != nil {
 				t.Fatalf("could not resolve track choices: %v", err)
 			}
@@ -243,7 +243,7 @@ func TestPreviewTracksOpenWhileLoadingAndWithDefaultAudioOnly(t *testing.T) {
 	s.loadSelection()
 	generation := s.selection.generation
 	if !s.dispatchKey(control.Options) {
-		t.Fatal("Audio & Subtitles did not open while metadata was loading")
+		t.Fatal("Playback Options did not open while metadata was loading")
 	}
 	if menu := s.preview.presentation(); menu == nil || menu.Message != messageLoadingPreviewTracks {
 		t.Fatalf("unexpected picker while metadata was loading: %+v", menu)
@@ -268,6 +268,6 @@ func TestPreviewTracksOpenWhileLoadingAndWithDefaultAudioOnly(t *testing.T) {
 		t.Fatal("Back did not return to the same preview")
 	}
 	if !s.dispatchKey(control.Options) || !s.preview.visible {
-		t.Fatal("Audio & Subtitles could not reopen with no alternate tracks")
+		t.Fatal("Playback Options could not reopen with no alternate tracks")
 	}
 }

@@ -41,9 +41,6 @@ func preparePlayback(ctx context.Context, c media.Playback, config Config, reque
 	}
 	if request.StartTicks != nil && !liveTV && item.Type != "Audio" {
 		start = max(int64(0), *request.StartTicks)
-		if item.RunTimeTicks > 0 {
-			start = min(start, max(int64(0), item.RunTimeTicks-10000000))
-		}
 	}
 	var stream media.PreparedStream
 	if item.Type == "Audio" {
@@ -54,12 +51,16 @@ func preparePlayback(ctx context.Context, c media.Playback, config Config, reque
 	}
 	var tracks VideoTracks
 	if !liveTV && item.Type != "Audio" {
+		choices.sourceID = selectVideoSource(c, item, config.RecordedVideoSize, request.VideoSourceID)
 		tracks, err = videoTracks(item, choices)
 		if err != nil {
 			return nil, err
 		}
-		// Decoder geometry must describe the same source as the transcode request.
-		item.MediaStreams = tracks.Streams
+		// The decoder and timeline must describe the requested source.
+		item.MediaStreams, item.RunTimeTicks = tracks.Streams, tracks.RunTimeTicks
+		if item.RunTimeTicks > 0 && (request.StartTicks != nil || start >= item.RunTimeTicks) {
+			start = min(start, max(int64(0), item.RunTimeTicks-10000000))
+		}
 		burn := -1
 		if sub, ok := tracks.Stream("Subtitle", tracks.Selection.SubtitleIndex); ok && (!sub.ClientSubtitle() || !tracks.ClientSubtitles) {
 			burn = sub.Index

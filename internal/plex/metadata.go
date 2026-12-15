@@ -3,6 +3,7 @@ package plex
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -108,12 +109,15 @@ type version struct {
 	ID            identifier `json:"id"`
 	Width, Height int
 	AspectRatio   float64 `json:"aspectRatio"`
+	Duration      int64   `json:"duration"`
+	Bitrate       int64   `json:"bitrate"`
 	Part          []part  `json:"Part"`
 }
 type part struct {
-	ID      identifier `json:"id"`
-	Key     string     `json:"key"`
-	Streams []stream   `json:"Stream"`
+	ID       identifier `json:"id"`
+	Key      string     `json:"key"`
+	Duration int64      `json:"duration"`
+	Streams  []stream   `json:"Stream"`
 }
 type stream struct {
 	ID                     int `json:"id"`
@@ -211,11 +215,21 @@ func (m metadata) item() media.Item {
 	}
 	for i, v := range m.Media {
 		// Multi-file movies need an explicit handoff policy before exposure.
-		if len(v.Part) != 1 {
+		if len(v.Part) != 1 || !validID(string(v.Part[0].ID)) {
 			continue
 		}
 		p := v.Part[0]
-		source := media.MediaSource{ID: fmt.Sprintf("%d:%s", i, p.ID)}
+		source := media.MediaSource{
+			ID: fmt.Sprintf("%d:%s", i, p.ID), VideoSize: media.VideoSize{Width: v.Width, Height: v.Height},
+			BitRate: bitrateBitsPerSecond(v.Bitrate),
+		}
+		duration := p.Duration
+		if duration <= 0 {
+			duration = v.Duration
+		}
+		if duration > 0 && duration <= math.MaxInt64/10000 {
+			source.RunTimeTicks = duration * 10000
+		}
 		for _, s := range p.Streams {
 			kind := map[int]string{1: "Video", 2: "Audio", 3: "Subtitle"}[s.Type]
 			if kind == "" {
@@ -223,16 +237,19 @@ func (m metadata) item() media.Item {
 			}
 			track := media.MediaStream{Type: kind, Index: s.ID, Codec: s.Codec, Language: s.Language, Title: s.Title, DisplayTitle: s.DisplayTitle, IsDefault: s.Default || s.Selected, IsForced: s.Forced, IsExternal: s.Key != "", Width: s.Width, Height: s.Height}
 			track.RealFrameRate, _ = s.FrameRate.Float64()
-			if s.Bitrate > 0 && s.Bitrate <= 10000000 {
-				track.BitRate = s.Bitrate * 1000
-			}
+			track.BitRate = bitrateBitsPerSecond(s.Bitrate)
 			// Plex exports sidecar text, but embedded subtitles require server
 			// rendering. Preserve the codec and advertise that delivery constraint.
 			track.RequiresBurnIn = kind == "Subtitle" && s.Key == ""
 			if kind == "Video" {
-				if track.Width == 0 {
+				if track.Width <= 0 {
 					track.Width = v.Width
+				}
+				if track.Height <= 0 {
 					track.Height = v.Height
+				}
+				if source.VideoSize.Width <= 0 || source.VideoSize.Height <= 0 {
+					source.VideoSize = media.VideoSize{Width: track.Width, Height: track.Height}
 				}
 				if v.AspectRatio > 0 {
 					track.AspectRatio = strconv.FormatFloat(v.AspectRatio, 'f', -1, 64)
@@ -246,6 +263,14 @@ func (m metadata) item() media.Item {
 		item.MediaStreams = item.MediaSources[0].MediaStreams
 	}
 	return item
+}
+
+// bitrateBitsPerSecond normalizes Plex's kilobits per second.
+func bitrateBitsPerSecond(kbps int64) int64 {
+	if kbps <= 0 || kbps > 10000000 {
+		return 0
+	}
+	return kbps * 1000
 }
 
 func validID(id string) bool {

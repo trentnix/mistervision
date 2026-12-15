@@ -41,9 +41,11 @@ type authResult struct {
 func (r authResult) apply(s *browserSession) bool { return s.handleAuth(r) }
 
 type selectionResult struct {
-	generation int
-	update     selectionUpdate
-	tracks     *playback.VideoTracks
+	generation      int
+	update          selectionUpdate
+	tracks          *playback.VideoTracks
+	versions        []playback.PreviewVersion
+	versionSourceID string
 }
 
 func (r selectionResult) apply(s *browserSession) bool { return s.handleSelection(r) }

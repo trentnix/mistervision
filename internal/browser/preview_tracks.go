@@ -29,10 +29,13 @@ type previewTrackPicker struct {
 	message          string
 	showSubtitlesOff bool
 	summary          rendering.TrackSummary
+	versions         []playback.PreviewVersion
+	explicitVersion  bool
+	pendingVersion   string
 }
 
 type previewTrackTab struct {
-	kind     int // Matches the playback menu's subtitle and audio tabs.
+	kind     int // Subtitle and audio match the in-playback tabs.
 	rows     []rendering.TrackRow
 	selected int
 }
@@ -87,10 +90,19 @@ func (s *browserSession) openPreviewTracks() {
 
 // setTracks serves both the confirmation and picker from the same detail load.
 // Preserve draft selections if artwork or metadata refreshes on the same view.
-func (p *previewTrackPicker) setTracks(tracks playback.VideoTracks) {
-	if p.choice != p.tracks.Selection {
+func (p *previewTrackPicker) setTracks(tracks playback.VideoTracks, versions ...playback.PreviewVersion) {
+	if p.explicitVersion || p.choice != p.tracks.Selection {
 		return
 	}
+	kind := 0
+	if len(p.tabs) > 0 {
+		kind = p.tabs[p.tab].kind
+	}
+	p.versions = versions
+	p.setSelection(tracks, kind)
+}
+
+func (p *previewTrackPicker) setSelection(tracks playback.VideoTracks, tabKind int) {
 	subtitles, audio := tracks.HasChoices()
 	p.tracks, p.choice = tracks, tracks.Selection
 	p.tabs, p.titles = nil, nil
@@ -100,8 +112,17 @@ func (p *previewTrackPicker) setTracks(tracks playback.VideoTracks) {
 	if audio {
 		p.addTab(1, "Audio")
 	}
+	if len(p.versions) > 0 {
+		p.addVersionTab()
+	}
 	p.message = messagePreviewTrackChoice
-	p.tab = max(0, min(p.tab, len(p.tabs)-1))
+	p.tab = 0
+	for i, tab := range p.tabs {
+		if tab.kind == tabKind {
+			p.tab = i
+			break
+		}
+	}
 	if len(p.tabs) == 0 {
 		p.message = messagePreviewNoTrackChoices
 	}
@@ -160,6 +181,9 @@ func (p *previewTrackPicker) key(key control.Action) bool {
 func (p *previewTrackPicker) presentation() *rendering.TrackMenu {
 	if !p.visible {
 		return nil
+	}
+	if p.pendingVersion != "" {
+		return &rendering.TrackMenu{Tabs: []string{previewVersionTitle}, Message: messageLoadingPreviewVersion}
 	}
 	if len(p.tabs) == 0 {
 		return &rendering.TrackMenu{Tabs: []string{rendering.PreviewTracksLabel}, Message: p.message}

@@ -22,6 +22,7 @@ type TrackOptions struct {
 type VideoTracks struct {
 	TrackOptions
 	SourceID        string
+	RunTimeTicks    int64 // Selected file duration, with item duration as a fallback.
 	Streams         []media.MediaStream
 	ClientSubtitles bool
 	LiveAudio       bool // Server supports selecting another live audio track.
@@ -41,14 +42,37 @@ func (t VideoTracks) Stream(kind string, index int) (media.MediaStream, bool) {
 // VideoTrackMetadata selects the source and streams shared by preview and
 // playback. It borrows the server's immutable item metadata.
 func VideoTrackMetadata(item media.Item) VideoTracks {
-	t := VideoTracks{SourceID: item.ID, Streams: item.MediaStreams, TrackOptions: TrackOptions{Selection: media.TrackSelection{AudioIndex: -1, SubtitleIndex: -1}}}
-	if len(item.MediaSources) > 0 {
-		t.SourceID = item.MediaSources[0].ID
-		if len(item.MediaSources[0].MediaStreams) > 0 {
-			t.Streams = item.MediaSources[0].MediaStreams
-		}
-	}
+	t, _ := videoTrackMetadata(item, "")
 	return t
+}
+
+// videoTrackMetadata uses item-level streams as a fallback for the first
+// source when it belongs to the same item or has no separate item ID.
+func videoTrackMetadata(item media.Item, sourceID string) (VideoTracks, error) {
+	t := VideoTracks{
+		SourceID: item.ID, RunTimeTicks: item.RunTimeTicks, Streams: item.MediaStreams,
+		TrackOptions: TrackOptions{Selection: media.TrackSelection{AudioIndex: -1, SubtitleIndex: -1}},
+	}
+	if len(item.MediaSources) > 0 {
+		for i, source := range item.MediaSources {
+			if sourceID != "" && source.ID != sourceID {
+				continue
+			}
+			t.SourceID = source.ID
+			if i != 0 || len(source.MediaStreams) > 0 || source.ItemID != "" && source.ItemID != item.ID {
+				t.Streams = source.MediaStreams
+			}
+			if source.RunTimeTicks > 0 {
+				t.RunTimeTicks = source.RunTimeTicks
+			}
+			return t, nil
+		}
+		return t, ErrVideoSourceUnavailable
+	}
+	if sourceID != "" && sourceID != item.ID {
+		return t, ErrVideoSourceUnavailable
+	}
+	return t, nil
 }
 
 // HasChoices reports which tabs offer a meaningful pre-playback choice.
@@ -66,15 +90,18 @@ func (t VideoTracks) HasChoices() (subtitles, audio bool) {
 }
 
 func videoTracks(item media.Item, choices trackPreparation) (VideoTracks, error) {
-	t := VideoTrackMetadata(item)
+	t, err := videoTrackMetadata(item, choices.sourceID)
+	if err != nil {
+		return t, err
+	}
 	t.ClientSubtitles = choices.clientSubtitles
 	if len(t.Streams) > 256 {
 		return t, errors.New("too many media streams")
 	}
-	if choices.saved != nil {
-		t.TrackOptions = choices.saved.restore(t)
-	} else if choices.explicit != nil {
+	if choices.explicit != nil {
 		t.TrackOptions = *choices.explicit
+	} else if choices.saved != nil {
+		t.TrackOptions = choices.preferences.restoreSource(choices.preferenceKey, choices.saved, t)
 	}
 	if choices.explicit == nil {
 		if err := t.applyInitial(choices.initial); err != nil {

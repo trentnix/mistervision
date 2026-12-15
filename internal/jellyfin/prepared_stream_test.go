@@ -181,11 +181,15 @@ func TestRequestStreamReusesConnectionsAndRestrictsHeaders(t *testing.T) {
 
 func TestSourceMetadataRetainsFrameRateAndBitrate(t *testing.T) {
 	var item media.Item
-	err := json.Unmarshal([]byte(`{"MediaSources":[{"Id":"source","MediaStreams":[{"Type":"Video","Codec":"hevc","Width":3840,"Height":2160,"RealFrameRate":23.976,"AverageFrameRate":23.976,"BitRate":40000000}]}]}`), &item)
+	err := json.Unmarshal([]byte(`{"MediaSources":[{"Id":"source","Bitrate":42000000,"MediaStreams":[{"Type":"Video","Codec":"hevc","Width":3840,"Height":2160,"RealFrameRate":23.976,"AverageFrameRate":23.976,"BitRate":40000000}]}]}`), &item)
 	if err != nil {
 		t.Fatal(err)
 	}
-	video := item.MediaSources[0].MediaStreams[0]
+	source := item.MediaSources[0]
+	if source.BitRate != 42000000 {
+		t.Fatalf("source bitrate = %d, want 42000000", source.BitRate)
+	}
+	video := source.MediaStreams[0]
 	if video.RealFrameRate != 23.976 || video.BitRate != 40000000 || video.Width != 3840 {
 		t.Fatalf("lost source metadata: %+v", video)
 	}

@@ -15,6 +15,9 @@ type Request struct {
 	// InitialTracks applies only to a new local start. Schedule replacements
 	// with Tracks so seeks use the running player's confirmed choices.
 	InitialTracks *InitialTracks
+	// VideoSourceID keeps the preview or active decoder's source for a provider
+	// that ranks versions. Empty lets the provider choose from fresh metadata.
+	VideoSourceID string
 	// StartTicks overrides the saved position in 100-nanosecond ticks. Nil
 	// resumes normally. A pointer to zero restarts. Audio and Live TV ignore it.
 	StartTicks *int64
