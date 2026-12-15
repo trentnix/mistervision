@@ -31,9 +31,8 @@ ENV PREFIX=/build/sysroot
 
 WORKDIR /build
 
-# The source bundle supplies MPlayer-source.tar.xz for rebuilding without an
-# upstream download. The build script is always copied, even without an archive.
-COPY build-mplayer.sh MPlayer-source.tar.x[z] /build/
+# The release source bundle supplies both archives for rebuilding offline.
+COPY build-mplayer.sh MPlayer-source.tar.x[z] FFmpeg-source.tar.x[z] /build/
 COPY vo_fbdev.c /build/vo_fbdev.c
 COPY vo_fbdev_go.patch /build/vo_fbdev_go.patch
 COPY vo_fbdev_interlaced.patch /build/vo_fbdev_interlaced.patch
@@ -47,13 +46,4 @@ COPY mplayer_captions.patch /build/mplayer_captions.patch
 COPY mistervision_captions.h /build/mistervision_captions.h
 COPY vf_mistervision.c /build/vf_mistervision.c
 COPY font8x8.h /build/font8x8.h
-# Apply playback timing changes only in this private Go player build.
-RUN patch -p2 < /build/vo_fbdev_go.patch \
-    && patch -p2 < /build/vo_fbdev_interlaced.patch \
-    && sed -i '/^cd MPlayer-/a patch -p1 < /build/mplayer_go.patch\npatch -p1 < /build/mplayer_overlay_refresh.patch' /build/build-mplayer.sh \
-    && sed -i '/^cd MPlayer-/a cp /build/vf_mistervision.c libmpcodecs/\npatch -p1 < /build/mplayer_picture.patch' /build/build-mplayer.sh \
-    && sed -i '/^cd MPlayer-/a cp /build/mistervision_captions.h libmpcodecs/\npatch -p1 < /build/mplayer_captions.patch' /build/build-mplayer.sh \
-    && sed -i '/^make -j/i patch -p1 < /build/mplayer_audio_gapless.patch\npatch -p1 < /build/mplayer_music_output.patch\npatch -p1 < /build/swscale_arm_return.patch' /build/build-mplayer.sh \
-    && chmod +x /build/build-mplayer.sh
-
-CMD ["/build/build-mplayer.sh"]
+CMD ["bash", "/build/build-mplayer.sh"]

@@ -109,11 +109,15 @@ def verify(directory, version, revision, repo=ROOT):
         expected = tar_contents(archive)
     with tarfile.open(directory / f'mistervision-{version}-source.tar.gz', 'r:gz') as archive:
         actual = tar_contents(archive)
-    upstream = actual.pop(prefix + 'docker/MPlayer-source.tar.xz', None)
     recipe = subprocess.check_output(['git', 'show', f'{revision}:docker/build-mplayer.sh'], cwd=repo).decode()
-    match = re.search(r'^MPLAYER_SHA256=([0-9a-f]{64})$', recipe, re.M)
-    require(match is not None and upstream is not None and upstream[0] == tarfile.REGTYPE
-            and upstream[3] == match[1], 'upstream player source checksum mismatch')
+    for project in ('MPlayer', 'FFmpeg'):
+        # Older MPlayer release archives already contain the FFmpeg source.
+        if project == 'FFmpeg' and not re.search(r'^FFMPEG_VER=', recipe, re.M):
+            continue
+        upstream = actual.pop(prefix + f'docker/{project}-source.tar.xz', None)
+        match = re.search(rf'^{project.upper()}_SHA256=([0-9a-f]{{64}})$', recipe, re.M)
+        require(match is not None and upstream is not None and upstream[0] == tarfile.REGTYPE
+                and upstream[3] == match[1], f'{project} source checksum mismatch')
     core_source = actual.pop(prefix + 'third_party/Menu_MiSTer-source.tar.gz', None)
     require(core_source is not None and core_source[0] == tarfile.REGTYPE
             and core_source[3] == manifest['files']['Menu_MiSTer-source.tar.gz']['sha256'], 'interlaced source checksum mismatch')
