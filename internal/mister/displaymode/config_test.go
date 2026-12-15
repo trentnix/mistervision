@@ -198,7 +198,7 @@ func TestBundledInterlacedCoreMatchesRuntime(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "InterlacedMenu.rbf"), sample, 0600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := prepareCore(dir)
+		_, err := prepareCore(dir, false)
 		if err == nil || !strings.Contains(err.Error(), "interlaced core") {
 			t.Fatalf("invalid core reached hardware setup: %v", err)
 		}

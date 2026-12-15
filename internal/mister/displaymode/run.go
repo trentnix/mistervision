@@ -46,7 +46,7 @@ func Run(ctx context.Context, directory string, args []string, log *diagnostics.
 	if err != nil || strings.TrimSpace(string(active)) != "MENU" {
 		return errors.New("start interlaced playback from the normal MiSTer menu")
 	}
-	mgl, err := prepareCore(directory)
+	mgl, err := prepareCore(directory, false)
 	if err != nil {
 		return err
 	}

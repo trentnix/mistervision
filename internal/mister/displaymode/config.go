@@ -103,7 +103,7 @@ func CoreConfig(data []byte) ([]byte, error) {
 
 // prepareCore verifies the bitstream, preserves existing INI settings, and
 // writes the launch descriptor. The returned path is ready for Main to load.
-func prepareCore(directory string) (string, error) {
+func prepareCore(directory string, consoleMode bool) (string, error) {
 	const root = "/media/fat"
 	core := filepath.Join(directory, "InterlacedMenu.rbf")
 	info, statErr := os.Stat(core)
@@ -120,7 +120,7 @@ func prepareCore(directory string) (string, error) {
 	if fmt.Sprintf("%x", sha256.Sum256(bitstream)) != coreSHA256 {
 		return "", fmt.Errorf("interlaced core checksum does not match %s", coreVersion)
 	}
-	ini, err := ActiveINIPath()
+	ini, err := activeINIPath(consoleMode)
 	if err != nil {
 		return "", err
 	}

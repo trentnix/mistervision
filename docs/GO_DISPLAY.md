@@ -15,11 +15,17 @@ Install the application package and set `display.interlaced` to `false`. This ke
 
 HDMI scaling and automatic aspect handling are available starting with v1.5.0.
 
+## INI profiles
+
+Select the profile in MiSTer's **Config** menu before launching MiSTerVision. Main and the three root alternate slots work as before. With a Main_MiSTer build that supports [the INI folder](https://github.com/MiSTer-devel/Main_MiSTer/pull/1426), MiSTerVision can also use profiles in `/media/fat/INI/` from the standard MiSTer menu when MiSTer uses the SD card as its root storage. Reload Menu after adding, moving, or renaming profiles so MiSTer refreshes its cached file list.
+
+If you launch from a replacement MiSTer host, select Main or a root alternate profile. A replacement host can interpret the shared profile number differently.
+
 ## ConsoleMode
 
 When ConsoleMode is running, MiSTerVision temporarily uses the original MiSTer host and a standard framebuffer core. Exit returns to ConsoleMode. The Scripts launcher uses a separate process session so closing ConsoleMode’s terminal does not terminate the application. Launcher errors are recorded in `/tmp/mistervision-consolemode.log`. The handoff releases the terminal-switch lock left by ConsoleMode and waits for framebuffer activation before starting the application. HDMI uses the same framebuffer limits as a normal launch. Interlaced output uses the bundled core.
 
-The handoff uses the active MiSTer INI profile. MiSTerVision reads the host’s selection without changing it and resolves Main or one of the three alternate profiles. If the selection cannot be read or resolved safely, startup stops before changing the display. Reload Menu after adding or renaming alternate INI files, because the host caches their names.
+Choose Main or a root alternate profile before launching from ConsoleMode. The handoff switches between two MiSTer executables, which can support different INI layouts. If the selection cannot be resolved safely, startup stops before changing the display.
 
 The active profile’s standard `[Menu]` settings must already support the intended output. A working native ConsoleMode CRT picture does not establish that the Linux framebuffer can reach the CRT. For progressive analog output, use the scaler with CRT-compatible timing or the native framebuffer route (`fb_terminal=2`, `vga_scaler=0`, `direct_video=0`, and `forced_scandoubler=0`) on a compatible Main and Menu core. MiSTerVision does not infer safe analog timing from an HDMI resolution or replace the user's connector settings.
 
@@ -195,7 +201,7 @@ This path still needs direct S-Video/composite hardware validation. Test from a 
 
 ## Configuration changes and recovery
 
-The application writes `Interlaced.mgl` beside `settings.json` and a marked `[MiSTerVisionInterlaced]` section in the active MiSTer INI profile. Before its first change, it saves `<profile filename>.before-interlaced` beside `settings.json`. Backups are fully written and synced before their final names are published. Existing backups are preserved.
+The application writes `Interlaced.mgl` beside `settings.json` and a marked `[MiSTerVisionInterlaced]` section in the active MiSTer INI profile. Before its first change, it saves `<profile filename>.before-interlaced` beside `settings.json`. Backups for folder profiles use the prefix `INI-`, for example `INI-CRT.ini.before-interlaced`. Backups are fully written and synced before their final names are published. Existing backups are preserved.
 
 Existing sections remain intact. An unmarked section with the same name causes an error instead of being overwritten. Disabling interlacing leaves the isolated section available for later use.
 

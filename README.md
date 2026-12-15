@@ -51,6 +51,8 @@ MiSTerVision draws through the **Linux framebuffer**, including its menus and vi
 
 HDMI scaling and automatic aspect handling are available starting with v1.5.0.
 
+MiSTerVision uses the [INI profile selected in MiSTer](docs/GO_DISPLAY.md#ini-profiles). Profiles in the `INI` folder require a compatible standard Main_MiSTer build and SD card storage. If you launch from ConsoleMode or a replacement MiSTer host, select Main or a root alternate profile.
+
 MiSTer video setups vary widely. I appreciate feedback on what works and what needs adjustment. When reporting a display issue, include your MiSTer hardware, display, cable or adapter, and relevant video settings.
 
 If startup returns immediately to the menu, attach `/media/fat/mistervision/startup-error.log` to your report. The launcher saves this log automatically. See [startup logs](docs/GO_DIAGNOSTICS.md#automatic-launcher-log) for hangs, missing logs, and privacy guidance.
