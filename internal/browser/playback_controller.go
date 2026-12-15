@@ -160,9 +160,15 @@ func (c *PlaybackController) stopByUser() {
 	}
 }
 
-// StopForTrackChange leaves queue selection and navigation with the browser.
+// StopForTrackChange cancels any seek before the browser advances a playlist.
+// A retargeted seek can be between decoders, with no end event left to wait for.
 func (c *PlaybackController) StopForTrackChange() {
+	c.clearSeek()
+	c.cancelPendingSeek()
 	c.active.stop()
+	if c.active.id == 0 {
+		c.finishVideo()
+	}
 }
 
 // Refresh requests a redraw of paused video after its overlay changes.

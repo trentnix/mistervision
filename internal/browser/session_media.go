@@ -21,6 +21,16 @@ type mediaNavigation struct {
 	queued     *mediaSelection
 }
 
+// reset invalidates delayed lookups and discards any selected successor.
+func (m *mediaNavigation) reset() {
+	m.cancel()
+	m.generation++
+	m.pending = false
+	m.queued = nil
+	m.nextTrack = 0
+	m.paused = false
+}
+
 // mediaSelection holds a resolved item while the current decoder stops.
 type mediaSelection struct {
 	parent View
@@ -132,13 +142,12 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		}
 		return false
 	}
-	// Progress reporting is independent of decoder completion. Normalize it
-	// once before the controller and either queue decide how to advance.
 	completionErr := event.Err
 	if event.Kind == PlaybackEnded && errors.Is(event.Err, playback.ErrProgress) {
 		event.Err = nil
 	}
 	progressSeen, subtitleLoading := s.controller.state.ProgressSeen, s.controller.subtitleLoading
+	wasRunning := s.controller.running
 	ended := s.controller.Handle(event, time.Now())
 	// Decoder feedback and server reports precede application on the UI loop.
 	// Record accepted transitions so diagnostics distinguish preparation from
@@ -154,12 +163,18 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 	if s.controller.notice != "" {
 		s.model.Notice = s.controller.notice
 	}
-	if !s.controller.running {
-		s.output.Clear()
-	}
-	if !ended {
+	if !wasRunning || s.controller.running {
 		return false
 	}
+	// A failed replacement can stop playback after the original decoder
+	// has gone. Release the view without treating the failure as EOF.
+	return s.finishPlayback(completionErr, ended && !s.controller.stoppedByUser && event.Err == nil)
+}
+
+// finishPlayback releases the item's UI and advances or restores navigation.
+// A reporting failure can show a warning and still allow normal advancement.
+func (s *browserSession) finishPlayback(completionErr error, advance bool) bool {
+	s.output.Clear()
 	s.segments.close()
 	s.chapters.reset()
 	if !(s.playbackQueue.active && s.options.playbackMenu()) || completionErr != nil || s.controller.stoppedByUser {
@@ -172,13 +187,11 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 	if s.controller.item.Type != "Audio" && !media.IsLive(s.controller.item) {
 		s.refreshHome()
 	}
-	if s.showPostPlay(event) {
+	if s.showPostPlay(advance) || s.queueEnded(advance) {
 		return true
 	}
-	if s.queueEnded(event) {
-		return true
-	}
-	if (s.model.MusicQueueActive() || s.playlistPlayback()) && !s.controller.stoppedByUser && event.Err == nil && s.media.queued != nil {
+	advance = advance && (s.model.MusicQueueActive() || s.playlistPlayback())
+	if advance && s.media.queued != nil {
 		queued := s.media.queued
 		s.media.queued = nil
 		if !s.model.SelectAdjacent(queued.parent, queued.item) {
@@ -188,18 +201,14 @@ func (s *browserSession) handlePlayback(event PlaybackEvent) bool {
 		s.loadSelection()
 		zero := int64(0)
 		s.startPlayback(&zero, s.media.paused)
-	} else if (s.model.MusicQueueActive() || s.playlistPlayback()) && !s.controller.stoppedByUser && event.Err == nil {
+	} else if advance {
 		direction := s.media.nextTrack
 		if direction == 0 {
 			direction = 1
 		}
 		s.navigateMedia(direction)
 	} else {
-		s.media.cancel()
-		s.media.generation++
-		s.media.pending = false
-		s.media.queued = nil
-		s.media.nextTrack = 0
+		s.media.reset()
 		wasAudio := s.model.MusicQueueActive()
 		s.model.EndMusicQueue()
 		if ((wasAudio || s.playlistPlayback()) && s.controller.stoppedByUser) || (s.model.Current().Detail != nil && media.IsLive(*s.model.Current().Detail)) {
@@ -223,6 +232,9 @@ func (s *browserSession) handleNeighbor(r neighborResult) bool {
 		if r.item != nil && r.err == nil {
 			s.media.queued = &mediaSelection{parent: r.parent, item: *r.item}
 			s.controller.StopForTrackChange()
+			if !s.controller.running {
+				return s.finishPlayback(nil, true)
+			}
 		}
 		if r.err != nil {
 			s.model.Notice = neighborFailure(direction, "track")

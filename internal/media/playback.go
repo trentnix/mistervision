@@ -24,6 +24,9 @@ type PlayState struct {
 	CanSeek, Failed                       *bool
 	PositionTicks                         int64
 	IsPaused, Audio                       bool
+	// Unstarted marks a stop before the decoder reported a position.
+	// The requested offset must not become a resume point.
+	Unstarted bool
 }
 
 // IsLive recognizes the supported channel types.

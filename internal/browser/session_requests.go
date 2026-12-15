@@ -12,9 +12,10 @@ import (
 	"mistervision/internal/rendering"
 )
 
-// requestState owns the current listing request.
+// requestState keeps the original page window so a remote queue can resume it.
 type requestState struct {
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
+	current Request
 }
 
 // send delivers worker results unless that request has been canceled.
@@ -73,6 +74,7 @@ func (s *browserSession) load(req *Request) {
 	s.requests.cancel()
 	work, stop := context.WithCancel(s.ctx)
 	s.requests.cancel = stop
+	s.requests.current = *req
 	client, generation := s.client, s.connection.generation
 	view := s.model.Current()
 	lineup, revalidating := view.channelLineup, view.revalidating
@@ -286,6 +288,9 @@ func (s *browserSession) handlePage(r pageResult) bool {
 		return false
 	}
 	if r.err == nil {
+		if r.request.Location.Kind == "views" && s.selection.loader != nil {
+			s.selection.loader.libraries.seedCounts(r.page.Items)
+		}
 		s.rememberMusicView()
 		if r.channelLineup != nil {
 			s.model.Current().channelLineup = r.channelLineup

@@ -33,22 +33,7 @@ func (s *browserSession) handleRemote(cmd remote.Command) bool {
 		if s.options.visible {
 			s.options.close()
 		}
-		s.cancelQueueRequests()
-		s.playbackQueue.switching = false
-		if s.media.pending {
-			s.media.cancel()
-			s.media.generation++
-			s.media.pending = false
-			s.media.queued = nil
-		}
-		if s.controller.running {
-			s.controller.stopByUser()
-		} else if s.playbackQueue.active {
-			s.endQueue()
-		} else if s.playlistPlayback() {
-			s.model.ReturnToParent()
-			s.loadSelection()
-		}
+		s.stopPlayback()
 	case remote.Pause, remote.Resume, remote.TogglePause:
 		paused := cmd.Kind == remote.Pause
 		if cmd.Kind == remote.TogglePause {

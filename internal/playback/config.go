@@ -16,6 +16,9 @@ type Config struct {
 	Diagnostics *diagnostics.Log
 	// Preferences remembers per-video choices. Nil disables persistence.
 	Preferences *Preferences
+	// Reports orders resume writes across overlapping runs in a single browser.
+	// A standalone decoder with synchronous cleanup can leave this nil.
+	Reports *ReportOrder
 	// VideoDecoder and AudioDecoder are immutable settings supplied by application
 	// assembly. Run validates only the decoder for the requested media type.
 	// A missing decoder fails before stream preparation. WithPicture makes the

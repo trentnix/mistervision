@@ -23,6 +23,7 @@ type playbackQueue struct {
 	albumList         bool // The album owns navigation while its decoder continues.
 	// returnDepth restores the browser stack when the queue ends.
 	returnDepth int
+	interrupted *Request // Listing to restart after a remote takeover.
 	// start is consumed once by the next decoder start. Nil starts at zero.
 	start *int64
 }
@@ -112,6 +113,9 @@ func (s *browserSession) openQueueView() {
 	q := &s.playbackQueue
 	if !q.active {
 		q.returnDepth = len(s.model.Stack)
+		if req := s.requests.current; req.Generation == s.model.Generation && (s.model.Current().fetching || s.model.switchingLibraryView()) {
+			q.interrupted = &req
+		}
 		q.active = true
 		s.model.Stack = append(s.model.Stack, View{})
 	}
@@ -123,10 +127,7 @@ func (s *browserSession) startSelectedQueueItem(offset *int64) {
 	s.model.ExitConfirm = false
 	s.requests.cancel()
 	s.model.Generation++
-	s.media.cancel()
-	s.media.generation++
-	s.media.pending = false
-	s.media.queued = nil
+	s.media.reset()
 	s.switchQueueItem()
 }
 
@@ -202,8 +203,8 @@ func (s *browserSession) moveQueue(direction int, natural bool) bool {
 	return true
 }
 
-// queueEnded consumes real item completion, never a seek replacement event.
-func (s *browserSession) queueEnded(event PlaybackEvent) bool {
+// queueEnded handles a stopped item, advancing only on an explicit switch or EOF.
+func (s *browserSession) queueEnded(advance bool) bool {
 	q := &s.playbackQueue
 	if !q.active {
 		return false
@@ -212,27 +213,28 @@ func (s *browserSession) queueEnded(event PlaybackEvent) bool {
 		s.startQueueItem()
 		return true
 	}
-	if !s.controller.stoppedByUser && event.Err == nil && s.moveQueue(1, true) {
+	if advance && s.moveQueue(1, true) {
 		return true
 	}
 	s.endQueue()
 	return true
 }
 
-// stopMusicOrVideoQueue cancels pending catalog and decoder work.
-func (s *browserSession) stopMusicOrVideoQueue() {
+// stopPlayback handles local Back and remote Stop, even between decoders.
+func (s *browserSession) stopPlayback() {
 	s.cancelQueueRequests()
-	if s.media.pending {
-		s.media.cancel()
-		s.media.generation++
-		s.media.pending = false
-		s.media.queued = nil
-	}
+	s.media.reset()
 	s.playbackQueue.switching = false
 	if s.controller.running {
 		s.controller.stopByUser()
-	} else {
+		if !s.controller.running {
+			s.finishPlayback(nil, false)
+		}
+	} else if s.playbackQueue.active {
 		s.endQueue()
+	} else if s.model.MusicQueueActive() || s.playlistPlayback() {
+		s.model.ReturnToParent()
+		s.loadSelection()
 	}
 }
 
@@ -240,17 +242,21 @@ func (s *browserSession) stopMusicOrVideoQueue() {
 func (s *browserSession) endQueue() {
 	q := &s.playbackQueue
 	s.options.close()
-	depth := q.returnDepth
-	q.albumList = false
-	q.active = false
-	q.switching = false
-	q.queue = remote.Queue{}
-	q.items = nil
-	q.localRows = nil
+	depth, interrupted := q.returnDepth, q.interrupted
+	*q = playbackQueue{}
 	s.model.EndMusicQueue()
 	if depth > 0 && depth < len(s.model.Stack) {
 		s.model.Stack = s.model.Stack[:depth]
-		s.resumeMusicList()
+		if interrupted != nil {
+			s.model.Generation++
+			if pending := &s.model.library.pending; pending.generation == interrupted.Generation {
+				pending.generation = s.model.Generation
+			}
+			interrupted.Generation = s.model.Generation
+			s.load(interrupted)
+		} else {
+			s.resumeMusicList()
+		}
 	}
 	s.selection.key = ""
 	s.loadSelection()

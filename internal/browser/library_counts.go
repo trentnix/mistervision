@@ -30,6 +30,17 @@ func (c *libraryCountState) reset() {
 	*c = libraryCountState{generation: c.generation + 1}
 }
 
+// seedCounts gives totals already supplied by discovery the normal cache lifetime.
+// In particular, counting Live TV can require fetching the entire tuner lineup.
+func (c *libraryCache) seedCounts(items []media.Item) {
+	until := time.Now().Add(libraryCacheTTL)
+	for _, item := range items {
+		if item.LibraryCount != nil && item.ID != continueID {
+			c.remember(item.ID, func(v *cachedLibrary) { v.count, v.countUntil = item.LibraryCount, until })
+		}
+	}
+}
+
 // loadLibraryCounts fills free request slots, prioritizing the selected library
 // and visible rows. Cache entries and failed attempts have a one-minute lifetime.
 func (s *browserSession) loadLibraryCounts() {

@@ -141,8 +141,8 @@ func (s *browserSession) dispatchKeyAt(key control.Action, now time.Time) bool {
 		if key == control.Back && music && s.returnToAlbum() {
 			return true
 		}
-		if key == control.Back && s.playbackQueue.active && !s.controller.picker.visible {
-			s.stopMusicOrVideoQueue()
+		if key == control.Back && !s.controller.picker.visible {
+			s.stopPlayback()
 			return true
 		}
 		if s.model.MusicQueueActive() {
@@ -199,16 +199,7 @@ func (s *browserSession) handleMusicKey(key control.Action) bool {
 	now := time.Now()
 	switch key {
 	case control.Back:
-		s.controller.Key(control.Back, now)
-		s.media.cancel()
-		s.media.generation++
-		s.media.pending = false
-		s.media.queued = nil
-		s.media.nextTrack = 0
-		if !s.controller.running {
-			s.model.ReturnToParent()
-			s.loadSelection()
-		}
+		s.stopPlayback()
 	case control.Open, control.ToggleControls, control.SeekBackward, control.SeekForward:
 		s.controller.Key(key, now)
 	case control.TrackPrevious, control.TrackNext:
@@ -223,9 +214,7 @@ func (s *browserSession) handleMusicKey(key control.Action) bool {
 
 func (s *browserSession) handlePendingMediaKey(key control.Action) bool {
 	if key == control.Back {
-		s.media.cancel()
-		s.media.generation++
-		s.media.pending = false
+		s.media.reset()
 		s.model.ReturnToParent()
 		s.model.Notice = ""
 		s.loadSelection()
@@ -262,7 +251,7 @@ func (s *browserSession) handleBrowseKey(key control.Action, now time.Time) bool
 	if s.playbackQueue.albumList {
 		switch key {
 		case control.Back:
-			s.stopMusicOrVideoQueue()
+			s.stopPlayback()
 			if s.playbackQueue.active {
 				s.endQueue()
 			}

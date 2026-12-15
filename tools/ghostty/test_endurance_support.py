@@ -1,9 +1,12 @@
 """Check heartbeat framing and process sampling used by sustained browser tests."""
 
 import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
 
-from tools.ghostty.endurance import resources
+from tools.ghostty import endurance
 from tools.ghostty.fixtures.browser import websocket_frames
 
 
@@ -28,9 +31,44 @@ class EnduranceSupportTests(unittest.TestCase):
                 list(websocket_frames(bytearray(payload)))
 
     def test_resource_sample_records_identity_and_absent_process(self):
-        sample = resources(os.getpid())
+        sample = endurance.resources(os.getpid())
         self.assertEqual(sample['pid'], os.getpid())
         self.assertGreater(sample['rss_kib'], 0)
         self.assertGreater(sample['fds'], 0)
         self.assertTrue(sample['start'].isdigit())
-        self.assertIsNone(resources(-1))
+        self.assertIsNone(endurance.resources(-1))
+
+    def test_rotation_during_snapshot(self):
+        with tempfile.TemporaryDirectory() as temp:
+            run = endurance.Endurance(1, 1, Path(temp) / "report")
+            current = run.diagnostics = Path(temp) / "current"
+            prior = Path(str(current) + ".1")
+            prior.write_bytes(b'{"msg":"playback.end","playback":1}\n')
+            current.write_bytes(b'{"msg":"playback.end","playback":2}\n')
+            original = Path.read_bytes
+            rotated = False
+
+            def read_then_rotate(path):
+                nonlocal rotated
+                data = original(path)
+                if path == prior and not rotated:
+                    current.replace(prior)
+                    current.write_bytes(b'{"msg":"browser.home"}\n')
+                    rotated = True
+                return data
+
+            with patch.object(Path, "read_bytes", read_then_rotate):
+                snapshot = run.events()
+            previous = max((e.get("playback", 0) for e in snapshot), default=0)
+            self.assertEqual(previous, 2, "rotation hid the most recent playback ID")
+
+    def test_new_playback_ignores_stale_start_after_missing_snapshot(self):
+        run = endurance.Endurance(1, 1, None)
+        run.process = Mock()
+        run.process.poll.return_value = None
+        run.remember_children = lambda: None
+        first = {'msg': 'playback.start', 'playback': 1}
+        second = {'msg': 'playback.start', 'playback': 2}
+        with patch.object(run, 'events', side_effect=[[first], [], [first, second]]):
+            self.assertEqual(run.next_playback('first'), 1)
+            self.assertEqual(run.next_playback('second'), 2)

@@ -86,6 +86,11 @@ func (i *Installer) Install(ctx context.Context, status release.Status, notify f
 	if err != nil {
 		return err
 	}
+	// Once the payload is verified the download is no longer needed, even
+	// for recovery. Release it before allocating the rollback copies.
+	if err := os.Remove(archive); err != nil {
+		return err
+	}
 	if err := i.backup(work, stage, entries); err != nil {
 		return err
 	}
@@ -93,6 +98,9 @@ func (i *Installer) Install(ctx context.Context, status release.Status, notify f
 		return err
 	}
 	if err := writeJournal(stage, entries); err != nil {
+		return err
+	}
+	if err := checkReplacementSpace(stage, entries); err != nil {
 		return err
 	}
 	pending := filepath.Join(i.root, pendingName)

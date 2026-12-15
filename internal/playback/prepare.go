@@ -119,6 +119,6 @@ func preparePlayback(ctx context.Context, c media.Playback, config Config, reque
 	return &playbackSession{
 		client: c, item: item, start: start,
 		stream: stream, liveTV: liveTV, state: state, played: item.UserData.Played, tracks: tracks,
-		preferences: config.Preferences, preferenceKey: preferenceKey(c, item.ID),
+		preferences: config.Preferences, preferenceKey: preferenceKey(c, item.ID), reports: config.Reports,
 	}, nil
 }

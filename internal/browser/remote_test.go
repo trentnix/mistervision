@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -270,6 +271,100 @@ func TestRemotePauseDuringQueueHandoffUsesNextTrackIntent(t *testing.T) {
 					t.Fatal("replacement received unexpected controls")
 				}
 			})
+		}
+	}
+}
+
+func TestRemoteQueueResumesInterruptedListing(t *testing.T) {
+	for _, switching := range []bool{false, true} {
+		s := testSession(t)
+		s.controller.running = false
+		s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "items", ParentID: "films", Collection: "movies"}})
+		req := s.model.Load(0)
+		if switching {
+			req = s.model.cycleLibraryView(media.FolderListing, time.Now())
+		}
+		server := folderTestServer{total: 2}
+		s.client = server
+		s.load(req)
+		late := receiveOptionsResult(t, s).(pageResult)
+		// Keep the result queued until the cast has taken ownership of the screen.
+		s.client = nil
+		s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "song", Type: "Audio"}})
+		s.handleRemote(remote.Command{Kind: remote.Stop})
+		s.client = server
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
+		if late.apply(s) {
+			t.Fatal("stale response replaced the restored view")
+		}
+		resumed := receiveOptionsResult(t, s).(pageResult)
+		s.client = nil
+		if !resumed.apply(s) || s.model.Current().Location != req.Location || s.model.Current().Loading || s.model.Current().fetching || s.model.Current().Item() == nil {
+			t.Fatalf("listing not restored after cast: %+v", s.model.Current())
+		}
+		s.requests.cancel()
+	}
+}
+
+func TestQueueEndsBetweenSeekDecoders(t *testing.T) {
+	for _, action := range []string{"back", "stop", "failed seek"} {
+		t.Run(action, func(t *testing.T) {
+			s := testSession(t)
+			c, now := s.controller, time.Now()
+			s.openQueueView()
+			s.playbackQueue.replace([]media.Item{c.item, {ID: "next", Type: "Movie"}}, 0)
+			s.model.Current().Detail = &c.item
+			c.Key(control.SeekForward, now)
+			c.Tick(now.Add(time.Second))
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackPrepared, ID: 2})
+			c.Key(control.SeekForward, now.Add(time.Second))
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+			if c.active.id != 0 || !c.running {
+				t.Fatal("expected a retargeted seek between decoders")
+			}
+			switch action {
+			case "back":
+				s.handleKey(control.Back)
+			case "stop":
+				s.handleRemote(remote.Command{Kind: remote.Stop})
+			case "failed seek":
+				c.Tick(now.Add(2 * time.Second))
+				s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 3, Err: errors.New("replacement unavailable")})
+				if s.message.Text == "" {
+					t.Fatal("failed seek did not report an error")
+				}
+			}
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+			if s.playbackQueue.active || c.running || len(s.model.Stack) != 1 {
+				t.Fatal("queue or player view left open")
+			}
+		})
+	}
+}
+
+func TestNextWhileSeekingPlaylist(t *testing.T) {
+	for _, between := range []bool{false, true} {
+		s := testSession(t)
+		c, now := s.controller, time.Now()
+		item := c.item
+		next := media.Item{ID: "next", Type: "Movie"}
+		s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "playlist"}, Page: media.Page{Items: []media.Item{item, next}}}, View{Detail: &item})
+		c.Key(control.SeekForward, now)
+		c.Tick(now.Add(time.Second))
+		if between {
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackPrepared, ID: 2})
+			c.Key(control.SeekForward, now.Add(time.Second))
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+		}
+		s.handleKey(control.TrackNext)
+		receiveNeighbor(t, s).apply(s)
+		if !between {
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+		}
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackPrepared, ID: 2})
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+		if !c.running || c.item.ID != next.ID || c.pending.id != 0 || s.media.queued != nil {
+			t.Fatal("seek took precedence over explicit Next")
 		}
 	}
 }

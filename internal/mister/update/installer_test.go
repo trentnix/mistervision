@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 
 	"mistervision/internal/release"
@@ -202,6 +203,53 @@ func TestFailedReplacementRollsBackEveryPosition(t *testing.T) {
 				t.Fatal("new file survived rollback")
 			}
 		})
+	}
+}
+
+func TestRecoverySkipsUnchangedTargets(t *testing.T) {
+	i, original := testInstaller(t, testArchive(t, testPayload()))
+	before := make(map[string]os.FileInfo)
+	for path := range original {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[path] = info
+	}
+	i.replace = func(string, string, os.FileMode) error { return syscall.ENOSPC }
+	err := i.Install(context.Background(), available(), nil)
+	if !errors.Is(err, syscall.ENOSPC) || errors.Is(err, updateapi.ErrRecovery) {
+		t.Fatalf("rollback: %v", err)
+	}
+	assertOriginal(t, original)
+	for path, info := range before {
+		after, err := os.Stat(path)
+		if err != nil || !os.SameFile(info, after) {
+			t.Errorf("replaced unchanged file %s", path)
+		}
+	}
+}
+
+func TestRecoveryChecksContentAndPermissions(t *testing.T) {
+	i, original := testInstaller(t, testArchive(t, testPayload()))
+	target := filepath.Join(i.root, "mistervision")
+	i.replace = func(string, string, os.FileMode) error {
+		if err := os.WriteFile(target, bytes.Repeat([]byte{'x'}, len(original[target])), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(i.launcher, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return syscall.ENOSPC
+	}
+	err := i.Install(context.Background(), available(), nil)
+	if !errors.Is(err, syscall.ENOSPC) || errors.Is(err, updateapi.ErrRecovery) {
+		t.Fatalf("rollback: %v", err)
+	}
+	assertOriginal(t, original)
+	info, err := os.Stat(i.launcher)
+	if err != nil || info.Mode().Perm() != 0755 {
+		t.Fatalf("launcher permissions: %v, %v", info, err)
 	}
 }
 

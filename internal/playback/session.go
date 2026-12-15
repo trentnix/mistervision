@@ -27,6 +27,7 @@ type playbackSession struct {
 	state                 media.PlayState
 	played, started       bool
 	reporter              *progressReporter
+	reports               *ReportOrder
 	preferences           *Preferences
 	preferenceKey         string
 }
@@ -93,7 +94,7 @@ func (s *playbackSession) update(seconds float64, position func(int64), startup 
 		s.started = true
 		s.trace.record("playback.first-position", slog.Int64("position_ticks", s.state.PositionTicks))
 		startup.Stop()
-		s.reporter.start(s.state)
+		s.reporter.start(s.state, s.reports, s.preferenceKey)
 		s.rememberChoices()
 	}
 }

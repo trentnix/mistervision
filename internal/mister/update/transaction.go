@@ -1,6 +1,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,6 +94,43 @@ func writeJournal(stage string, entries []entry) error {
 	return syncDir(stage)
 }
 
+// checkReplacementSpace runs before publishing the journal. Each replacement
+// needs space for an atomic copy in addition to growth from earlier files.
+// The running executable can hold its old blocks until the client restarts.
+func checkReplacementSpace(stage string, entries []entry) error {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(stage, &fs); err != nil {
+		return err
+	}
+	block := int64(fs.Bsize)
+	blocks := func(size int64) int64 { return (size + block - 1) / block }
+	var scratch, growth int64
+	for index, entry := range entries {
+		next, err := os.Stat(filepath.Join(stage, fmt.Sprintf("new-%d", index)))
+		if err != nil {
+			return err
+		}
+		newBlocks := blocks(next.Size())
+		var oldBlocks int64
+		if entry.HadOriginal {
+			old, err := os.Stat(filepath.Join(stage, fmt.Sprintf("old-%d", index)))
+			if err != nil {
+				return err
+			}
+			oldBlocks = blocks(old.Size())
+		}
+		scratch = max(scratch, oldBlocks, newBlocks)
+		if entry.Name == "mistervision/mistervision" {
+			oldBlocks = 0
+		}
+		growth += max(0, newBlocks-oldBlocks)
+	}
+	if uint64(scratch+growth+1) > fs.Bavail { // Include the commit marker.
+		return syscall.ENOSPC
+	}
+	return nil
+}
+
 func (i *Installer) recover() (bool, error) {
 	i.cleanRetired()
 	pending := filepath.Join(i.root, pendingName)
@@ -135,10 +173,20 @@ func (i *Installer) recover() (bool, error) {
 			}
 		}
 	}
+	// A rollback never uses the incoming bundle. Reclaim its space first,
+	// including downloads left by earlier installer versions.
+	_ = os.Remove(filepath.Join(pending, "archive.zip"))
+	for index := range entries {
+		_ = os.Remove(filepath.Join(pending, fmt.Sprintf("new-%d", index)))
+	}
 	for index, entry := range entries {
 		dest := i.destination(entry.Name)
 		if entry.HadOriginal {
-			err = replaceFile(dest, filepath.Join(pending, fmt.Sprintf("old-%d", index)), os.FileMode(entry.OriginalMode))
+			backup := filepath.Join(pending, fmt.Sprintf("old-%d", index))
+			if unchanged(dest, backup, os.FileMode(entry.OriginalMode)) {
+				continue
+			}
+			err = replaceFile(dest, backup, os.FileMode(entry.OriginalMode))
 		} else {
 			err = safeParent(filepath.Dir(dest))
 			if err == nil {
@@ -160,6 +208,44 @@ func (i *Installer) recover() (bool, error) {
 	}
 	i.removeStages()
 	return true, nil
+}
+
+// unchanged avoids allocating another copy of an untouched or already restored
+// file when a full disk interrupted installation. Compare in bounded chunks.
+func unchanged(dest, backup string, mode os.FileMode) bool {
+	if safeParent(filepath.Dir(dest)) != nil {
+		return false
+	}
+	info, err := os.Lstat(dest)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode {
+		return false
+	}
+	old, err := os.Stat(backup)
+	if err != nil || old.Size() != info.Size() {
+		return false
+	}
+	a, err := os.Open(dest)
+	if err != nil {
+		return false
+	}
+	defer a.Close()
+	b, err := os.Open(backup)
+	if err != nil {
+		return false
+	}
+	defer b.Close()
+	var left, right [32 << 10]byte
+	for size := info.Size(); size > 0; {
+		n := min(size, int64(len(left)))
+		if _, err := io.ReadFull(a, left[:n]); err != nil {
+			return false
+		}
+		if _, err := io.ReadFull(b, right[:n]); err != nil || !bytes.Equal(left[:n], right[:n]) {
+			return false
+		}
+		size -= n
+	}
+	return true
 }
 
 // retirePending removes a finished transaction from the recovery path before

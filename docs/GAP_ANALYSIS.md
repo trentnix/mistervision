@@ -2,7 +2,7 @@
 
 This document records missing features, current limitations, and intentional exclusions for Jellyfin and Plex without assigning a release schedule. MiSTerVision targets personal media on a consumer CRT and also supports HDMI displays. Both providers are supported, but matching every feature of either ecosystem is not the goal.
 
-The release baseline is v1.9.0.
+The release baseline is v1.9.1.
 
 ## Additions in v1.7.0
 
@@ -15,6 +15,8 @@ Both providers support discovery, saved connections, user switching, Continue Wa
 v1.8.0 ships [gapless music playback on MiSTer](GO_MUSIC.md#gapless-playback-on-mister) when the next track is ready, browsing music by genre, and letter jumps in music lists. Desktop playback uses the existing track transitions.
 
 v1.9.0 adds audio and subtitle selection before playback, thumbnail chapter selection, seek previews when the server supplies images, letter jumps in other library lists, and a configurable subtitle offset. Live TV adds favorite stars for both providers and favorite editing for Jellyfin. Use Plex Web to edit Plex favorites.
+
+v1.9.1 adds [library views](GO_BROWSING.md) for browsing folders, seasons on Plex, episodes, and music tracks. Movie previews let you select a source version when the server offers more than one. On supported MiSTer systems, MiSTerVision follows the [active INI profile](GO_DISPLAY.md#ini-profiles) in the INI folder and still supports legacy profiles. The release also updates MPlayer and FFmpeg.
 
 Both providers now supply current and next Live TV programs through the shared channel-list guide. Valid cached listings appear immediately on return while the server refreshes them. Channel logos and friendly Plex guide names appear when available. See [Live TV listings](GO_BROWSING.md#live-tv-listings).
 
@@ -58,7 +60,6 @@ Other Jellyfin and Plex clients offer the capabilities below. Availability varie
 | Optional post-play extensions | A configurable countdown or earlier end-of-episode prompt. v1.7.0 implements [the next-episode experience (#26)](https://github.com/trentnix/mistervision/issues/26) with an explicit choice after completion. Existing album and playlist advancement is separate. | Both providers use the shared catalog lookup to follow episode order across seasons, including playback started from Continue Watching. |
 | Queue controls | Adding, removing, or reordering individual entries from the player. Album track selection, repeat, and shuffle are implemented for music. | Jellyfin remote commands already exercise shared queue functionality. The local UI can reuse it. Plex remote queues remain unfinished. |
 | Playlist editing | Creating playlists and adding/removing entries from the device. Existing playlists browse and play. | Persist changes through the active provider, respecting its permissions. |
-| Source-version selection | A chooser for alternate encodes or versions. Source metadata already exists internally. | Both providers represent multiple sources. Plex multi-file movies are a separate unsupported case. |
 | Trailers and extras | A dedicated extras browser and trailer playback flow. | Jellyfin exposes local extras. Plex can also supply subscription-dependent online extras. |
 | Playback speed | Faster/slower playback controls. | Requires decoder capabilities as well as shared controls. |
 | Live TV schedule grid and DVR | A full schedule grid, browsing beyond the current/next display, editing Plex favorites from MiSTerVision, and recording scheduling. | Both adapters implement `media.ProgramGuide`. DVR operations need separate capabilities. Existing recordings can play from ordinary libraries. |
@@ -121,7 +122,7 @@ Plex guide information has been tested with the maintainer’s server on MiSTer.
 
 Plex remote control stays parked until the forum response or new evidence provides a supported route. Before merging, normal-browser pause, seek, resume, timeline updates, session ownership, and cleanup must pass without injected headers or private browser preferences. Reliable video control is a prerequisite for broader Plex remote queues and media types.
 
-Source-version selection, multi-file movies, trailers/extras, photo controls, manual server entry, and Relay support have no assigned priority. Jellyfin SyncPlay needs multi-device timing tests.
+Multi-file movies, trailers/extras, photo controls, manual server entry, and Relay support have no assigned priority. Jellyfin SyncPlay needs multi-device timing tests.
 
 Offline downloads, Plex cloud services, social features, server administration, native HD decoding and HDR, and Plexamp's radio and sonic features have no implementation commitment. In-app screenshots and exact copies of the C music visualizers remain out of scope.
 
