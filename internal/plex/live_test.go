@@ -51,6 +51,9 @@ func TestLiveChannelDiscoveryAndPaging(t *testing.T) {
 	if err != nil || len(libraries.Items) != 3 || libraries.Items[0].Name != "Home Videos" || libraries.Items[2].CollectionType != "livetv" {
 		t.Fatalf("libraries = %+v, %v", libraries, err)
 	}
+	if count := libraries.Items[2].LibraryCount; count == nil || *count != 3 {
+		t.Fatal("discovery discarded the count of playable tuner channels")
+	}
 	page, err := c.List(t.Context(), media.Location{Kind: "livetv"}, 0, 2)
 	if err != nil || len(page.Items) != 2 || *page.TotalRecordCount != 3 {
 		t.Fatalf("channels = %+v, %v", page, err)

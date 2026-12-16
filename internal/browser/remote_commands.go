@@ -1,7 +1,6 @@
 package browser
 
 import (
-	"math/rand/v2"
 	"time"
 
 	"mistervision/internal/media"
@@ -25,30 +24,15 @@ func (s *browserSession) handleRemote(cmd remote.Command) bool {
 		}
 		s.options.close()
 		s.watched.close()
-		s.requestRemotePlay(cmd)
+		return s.requestRemotePlay(cmd)
 	case remote.Stop:
 		if s.postPlay.visible {
 			s.leavePostPlay(false)
 		}
-		if s.options.visible {
+		if s.options.visible && s.playbackOwner() != playbackIdle {
 			s.options.close()
 		}
-		s.cancelQueueRequests()
-		s.playbackQueue.switching = false
-		if s.media.pending {
-			s.media.cancel()
-			s.media.generation++
-			s.media.pending = false
-			s.media.queued = nil
-		}
-		if s.controller.running {
-			s.controller.stopByUser()
-		} else if s.playbackQueue.active {
-			s.endQueue()
-		} else if s.playlistPlayback() {
-			s.model.ReturnToParent()
-			s.loadSelection()
-		}
+		s.stopPlayback()
 	case remote.Pause, remote.Resume, remote.TogglePause:
 		paused := cmd.Kind == remote.Pause
 		if cmd.Kind == remote.TogglePause {
@@ -56,33 +40,28 @@ func (s *browserSession) handleRemote(cmd remote.Command) bool {
 		}
 		return s.setPaused(paused, now)
 	case remote.Seek:
+		if !s.decoderReadyForInput() {
+			return false
+		}
 		if cmd.Position != nil {
 			s.chapters.visible = false
 			s.controller.SeekTo(*cmd.Position, now)
 		}
 	case remote.Next, remote.Previous:
-		if s.options.visible {
-			s.options.close()
-		}
 		direction := 1
 		if cmd.Kind == remote.Previous {
 			direction = -1
 		}
-		if s.playbackQueue.active {
-			s.moveQueue(direction, false)
-		} else if s.model.MusicQueueActive() || s.playlistPlayback() {
-			s.media.nextTrack = direction
-			s.navigateMedia(direction)
+		if !s.changeTrack(direction) {
+			return false
 		}
+		s.options.close()
 	case remote.Repeat, remote.Shuffle:
-		if s.deferLocalQueueCommand(cmd, nil) {
-			return true
+		if s.waitingForLocalQueue() {
+			return s.deferQueueCommand(cmd, nil)
 		}
 		if s.options.busy {
 			s.options.close()
-		}
-		if !s.playbackQueue.active {
-			s.adoptLocalQueue()
 		}
 		if !s.playbackQueue.active {
 			return false
@@ -99,6 +78,10 @@ func (s *browserSession) handleRemote(cmd remote.Command) bool {
 	return true
 }
 
+func (s *browserSession) remoteNotice(message string) {
+	s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: titleRemotePlayback, Text: message, Until: time.Now().Add(8 * time.Second)}}
+}
+
 // applyQueueItems installs resolved remote commands in playback order.
 func (s *browserSession) applyQueueItems(cmd remote.Command, items []media.Item) bool {
 	if len(items) == 0 {
@@ -106,20 +89,17 @@ func (s *browserSession) applyQueueItems(cmd remote.Command, items []media.Item)
 	}
 	q := &s.playbackQueue
 	appendQueue := cmd.PlayMode == remote.PlayNext || cmd.PlayMode == remote.PlayLast
-	if appendQueue && !q.active {
-		if s.deferLocalQueueCommand(cmd, items) {
-			return true
-		}
-		s.adoptLocalQueue()
+	if appendQueue && s.waitingForLocalQueue() {
+		return s.deferQueueCommand(cmd, items)
 	}
-	if q.active && appendQueue && q.queue.Len()+len(items) > 10000 {
-		s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: titleRemotePlayback, Text: messageQueueLimit, Until: time.Now().Add(8 * time.Second)}}
+	// A command received after Stop starts a new queue, even if its
+	// predecessor's decoder has not yet reported completion.
+	appendToActive := appendQueue && q.active && (q.switching || !s.controller.stoppedByUser)
+	if len(items) > queueItemLimit || appendToActive && q.queue.Len()+len(items) > queueItemLimit {
+		s.remoteNotice(messageQueueLimit)
 		return false
 	}
-	if cmd.PlayMode == remote.PlayShuffle {
-		rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
-	}
-	if q.active && appendQueue {
+	if appendToActive {
 		q.queue.Append(q.remember(items), cmd.PlayMode == remote.PlayNext)
 		s.publishRemoteQueue()
 		return true
@@ -127,14 +107,13 @@ func (s *browserSession) applyQueueItems(cmd remote.Command, items []media.Item)
 	if q.albumList {
 		s.reopenAlbumPlayer(s.controller.item)
 	}
-	keepPlaying := q.active && !q.switching && s.controller.running && cmd.PlayMode == remote.PlayNow && cmd.Position == nil && len(items) > 1 && items[max(0, min(cmd.StartIndex, len(items)-1))].ID == s.controller.item.ID
-	s.openQueueView()
+	canReuse := q.active && s.decoderReadyForInput() && cmd.PlayMode == remote.PlayNow && cmd.Position == nil && len(items) > 1
 	q.replace(items, cmd.StartIndex)
 	q.paused = false
 	if cmd.PlayMode == remote.PlayShuffle {
-		q.queue.SetShuffle(true)
+		q.queue.ShuffleAll()
 	}
-	if keepPlaying {
+	if canReuse && q.queue.Current().ID == s.controller.item.ID {
 		s.publishRemoteQueue()
 		return true
 	}

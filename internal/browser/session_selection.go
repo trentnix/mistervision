@@ -123,6 +123,15 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 	if r.versionSourceID != "" {
 		return s.applyPreviewVersion(r)
 	}
+	if r.update.kind == selectionDetails && r.update.err == nil {
+		target := s.model.Current().Detail
+		if s.postPlay.visible && s.postPlay.sequence.next != nil {
+			target = &s.postPlay.sequence.next.item
+		}
+		if target == nil || r.update.detail == nil || target.ID != r.update.detail.ID {
+			return false
+		}
+	}
 	backdropResolved := r.update.kind == selectionArtwork && r.update.art.kind == "Backdrop" && s.selection.backdropPending
 	coverResolved := r.update.kind == selectionArtwork && r.update.art.kind == "Primary" && s.selection.coverPending
 	if coverResolved {
@@ -156,11 +165,8 @@ func (s *browserSession) handleSelection(r selectionResult) bool {
 			applyArtwork(&s.selection.current.artwork, r.update.art)
 		case selectionDetails:
 			if s.postPlay.visible && s.postPlay.sequence.next != nil {
-				// Preview metadata must never replace the completed browser item.
-				if r.update.detail != nil && r.update.detail.ID == s.postPlay.sequence.next.item.ID {
-					s.postPlay.sequence.next.item = *r.update.detail
-				}
-			} else if s.model.Current().Detail != nil {
+				s.postPlay.sequence.next.item = *r.update.detail
+			} else {
 				s.model.Current().Detail = r.update.detail
 				if isVideoPreview(r.update.detail) {
 					preview := s.previewTracks()

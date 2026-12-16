@@ -97,12 +97,12 @@ func TestMusicOptionsPagedQueueKeepsDuplicateOccurrence(t *testing.T) {
 func TestMusicOptionsIgnoreCanceledQueueResult(t *testing.T) {
 	s := setupMusicSession(t)
 	s.model.Stack[0].Start = 1
-	s.client = optionsServer{}
+	s.client = optionsServer{tracks: []media.Item{{ID: "zero", Type: "Audio"}, s.controller.item}}
 	s.dispatchKey(control.Select)
 	if !s.options.busy {
 		t.Fatal("expected paged lookup")
 	}
-	r := musicOptionsResult{generation: s.options.generation, connection: s.connection.generation, queue: localMusicQueue{items: []media.Item{{ID: "first", Type: "Audio"}}}}
+	r := receiveOptionsResult(t, s)
 	s.dispatchKey(control.Back)
 	if r.apply(s) || s.playbackQueue.active {
 		t.Fatal("closed menu adopted stale queue")
@@ -124,7 +124,7 @@ func watchedSession(t *testing.T, err error) *browserSession {
 	t.Helper()
 	s := testSession(t)
 	s.controller.running = false
-	s.controller.active.id = 0
+	s.controller.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: s.controller.active.id}, time.Now())
 	item := media.Item{ID: "movie", Type: "Movie"}
 	item.UserData.PlaybackPositionTicks = 123
 	s.model.Current().Page.Items = []media.Item{item}
@@ -189,13 +189,17 @@ func TestWatchedFailureAndStaleResults(t *testing.T) {
 
 func TestWatchedOptionsWaitForPlaybackCleanup(t *testing.T) {
 	s := watchedSession(t, nil)
-	s.controller.item = *s.model.Current().Detail
-	s.controller.active.id = 1
-	s.controller.cleanupComplete = false
+	c := s.controller
+	for _, id := range []string{"movie", "other"} {
+		c.Start(playback.Request{Item: media.Item{ID: id, Type: "Movie"}}, false, time.Now())
+		c.stopByUser()
+		c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: c.active.id}, time.Now())
+	}
+	c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 3}, time.Now())
 	if s.optionsAvailable() {
 		t.Fatal("offered mutation while final progress report is pending")
 	}
-	s.controller.cleanupComplete = true
+	c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 2}, time.Now())
 	if !s.optionsAvailable() {
 		t.Fatal("options unavailable after cleanup")
 	}
@@ -334,5 +338,20 @@ func TestWatchedHeldAndBusyInputsDoNotRepeat(t *testing.T) {
 	s.dispatchKey(control.About)
 	if s.watched.message != "" || s.options.visible {
 		t.Fatal("watched feedback followed navigation")
+	}
+}
+
+func TestClosingMusicOptionsPreservesRemoteQueueRequest(t *testing.T) {
+	s := setupMusicSession(t)
+	s.model.Stack[0].Start = 1
+	s.client = optionsServer{tracks: []media.Item{{ID: "earlier", Type: "Audio"}, s.controller.item}}
+	s.dispatchKey(control.Select)
+	result := receiveOptionsResult(t, s)
+	s.handleRemote(remote.Command{Kind: remote.Repeat, Repeat: remote.RepeatOne})
+	s.dispatchKey(control.Back)
+	result.apply(s)
+	q := &s.playbackQueue.queue
+	if s.options.visible || q.Index() != 1 || q.Repeat() != remote.RepeatOne {
+		t.Fatalf("closing playback settings lost the remote command: %+v", q.Snapshot())
 	}
 }

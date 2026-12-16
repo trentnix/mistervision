@@ -102,6 +102,16 @@ func TestSeekReplacementSurvivesPreviousStop(t *testing.T) {
 	}
 }
 
+func TestUnstartedStopDoesNotPublishRequestedOffset(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request for an unstarted timeline: %s", r.URL.Path)
+	})
+	state := media.PlayState{ItemID: "42", PlaySessionID: "canceled", Unstarted: true, PositionTicks: 300000000}
+	if err := (playbackReports{client: c}).ReportPlaying(t.Context(), "stopped", state); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRejectedTranscodeDecision(t *testing.T) {
 	for _, response := range []string{`{}`, `{"MediaContainer":{}}`, `{"MediaContainer":{"generalDecisionCode":2000,"generalDecisionText":"private-token"}}`, `invalid private-token`} {
 		t.Run(response, func(t *testing.T) {

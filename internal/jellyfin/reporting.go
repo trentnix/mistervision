@@ -53,6 +53,13 @@ func (c *Client) reportPlaying(ctx context.Context, event string, facts media.Pl
 	case "progress":
 		path += "/Progress"
 	case "stopped":
+		// Jellyfin uses even a stop report to update resume history. Release
+		// an unstarted transcode without reporting its requested seek target.
+		// Live TV supplies its own failure state and tuner identity.
+		if facts.Unstarted && liveID == "" {
+			state.Failed = new(true)
+			state.PositionTicks = 0
+		}
 		path += "/Stopped"
 	default:
 		return errors.New("invalid playback event")

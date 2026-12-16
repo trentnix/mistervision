@@ -67,24 +67,65 @@ const coreSHA256 = "24baa391734c04d66c937fb7abfa6b4b9f6548b49b21d66abbb6726d027a
 const blockStart = "; BEGIN MiSTerVision interlaced output"
 const blockEnd = "; END MiSTerVision interlaced output"
 
+// withoutManagedBlock removes only a single, complete block belonging to this
+// core. Ambiguous markers or another section inside it must leave the INI intact.
+func withoutManagedBlock(data []byte, begin, end, core string) (string, error) {
+	text := string(data)
+	section := "[" + core + "]"
+	invalid := fmt.Errorf("invalid %s INI block: check the BEGIN and END markers and section header", core)
+	start, stop := -1, -1
+	offset := 0
+	header := false
+	for line := range strings.Lines(text) {
+		value := strings.TrimSpace(line)
+		content := iniContent(line)
+		switch {
+		case value == begin:
+			if start >= 0 {
+				return "", invalid
+			}
+			start = offset
+		case value == end:
+			if !header || stop >= 0 {
+				return "", invalid
+			}
+			stop = offset + len(line)
+		case start >= 0 && stop < 0:
+			if strings.HasPrefix(content, "[") || strings.HasPrefix(content, "+") {
+				if header || !strings.EqualFold(content, section) {
+					return "", invalid
+				}
+				header = true
+			} else if !header && content != "" {
+				return "", invalid
+			}
+		case strings.HasPrefix(content, "["):
+			name, _, _ := strings.Cut(content[1:], "]")
+			if strings.EqualFold(name, core) {
+				return "", fmt.Errorf("%s INI section already exists outside the managed block", core)
+			}
+		}
+		offset += len(line)
+	}
+	if start >= 0 {
+		if stop < 0 {
+			return "", invalid
+		}
+		text = text[:start] + text[stop:]
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text, nil
+}
+
 // CoreConfig preserves existing INI text and adds an isolated MGL-name section.
 // The section is inert for the ordinary Menu core and other applications.
 // Color encoding and sync settings are inherited from the active INI profile.
 func CoreConfig(data []byte) ([]byte, error) {
-	text := string(data)
-	if start := strings.Index(text, blockStart); start >= 0 {
-		end := strings.Index(text[start:], blockEnd)
-		if end < 0 {
-			return nil, errors.New("incomplete MiSTerVision interlaced configuration block")
-		}
-		end += start + len(blockEnd)
-		if end < len(text) && text[end] == '\n' {
-			end++
-		}
-		text = text[:start] + text[end:]
-	}
-	if strings.Contains(strings.ToLower(text), "["+strings.ToLower(coreName)+"]") {
-		return nil, errors.New("MiSTerVisionInterlaced INI section already exists outside the managed block")
+	text, err := withoutManagedBlock(data, blockStart, blockEnd, coreName)
+	if err != nil {
+		return nil, err
 	}
 	values := menuSettings([]byte(text), coreName)
 	if mode := values["vga_mode"]; mode != "" {
@@ -95,9 +136,6 @@ func CoreConfig(data []byte) ([]byte, error) {
 	// The pinned core needs a double-height framebuffer for every color encoding.
 	// It converts the forced-scandoubler timing into 15 kHz interlaced output.
 	block := fmt.Sprintf("%s\n[%s]\nmain=MiSTer\ndirect_video=1\nforced_scandoubler=1\nfb_size=1\nfb_terminal=1\nlog_file_entry=1\n%s\n", blockStart, coreName, blockEnd)
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
 	return []byte(text + block), nil
 }
 
@@ -120,17 +158,17 @@ func prepareCore(directory string, consoleMode bool) (string, error) {
 	if fmt.Sprintf("%x", sha256.Sum256(bitstream)) != coreSHA256 {
 		return "", fmt.Errorf("interlaced core checksum does not match %s", coreVersion)
 	}
+	// MGL resolves RBF paths relative to the SD card root, not the descriptor.
+	relative, err := filepath.Rel(root, core)
+	if err != nil || strings.HasPrefix(relative, "..") || strings.ContainsAny(relative, "<&>\r\n") {
+		return "", errors.New("interlaced core must be inside /media/fat with an XML-safe path")
+	}
 	ini, err := activeINIPath(consoleMode)
 	if err != nil {
 		return "", err
 	}
 	if err := configureINI(ini, directory, "interlaced", CoreConfig); err != nil {
 		return "", err
-	}
-	// MGL resolves RBF paths relative to the SD card root, not the descriptor.
-	relative, err := filepath.Rel(root, core)
-	if err != nil || strings.HasPrefix(relative, "..") || strings.ContainsAny(relative, "<&>\r\n") {
-		return "", errors.New("interlaced core must be inside /media/fat with an XML-safe path")
 	}
 	mgl := filepath.Join(directory, "Interlaced.mgl")
 	xml := "<mistergamedescription><rbf>" + strings.TrimSuffix(relative, ".rbf") + "</rbf><setname>" + coreName + "</setname></mistergamedescription>\n"
@@ -165,6 +203,11 @@ func replace(path string, data []byte) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
+func iniContent(line string) string {
+	content, _, _ := strings.Cut(line, ";")
+	return strings.TrimSpace(content)
+}
+
 // menuSettings reads matching global, Menu, and named-core sections in file
 // order. Like Main_MiSTer, wildcard sections use prefix matching and + sections
 // can include a core in a group without disabling an already matched group.
@@ -173,7 +216,7 @@ func menuSettings(data []byte, names ...string) map[string]string {
 	values := map[string]string{}
 	section := ""
 	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(strings.SplitN(line, ";", 2)[0])
+		line = iniContent(line)
 		if strings.HasPrefix(line, "[") {
 			section = MatchMenuSection(line[1:], names...)
 			continue

@@ -88,7 +88,14 @@ type versionCatalog struct {
 	err error
 }
 
-func (c versionCatalog) PlaybackDetails(context.Context, string) (media.Item, error) {
+func (versionCatalog) ContinueWatching(context.Context) (media.Page, error) {
+	return media.Page{}, nil
+}
+
+func (c versionCatalog) PlaybackDetails(_ context.Context, id string) (media.Item, error) {
+	if id == "primary" {
+		return media.Item{ID: id, Type: "Movie", ImageTags: map[string]string{"Primary": "cover"}}, nil
+	}
 	return c.item, c.err
 }
 
@@ -101,19 +108,28 @@ func (c versionCatalog) ImageKind(_ context.Context, item media.Item, kind strin
 
 func TestJellyfinVersionSelectionKeepsTheWorkingPreviewUntilReady(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		err    error
-		cancel bool
+		name     string
+		err      error
+		cancel   bool
+		lateSave bool
 	}{
 		{name: "selected cut"},
+		{name: "save during selection", lateSave: true},
+		{name: "save during missing cut", lateSave: true, err: media.ErrNotFound},
+		{name: "save during canceled selection", lateSave: true, cancel: true},
 		{name: "missing cut", err: media.ErrNotFound},
 		{name: "canceled selection", cancel: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := testSession(t)
 			s.ctx = t.Context()
-			s.controller.running = false
 			item := media.Item{ID: "primary", Type: "Movie", ImageTags: map[string]string{"Primary": "cover"}}
+			s.controller.running = false
+			if tc.lateSave {
+				s.controller.Start(playback.Request{Item: item}, false, time.Now())
+				s.controller.stopByUser()
+				s.controller.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id}, time.Now())
+			}
 			item.UserData.PlaybackPositionTicks = 250000000
 			alternate := media.Item{ID: "alternate", Type: "Movie", RunTimeTicks: 1000000000}
 			alternate.UserData.PlaybackPositionTicks = 650000000
@@ -141,6 +157,10 @@ func TestJellyfinVersionSelectionKeepsTheWorkingPreviewUntilReady(t *testing.T) 
 			case <-time.After(time.Second):
 				t.Fatal("version details did not return")
 			}
+			// Cleanup can arrive while the alternate's metadata is waiting in the event queue.
+			if tc.lateSave {
+				s.handlePlayback(PlaybackEvent{Kind: PlaybackCleanupDone, ID: s.controller.active.id})
+			}
 			if tc.cancel {
 				s.dispatchKey(control.Back)
 				if result.apply(s) || p.visible || s.model.Current().Detail != &item {
@@ -159,6 +179,9 @@ func TestJellyfinVersionSelectionKeepsTheWorkingPreviewUntilReady(t *testing.T) 
 			}
 			if !result.apply(s) {
 				t.Fatal("version details were ignored")
+			}
+			if p.pendingVersion != "" || p.refreshOnClose != (tc.lateSave && tc.err != nil) {
+				t.Fatal("version result left pending work for the wrong preview")
 			}
 			if tc.err != nil {
 				if s.model.Current().Detail != &item || p.presentation().Message != requestFailure(messagePreviewVersionFailed, tc.err) ||

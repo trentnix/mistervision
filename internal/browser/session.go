@@ -84,6 +84,9 @@ func newBrowserSession(ctx context.Context, config Config, player playback.Confi
 		selection:  selectionState{cancel: func() {}},
 		media:      mediaNavigation{cancel: func() {}},
 	}
+	if player.Reports == nil {
+		player.Reports = &playback.ReportOrder{}
+	}
 	s.driver = playbackDriver{feedback: feedback, ctx: ctx, config: player, output: output, events: make(chan PlaybackEvent, 16)}
 	s.controller = newPlaybackController(func(request playback.Request) playbackProcess {
 		return s.driver.launch(s.client, request)

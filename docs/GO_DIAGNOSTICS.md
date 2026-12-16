@@ -28,7 +28,7 @@ Collect `debug.log` and `debug.log.1` before launching again. Each process clear
 
 Without a JSON `server` section, `DEBUGLOG` on a line in legacy `jellyfin.conf` enables the same defaults. With `server` configured, only the diagnostics section controls logging. Explicit `diagnostics.enabled` overrides it. To disable logging, set false, or omit the section and remove `DEBUGLOG`.
 
-`max_bytes` applies to each file and accepts 4,096–67,108,864 bytes. Use a dedicated path because startup truncates it and owns its `.1` companion. Only one application instance can use a log path.
+`max_bytes` applies to each file and accepts 4,096–67,108,864 bytes. Use a dedicated path. If either file is a symlink, a special file, or a nonempty file without the MiSTerVision `app` marker (including older logs), startup leaves both files alone and disables diagnostics. Choose a new path or move the conflicting file to resume logging. Only one application instance can use a log path.
 
 Display supervisors for interlaced output, HDMI scaling, and ConsoleMode have an additional pair, `debug.log.supervisor` and `debug.log.supervisor.1`. Collect both pairs for a display startup or exit problem. For ConsoleMode, also collect `/tmp/mistervision-consolemode.log` before rebooting. Each file uses the same limit, so defaults retain up to 4 MiB when a display supervisor runs. If the child never starts, its existing log can be from a previous run. Check timestamps.
 

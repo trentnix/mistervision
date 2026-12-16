@@ -181,3 +181,19 @@ func TestHomeCountsCancelAndRejectResultsAfterAccountChange(t *testing.T) {
 		t.Fatal("old account count was accepted")
 	}
 }
+
+func TestLibraryCountFromDiscoveryExpiresNormally(t *testing.T) {
+	s, calls := countSession(t)
+	s.home.loaded = true
+	count := 7
+	card := media.Item{ID: "tuner", CollectionType: "livetv", LibraryCount: &count}
+	s.handlePage(pageResult{request: *s.model.Load(0), page: media.Page{Items: []media.Item{card}}})
+	if s.counts.pending[card.ID] || s.model.Current().Item().LibraryCount != &count {
+		t.Fatal("discovery count should satisfy the initial home request")
+	}
+	s.selection.loader.libraries.remember(card.ID, func(v *cachedLibrary) { v.countUntil = time.Time{} })
+	s.loadLibraryCounts()
+	if nextCount(t, calls).id != card.ID {
+		t.Fatal("expired discovery count did not refresh")
+	}
+}

@@ -86,6 +86,11 @@ func (i *Installer) Install(ctx context.Context, status release.Status, notify f
 	if err != nil {
 		return err
 	}
+	// Once the payload is verified the download is no longer needed, even
+	// for recovery. Release it before allocating the rollback copies.
+	if err := os.Remove(archive); err != nil {
+		return err
+	}
 	if err := i.backup(work, stage, entries); err != nil {
 		return err
 	}
@@ -93,6 +98,9 @@ func (i *Installer) Install(ctx context.Context, status release.Status, notify f
 		return err
 	}
 	if err := writeJournal(stage, entries); err != nil {
+		return err
+	}
+	if err := checkReplacementSpace(stage, entries); err != nil {
 		return err
 	}
 	pending := filepath.Join(i.root, pendingName)
@@ -142,7 +150,11 @@ func (i *Installer) Recover() (bool, error) {
 		return false, err
 	}
 	defer unlock()
-	return i.recover()
+	restored, err := i.recover()
+	if errors.Is(err, updateapi.ErrManualRecovery) {
+		return false, fmt.Errorf("%w. Move %s outside the app folder and keep it as a backup. Install the full release ZIP before relaunching", err, pendingName)
+	}
+	return restored, err
 }
 
 func (i *Installer) failed(cause error) error {

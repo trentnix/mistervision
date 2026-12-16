@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"errors"
 	"time"
 
 	"mistervision/internal/media"
@@ -46,12 +47,19 @@ const (
 	PlaybackVideoTarget
 )
 
-// Handle applies feedback from a tracked decoder. It returns true only when the
-// active item ends and the browser should advance a track or navigate away.
-// A completed seek handoff does not complete the item.
-func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
+// PlaybackTransition tells the browser when to leave playback, advance the
+// queue, or refresh a preview after the last outstanding save for an item.
+type PlaybackTransition struct {
+	Ended       bool
+	Advance     bool
+	SavedItemID string
+}
+
+// Handle applies feedback to the owning decoder. A seek handoff keeps the
+// current item open. A failed handoff can end playback without advancing.
+func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) PlaybackTransition {
 	if event.ID == 0 {
-		return false
+		return PlaybackTransition{}
 	}
 	switch event.Kind {
 	case PlaybackVideoTarget:
@@ -61,7 +69,7 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 		}
 	case PlaybackPicture:
 		if !c.running || c.stoppedByUser || event.ID != c.active.id || event.Picture.Request != c.pictureRequest || c.seekPhase != seekInactive {
-			return false
+			return PlaybackTransition{}
 		}
 		c.picturePending = false
 		if event.Picture.Err != nil {
@@ -82,7 +90,7 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 		}
 	case PlaybackSubtitle:
 		if !c.running || c.stoppedByUser || event.ID != c.active.id || c.seekPhase != seekInactive || c.state.SeekTarget != nil || event.Subtitle.Request != c.subtitleRequest {
-			return false
+			return PlaybackTransition{}
 		}
 		c.subtitleLoading = false
 		if event.Subtitle.Err != nil {
@@ -99,17 +107,26 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 			c.picker.visible = false
 		}
 	case PlaybackCleanupDone:
-		if event.ID == c.active.id {
-			c.cleanupComplete = true
+		save, ok := c.saves[event.ID]
+		delete(c.saves, event.ID)
+		if !ok || c.running {
+			return PlaybackTransition{}
+		}
+		if _, pending := c.pendingSave(save.itemID); !pending {
+			return PlaybackTransition{SavedItemID: save.itemID}
 		}
 	case PlaybackPrepared:
 		c.replacementReady(event.ID, now)
 	case PlaybackEnded:
+		// A reporting error does not turn a completed item into a failed stream.
+		if errors.Is(event.Err, playback.ErrProgress) {
+			event.Err = nil
+		}
 		return c.decoderEnded(event, now)
 	default:
 		// Playback feedback belongs only to the current decoder.
 		if !c.running || event.ID != c.active.id {
-			return false
+			return PlaybackTransition{}
 		}
 		switch event.Kind {
 		case PlaybackCaption:
@@ -147,7 +164,7 @@ func (c *PlaybackController) Handle(event PlaybackEvent, now time.Time) bool {
 			}
 		}
 	}
-	return false
+	return PlaybackTransition{}
 }
 
 func (c *PlaybackController) replacementReady(id int, now time.Time) {
@@ -180,15 +197,19 @@ func (c *PlaybackController) updatePosition(ticks int64, now time.Time) {
 	}
 }
 
-func (c *PlaybackController) decoderEnded(event PlaybackEvent, now time.Time) bool {
+func (c *PlaybackController) decoderEnded(event PlaybackEvent, now time.Time) PlaybackTransition {
+	if !c.running {
+		return PlaybackTransition{}
+	}
 	if event.ID == c.pending.id {
 		// A pending process cannot finish normally: it is still behind its gate.
 		c.replacementFailed(event.Err, now)
-		return false
+		return PlaybackTransition{Ended: !c.running}
 	}
 	if event.ID != c.active.id {
-		return false
+		return PlaybackTransition{}
 	}
+	c.rememberPosition()
 	if c.seekPhase != seekInactive && !c.stoppedByUser {
 		c.active = playbackProcess{}
 		// Retargeting can leave no replacement while the debounce runs. Do not
@@ -196,7 +217,7 @@ func (c *PlaybackController) decoderEnded(event PlaybackEvent, now time.Time) bo
 		if c.pending.id != 0 && c.pending.ready {
 			c.activatePendingSeek(now)
 		}
-		return false
+		return PlaybackTransition{}
 	}
 	c.clearSeek()
 	c.running = false
@@ -207,5 +228,5 @@ func (c *PlaybackController) decoderEnded(event PlaybackEvent, now time.Time) bo
 	}
 	c.active.stop()
 	c.notice = ""
-	return true
+	return PlaybackTransition{Ended: true, Advance: !c.stoppedByUser && event.Err == nil}
 }

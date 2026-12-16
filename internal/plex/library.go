@@ -52,7 +52,8 @@ func (c *Client) Libraries(ctx context.Context) (media.Page, error) {
 		}
 	}
 	if channels, err := c.liveChannels(ctx); err == nil && len(channels) > 0 {
-		result.Items = append(result.Items, media.Item{ID: liveLibraryID, Name: "Live TV", CollectionType: "livetv", IsFolder: true})
+		count := len(channels)
+		result.Items = append(result.Items, media.Item{ID: liveLibraryID, Name: "Live TV", CollectionType: "livetv", IsFolder: true, LibraryCount: &count})
 	}
 	if err := ctx.Err(); err != nil {
 		return media.Page{}, err

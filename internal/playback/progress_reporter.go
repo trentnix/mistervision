@@ -10,6 +10,12 @@ import (
 	"mistervision/internal/media"
 )
 
+// ReportOrder serializes progress writes for each account and item, even when
+// earlier playback cleanup runs in the background. Its zero value is ready to use.
+type ReportOrder struct {
+	latest sync.Map // account-scoped item key -> reporter's done channel
+}
+
 // progressReport is an owned snapshot. Initial start/progress and final stop/save
 // are indivisible jobs, so another update cannot overtake either lifecycle edge.
 type progressReport struct {
@@ -17,6 +23,9 @@ type progressReport struct {
 	state             media.PlayState
 	save, played      bool
 	failed, completed bool
+	previous          <-chan struct{}
+	order             *ReportOrder
+	key               string
 }
 
 // progressReporter serializes server writes outside the decoder loop. It keeps
@@ -75,10 +84,17 @@ func reportState(state media.PlayState) media.PlayState {
 
 // start is called once, after the decoder's first position. The initial progress
 // report stays paired with start even if subsequent progress is coalesced.
-func (r *progressReporter) start(state media.PlayState) {
+// Register here so an abandoned seek never waits on the active decoder.
+func (r *progressReporter) start(state media.PlayState, order *ReportOrder, key string) {
 	r.mu.Lock()
 	if r.final == nil {
 		r.initial = &progressReport{event: "start", state: reportState(state)}
+		if !r.live && order != nil {
+			r.initial.order, r.initial.key = order, key
+			if previous, ok := order.latest.Swap(key, r.done); ok {
+				r.initial.previous = previous.(chan struct{})
+			}
+		}
 	}
 	r.mu.Unlock()
 	r.notify()
@@ -111,6 +127,7 @@ func (r *progressReporter) finish(state media.PlayState, started, played, failed
 	default:
 	}
 	r.mu.Lock()
+	state.Unstarted = !started
 	r.final = &progressReport{event: "stopped", state: reportState(state), save: started && !r.live, played: played, failed: failed, completed: !failed && r.ctx.Err() == nil}
 	r.pending = nil
 	if !r.final.completed || asynchronous {
@@ -179,6 +196,12 @@ func (r *progressReporter) run() {
 			return
 		}
 		if job.event == "start" {
+			if job.order != nil {
+				defer job.order.latest.CompareAndDelete(job.key, r.done)
+			}
+			if job.previous != nil {
+				<-job.previous
+			}
 			r.record(ctx, r.client.ReportPlaying(ctx, "start", job.state))
 		}
 		r.record(ctx, r.client.ReportPlaying(ctx, "progress", job.state))

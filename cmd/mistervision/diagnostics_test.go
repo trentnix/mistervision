@@ -138,7 +138,7 @@ func decodeStartupEvents(t *testing.T, data []byte) []map[string]any {
 }
 
 func TestBadDiagnosticsDoNotPreventStartup(t *testing.T) {
-	for _, data := range []string{`{"enabled":true,"max_bytes":1}`, `{"enabled":true,"path":"blocked/log"}`, `null`} {
+	for _, data := range []string{`{"enabled":true,"max_bytes":1}`, `{"enabled":true,"path":"blocked/log"}`, `{"enabled":true,"path":"settings.json"}`, `null`} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"diagnostics":`+data+`}`), 0600); err != nil {
 			t.Fatal(err)

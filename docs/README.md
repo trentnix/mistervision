@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [project README](../README.md) for installation and everyday use. These guides describe the current source. The [gap analysis](GAP_ANALYSIS.md) covers v1.7.0 and lists remaining features and validation work.
+Start with the [project README](../README.md) for installation and everyday use. These guides describe the current source. The [gap analysis](GAP_ANALYSIS.md) lists remaining features and validation work.
 
 | Guide | Contents |
 | --- | --- |

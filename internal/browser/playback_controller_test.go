@@ -41,6 +41,12 @@ func newControllerFixture(t *testing.T) *controllerFixture {
 	f.c.Handle(PlaybackEvent{Kind: PlaybackPosition, ID: 1, Ticks: 20000000}, f.now)
 	return f
 }
+
+func (f *controllerFixture) togglePause() {
+	s := browserSession{controller: f.c, model: New()}
+	s.handlePlaybackKey(control.Open, false, f.now)
+}
+
 func expectCommand(t *testing.T, q chan playback.Control, kind playback.ControlKind) {
 	t.Helper()
 	select {
@@ -55,8 +61,8 @@ func expectCommand(t *testing.T, q chan playback.Control, kind playback.ControlK
 
 func TestStopDetachesReportsButWaitsForDecoder(t *testing.T) {
 	f := newControllerFixture(t)
-	f.c.Key(control.Back, f.now)
-	f.c.Key(control.Back, f.now) // Repeated Stop must not close the cleanup signal twice.
+	f.c.stopByUser()
+	f.c.stopByUser() // Repeated Stop must not close the cleanup signal twice.
 	if !f.calls[0].canceled {
 		t.Fatal("Stop did not cancel decoding")
 	}
@@ -68,7 +74,7 @@ func TestStopDetachesReportsButWaitsForDecoder(t *testing.T) {
 	if !f.c.Snapshot(f.now).Active {
 		t.Fatal("browser reclaimed output before the decoder exited")
 	}
-	if !f.c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now) || f.c.Snapshot(f.now).Active {
+	if !f.c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now).Ended || f.c.Snapshot(f.now).Active {
 		t.Fatal("decoder completion did not return to browsing")
 	}
 }
@@ -76,7 +82,7 @@ func TestStopDetachesReportsButWaitsForDecoder(t *testing.T) {
 func TestImmediateReopenUsesPositionPendingSave(t *testing.T) {
 	for _, saved := range []bool{false, true} {
 		f := newControllerFixture(t)
-		f.c.Key(control.Back, f.now)
+		f.c.stopByUser()
 		f.c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
 		if saved {
 			f.c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 1}, f.now)
@@ -90,8 +96,32 @@ func TestImmediateReopenUsesPositionPendingSave(t *testing.T) {
 			t.Fatal("immediate reopen lost the position still being saved")
 		}
 		f.c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 1}, f.now)
-		if f.c.cleanupComplete {
+		if _, pending := f.c.pendingSave(f.c.item.ID); !pending {
 			t.Fatal("old cleanup changed the new session")
+		}
+	}
+}
+
+func TestSeekReplacementOwnsItsResumePosition(t *testing.T) {
+	for _, cleanupFirst := range []bool{false, true} {
+		f := newControllerFixture(t)
+		c := f.c
+		c.jumpTo(800000000, f.now)
+		c.Handle(PlaybackEvent{Kind: PlaybackPrepared, ID: 2}, f.now)
+		cleanup := PlaybackEvent{Kind: PlaybackCleanupDone, ID: 1}
+		if cleanupFirst {
+			c.Handle(cleanup, f.now)
+		}
+		c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
+		if !cleanupFirst {
+			c.Handle(cleanup, f.now)
+		}
+		c.Handle(PlaybackEvent{Kind: PlaybackPosition, ID: 2, Ticks: 820000000}, f.now)
+		c.stopByUser()
+		c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2}, f.now)
+		c.Start(playback.Request{Item: c.item}, false, f.now)
+		if offset := f.calls[2].offset; offset == nil || *offset != 820000000 {
+			t.Fatalf("lost replacement position (original cleanup first: %v)", cleanupFirst)
 		}
 	}
 }
@@ -161,7 +191,7 @@ func TestControllerSeekRetargetDuringHandoff(t *testing.T) {
 		t.Fatal("retarget did not restore destination")
 	}
 	// The old decoder finishes while the new destination is still debouncing.
-	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now) {
+	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now).Ended {
 		t.Fatal("handoff ended item")
 	}
 	c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2}, f.now) // obsolete replacement
@@ -192,7 +222,7 @@ func TestControllerSeekRetargetDuringHandoff(t *testing.T) {
 func TestControllerPreservesPauseAndRejectsStaleEvents(t *testing.T) {
 	f := newControllerFixture(t)
 	c := f.c
-	c.Key(control.Open, f.now)
+	f.togglePause()
 	expectCommand(t, f.calls[0].controls, playback.SetPaused)
 	c.Handle(PlaybackEvent{Kind: PlaybackPaused, ID: 1, Value: true}, f.now)
 	c.Key(control.SeekForward, f.now)
@@ -215,7 +245,7 @@ func TestControllerPreservesPauseAndRejectsStaleEvents(t *testing.T) {
 	if !c.Snapshot(f.now.Add(5*time.Second-time.Nanosecond)).ControlsVisible || c.Snapshot(f.now.Add(5*time.Second)).ControlsVisible {
 		t.Fatal("control reveal duration changed")
 	}
-	c.Key(control.Open, f.now)
+	f.togglePause()
 	if c.Snapshot(f.now).ControlsVisible {
 		t.Fatal("pause toggle left controls visible")
 	}
@@ -227,7 +257,7 @@ func TestControllerSeekFailureAndStop(t *testing.T) {
 	c.Tick(f.now.Add(time.Second))
 	expectCommand(t, f.calls[0].controls, playback.SetPaused)
 	c.Handle(PlaybackEvent{Kind: PlaybackPaused, ID: 1, Value: true}, f.now)
-	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2, Err: errors.New("stream failed")}, f.now) {
+	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2, Err: errors.New("stream failed")}, f.now).Ended {
 		t.Fatal("failed seek ended original item")
 	}
 	expectCommand(t, f.calls[0].controls, playback.Resume)
@@ -237,14 +267,14 @@ func TestControllerSeekFailureAndStop(t *testing.T) {
 	}
 	c.Key(control.SeekForward, f.now)
 	c.Tick(f.now.Add(time.Second))
-	c.Key(control.Back, f.now)
+	c.stopByUser()
 	if !f.calls[0].canceled || !f.calls[2].canceled {
 		t.Fatal("stop did not cancel both processes")
 	}
-	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 3}, f.now) {
+	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 3}, f.now).Ended {
 		t.Fatal("canceled replacement ended item")
 	}
-	if !c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now) || c.running {
+	if !c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now).Ended || c.running {
 		t.Fatal("stop did not finish item")
 	}
 }
@@ -256,7 +286,7 @@ func TestControllerStopWhileRetargetWaitsWithoutDecoder(t *testing.T) {
 	c.Handle(PlaybackEvent{Kind: PlaybackPrepared, ID: 2}, f.now)
 	c.Key(control.SeekForward, f.now)
 	c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
-	c.Key(control.Back, f.now)
+	c.stopByUser()
 	c.Tick(f.now.Add(time.Second))
 	if c.running || len(f.calls) != 2 {
 		t.Fatal("stop launched another seek")
@@ -285,7 +315,7 @@ func TestControllerSeekFailureAfterOriginalEnded(t *testing.T) {
 	c.Tick(f.now.Add(1500 * time.Millisecond))
 
 	// The original has released its output. A failed replacement cannot resume it.
-	if c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 3, Err: errors.New("stream failed")}, f.now) {
+	if result := c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 3, Err: errors.New("stream failed")}, f.now); !result.Ended || result.Advance {
 		t.Fatal("failed replacement reported normal item completion")
 	}
 	p := c.Snapshot(f.now)
@@ -328,7 +358,7 @@ func TestMenuSeekStaysVisibleThroughRetargetAndStartup(t *testing.T) {
 	if !c.Snapshot(ready.Add(8 * time.Second)).ControlsVisible {
 		t.Fatal("subsequent seek did not retain the open menu")
 	}
-	c.Key(control.Back, ready.Add(9*time.Second))
+	c.stopByUser()
 	if c.Snapshot(ready.Add(9 * time.Second)).ControlsVisible {
 		t.Fatal("stopping retained seek menu")
 	}
@@ -388,12 +418,12 @@ func TestUpTogglesMusicControls(t *testing.T) {
 func TestPauseIntentSurvivesEarlierAcknowledgment(t *testing.T) {
 	f := newControllerFixture(t)
 	c := f.c
-	c.Key(control.Open, f.now)
+	f.togglePause()
 	expectCommand(t, c.active.controls, playback.SetPaused)
-	c.Key(control.Open, f.now)
+	f.togglePause()
 	expectCommand(t, c.active.controls, playback.Resume)
 	c.Handle(PlaybackEvent{Kind: PlaybackPaused, ID: c.active.id, Value: true}, f.now)
-	c.Key(control.Open, f.now)
+	f.togglePause()
 	expectCommand(t, c.active.controls, playback.SetPaused)
 }
 
@@ -451,5 +481,57 @@ func TestStartupAppliesLatestPauseIntentOnce(t *testing.T) {
 				t.Fatal("startup lost latest pause intent")
 			}
 		})
+	}
+}
+
+func TestStopBeforeFirstPositionKeepsPendingResume(t *testing.T) {
+	for _, action := range []string{"reopen", "seek"} {
+		t.Run(action, func(t *testing.T) {
+			f := newControllerFixture(t)
+			c := f.c
+			const pos = 1520000000
+			c.Handle(PlaybackEvent{Kind: PlaybackPosition, ID: 1, Ticks: pos}, f.now)
+			if action == "seek" {
+				c.jumpTo(3000000000, f.now)
+				c.Handle(PlaybackEvent{Kind: PlaybackPrepared, ID: 2}, f.now)
+				c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
+			} else {
+				c.stopByUser()
+				c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
+				c.Start(playback.Request{Item: c.item}, false, f.now)
+			}
+			c.stopByUser()
+			c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2}, f.now)
+			c.Start(playback.Request{Item: c.item}, false, f.now)
+			if off := f.calls[2].offset; off == nil || *off != pos {
+				t.Fatal("unstarted decoder displaced confirmed progress")
+			}
+		})
+	}
+}
+
+func TestNewestConfirmedResumeWinsAcrossCleanupOrder(t *testing.T) {
+	f := newControllerFixture(t)
+	c := f.c
+	c.stopByUser()
+	c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 1}, f.now)
+	c.Start(playback.Request{Item: c.item, StartTicks: new(int64)}, false, f.now)
+	if off := f.calls[1].offset; off == nil || *off != 0 {
+		t.Fatal("pending save overrode explicit restart")
+	}
+	c.Handle(PlaybackEvent{Kind: PlaybackPosition, ID: 2, Ticks: 40000000}, f.now)
+	c.stopByUser()
+	c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: 2}, f.now)
+	if pos, _ := c.pendingSave(c.item.ID); pos == nil || *pos != 40000000 {
+		t.Fatal("latest confirmed position lost")
+	}
+	if result := c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 2}, f.now); result.SavedItemID != "" {
+		t.Fatal("refreshed before all reports finished")
+	}
+	if pos, pending := c.pendingSave(c.item.ID); !pending || pos != nil {
+		t.Fatal("old report restored stale resume position")
+	}
+	if result := c.Handle(PlaybackEvent{Kind: PlaybackCleanupDone, ID: 1}, f.now); result.SavedItemID != c.item.ID {
+		t.Fatal("missing final refresh")
 	}
 }

@@ -190,6 +190,14 @@ func TestBundledInterlacedCoreMatchesRuntime(t *testing.T) {
 	if manifest.Version != coreVersion || spec.SHA256 != coreSHA256 || len(data) != coreSize || fmt.Sprintf("%x", sha256.Sum256(data)) != coreSHA256 {
 		t.Fatal("bundled interlaced core, release manifest, and runtime verification disagree")
 	}
+	// A valid core outside the card must fail before looking up the user's INI.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "InterlacedMenu.rbf"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareCore(dir, false); err == nil || !strings.Contains(err.Error(), "inside /media/fat") {
+		t.Fatalf("invalid path reached hardware setup: %v", err)
+	}
 	// A changed byte must fail before prepareCore reads the host INI or writes
 	// a launch descriptor. A truncated or older core must fail as well.
 	data[len(data)/2] ^= 1
@@ -204,6 +212,32 @@ func TestBundledInterlacedCoreMatchesRuntime(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(dir, "Interlaced.mgl")); !os.IsNotExist(err) {
 			t.Fatal("invalid core wrote a launch descriptor")
+		}
+	}
+}
+
+func TestRejectAmbiguousManagedBlocks(t *testing.T) {
+	for _, tc := range []struct {
+		start, end, core string
+		configure        func([]byte) ([]byte, error)
+	}{
+		{blockStart, blockEnd, coreName, CoreConfig},
+		{consoleModeBlockStart, consoleModeBlockEnd, framebufferCore, func(b []byte) ([]byte, error) { return consoleModeConfig(b, false) }},
+	} {
+		block := tc.start + "\n[" + tc.core + "]\nmain=MiSTer\n" + tc.end + "\n"
+		for _, text := range []string{tc.end + "\n", block + block, tc.start + "\n[Menu]\nvideo_mode=6\n" + block,
+			tc.start + "\n[" + tc.core + "]\n[Menu]\nvideo_mode=6\n" + tc.end + "\n"} {
+			if _, err := tc.configure([]byte(text)); err == nil {
+				t.Errorf("accepted ambiguous block %q", text)
+			}
+		}
+		kept := "[Menu]\r\nvideo_mode=6 ; [" + tc.core + "] is managed\r\n; [" + tc.core + "]\r\n"
+		if _, err := tc.configure([]byte(kept + "[" + strings.ToLower(tc.core) + "] ; custom\n")); err == nil {
+			t.Error("accepted a real conflicting section")
+		}
+		got, err := tc.configure([]byte(kept + strings.ReplaceAll(block, "\n", "\r\n")))
+		if err != nil || !strings.HasPrefix(string(got), kept+tc.start+"\n") {
+			t.Errorf("CRLF replacement: %q, %v", got, err)
 		}
 	}
 }

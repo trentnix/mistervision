@@ -32,6 +32,7 @@ type previewTrackPicker struct {
 	versions         []playback.PreviewVersion
 	explicitVersion  bool
 	pendingVersion   string
+	refreshOnClose   bool
 }
 
 type previewTrackTab struct {

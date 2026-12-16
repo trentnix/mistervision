@@ -39,7 +39,9 @@ For a fixed or remote address, add server.provider and server.url to settings.js
 
 Updates and older installations
 
-Manual installations use About -> View release -> Install. The standard launcher restarts the app after successful installation. Custom launchers without restart support require reopening it. Updates preserve settings and state. Interrupted replacements recover at startup. Keep .update-pending if recovery is needed.
+Manual installations use About -> View release -> Install. The standard launcher restarts the app after successful installation. Custom launchers without restart support require reopening it. Updates preserve settings and state. Startup retries interrupted updates. If the SD card has a storage problem, fix it and restart with .update-pending in place.
+
+If startup cannot verify rollback files, exit MiSTerVision and back up the application folder. Move /media/fat/mistervision/.update-pending outside the application folder and keep it as a backup. Before launching again, follow the manual installation steps above using the complete ZIP from one release. Preserve your settings and state.
 
 First installation and upgrades from v1.4.0 or earlier require Downloader or a manual file copy. Older About installers cannot install these renamed archives. When moving from MiSTerFin CRT, back up the old directory and follow https://github.com/trentnix/mistervision/blob/main/docs/GO_BUILD.md#moving-from-misterfin-crt before installing. Do not copy old binaries over the new pair.
 

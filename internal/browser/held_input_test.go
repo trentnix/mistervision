@@ -23,9 +23,9 @@ func TestHeldSeekAccumulatesWithoutListAcceleration(t *testing.T) {
 			s.controller.item.RunTimeTicks = 3600 * 10000000
 			drainPlayerCommands(s.controller)
 			start := time.Unix(100, 0)
-			s.dispatchKeyAt(control.Next, start)
+			s.handleInput(control.Event{Action: control.Next}, start)
 			for _, ms := range []int{350, 400, 460, 600, 650, 850, 900} {
-				s.dispatchKeyAt(control.Next.Repeat(), start.Add(time.Duration(ms)*time.Millisecond))
+				s.handleInput(control.Event{Action: control.Next.Repeat()}, start.Add(time.Duration(ms)*time.Millisecond))
 			}
 			switch kind {
 			case "Movie":

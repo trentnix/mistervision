@@ -54,7 +54,8 @@ const (
 	messageDetailsFailed         = "Could not load details. Use Retry to try again."
 	messagePhotoFailed           = "Could not load this photo."
 	messageMusicBackgroundFailed = "Background unavailable. Check music assets."
-	messageQueueLimit            = "There are too many items to play at once. Choose fewer than 10001 items and try again."
+	messageQueueLimit            = "The queue can hold up to 10,000 items. Choose fewer items and try again."
+	messageQueueBusy             = "Too many requests are waiting. Try again in a moment."
 )
 
 // Update recovery and installation prerequisites.
@@ -62,6 +63,7 @@ const (
 	messageNoRelease                = "No public release available."
 	messageUpdateCheckFailed        = "Could not check for updates. Check your internet connection, then try Check updates again."
 	messageUpdateStopPlayback       = "Stop playback before installing an update."
+	messageUpdateManualRecovery     = "Recovery failed. Reinstall the full release ZIP."
 	messageUpdateRecovery           = "Recovery needed. Exit and relaunch MiSTerVision."
 	messageUpdateCanceled           = "Update canceled. Existing installation kept."
 	messageUpdateManual             = "Install the release ZIP manually. This updater cannot install it. Existing installation kept."

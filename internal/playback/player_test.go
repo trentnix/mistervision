@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -44,17 +45,23 @@ func TestProgressParser(t *testing.T) {
 }
 
 func TestPlayerLifecycle(t *testing.T) {
-	for _, mode := range []string{"eof", "resume", "cancel", "failure"} {
+	for _, mode := range []string{"eof", "resume", "cancel", "failure", "truncated", "early-close"} {
 		t.Run(mode, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "player")
 			script := "#!/bin/sh\nprintf 'ANS_TIME_POSITION=0\\n'\ncat /dev/fd/3 >/dev/null\nprintf 'ANS_TIME_POSITION=3\\n'\n"
-			if mode == "failure" {
+			clip := []byte("video")
+			switch mode {
+			case "failure":
 				script = "#!/bin/sh\nexit 1\n"
+			case "early-close":
+				// A decoder can finish without consuming trailing data.
+				script = "#!/bin/sh\nexec 3<&-\nprintf 'ANS_TIME_POSITION=3\\n'\n"
+				clip = make([]byte, 1<<20)
 			}
 			if err := os.WriteFile(path, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
-			runLifecycle(t, path, false, mode, []byte("video"))
+			runLifecycle(t, path, false, mode, clip)
 		})
 	}
 }
@@ -93,7 +100,7 @@ func runLifecycle(t *testing.T, player string, headless bool, mode string, clip 
 		case "/Items/movie":
 			if mode == "audio-decode" {
 				fmt.Fprint(w, `{"Id":"movie","Type":"Audio","RunTimeTicks":30000000,"UserData":{"PlaybackPositionTicks":20000000}}`)
-			} else if mode == "resume" {
+			} else if mode == "resume" || mode == "truncated" {
 				fmt.Fprint(w, `{"Id":"movie","Type":"Movie","RunTimeTicks":1000000000,"UserData":{"PlaybackPositionTicks":20000000}}`)
 			} else {
 				fmt.Fprint(w, `{"Id":"movie","Type":"Movie","RunTimeTicks":30000000}`)
@@ -117,6 +124,10 @@ func runLifecycle(t *testing.T, player string, headless bool, mode string, clip 
 				w.(http.Flusher).Flush()
 				<-r.Context().Done()
 			} else {
+				if mode == "truncated" {
+					// The decoder sees EOF and exits successfully despite a short HTTP response.
+					w.Header().Set("Content-Length", "4096")
+				}
 				w.Write(clip)
 			}
 		default:
@@ -153,6 +164,10 @@ func runLifecycle(t *testing.T, player string, headless bool, mode string, clip 
 	if mode == "failure" {
 		if err == nil {
 			t.Fatal("missing player failure")
+		}
+	} else if mode == "truncated" {
+		if !errors.Is(err, ErrInterrupted) {
+			t.Fatalf("truncated stream returned %v, want ErrInterrupted", err)
 		}
 	} else if err != nil {
 		t.Fatal(err)
@@ -199,7 +214,7 @@ func TestCancelBeforeStreamHeadersStillStopsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	requested := make(chan struct{})
-	stopped := make(chan struct{}, 1)
+	stopped := make(chan jellyfin.PlayState, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/Items/movie":
@@ -208,7 +223,11 @@ func TestCancelBeforeStreamHeadersStillStopsSession(t *testing.T) {
 			close(requested)
 			<-r.Context().Done()
 		case "/Sessions/Playing/Stopped":
-			stopped <- struct{}{}
+			var report jellyfin.PlayState
+			if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+				t.Error(err)
+			}
+			stopped <- report
 		default:
 			t.Errorf("unexpected report during canceled startup: %s", r.URL.Path)
 		}
@@ -219,7 +238,7 @@ func TestCancelBeforeStreamHeadersStillStopsSession(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		result <- Run(ctx, client, Config{VideoDecoder: desktopplayer.Decoder{Player: path}, AudioDecoder: desktopplayer.Decoder{Player: path}}, Request{Item: media.Item{ID: "movie", Type: "Movie"}, Callbacks: Callbacks{Position: func(int64) {}}})
+		result <- Run(ctx, client, Config{VideoDecoder: desktopplayer.Decoder{Player: path}, AudioDecoder: desktopplayer.Decoder{Player: path}}, Request{StartTicks: new(int64(900000000)), Item: media.Item{ID: "movie", Type: "Movie"}, Callbacks: Callbacks{Position: func(int64) {}}})
 	}()
 	select {
 	case <-requested:
@@ -236,7 +255,10 @@ func TestCancelBeforeStreamHeadersStillStopsSession(t *testing.T) {
 		t.Fatal("cancel did not finish")
 	}
 	select {
-	case <-stopped:
+	case report := <-stopped:
+		if report.Failed == nil || !*report.Failed || report.PositionTicks != 0 || report.PlaySessionID == "" {
+			t.Errorf("abandoned seek reported a playback position or lost cleanup: %+v", report)
+		}
 	default:
 		t.Fatal("transcode session was not stopped")
 	}

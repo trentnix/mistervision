@@ -18,7 +18,7 @@ Only the active connection accepts remote control. Switching to Plex cancels and
 | Repeat | RepeatNone, RepeatAll, and RepeatOne. Explicit track navigation still changes entries. |
 | Message | Display an administrator message for eight seconds through the shared UI. |
 
-Playback reports include queue order, current occurrence, repeat/shuffle state, and seek capability. Reordering around the current item preserves the decoder when no new start position is requested. Local album playback and rolling library-shuffle batches also report their queues. An explicit remote queue operation takes over the retained batch.
+Playback reports include queue order, current occurrence, repeat/shuffle state, and seek capability. Reordering around the current item preserves the decoder when no new start position is requested. Local album playback also reports its queue. Playlists stay paged until a remote queue command needs the full list.
 
 Queues are limited to 10,000 entries, with a 30-second lookup limit. Queue and repeat state are not saved across application restarts. Only Audio and Video are advertised. Remote volume, mute, photos, screenshots, subtitles, and audio-track selection are not advertised. Local video options remain available. FFplay lacks music seeking and cannot show shared messages inside its separate video window.
 

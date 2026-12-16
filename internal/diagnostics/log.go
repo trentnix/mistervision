@@ -2,7 +2,9 @@ package diagnostics
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -10,6 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 )
+
+// Every record carries the marker because a rotated file can start at any event.
+const logApplication = "MiSTerVision"
 
 // Log owns a bounded event queue and one disk worker. A nil Log disables logging.
 // Record never waits for disk. Close drains accepted events and joins the worker.
@@ -37,7 +42,13 @@ func Open(c Config) (*Log, error) {
 	if err := os.MkdirAll(filepath.Dir(c.Path), 0700); err != nil {
 		return nil, err
 	}
-	// Both files belong to this logger. Start each run without stale rotation data.
+	// Check both names before deleting or truncating either file. A typo in
+	// the settings can point the logger at the settings file itself.
+	for _, path := range []string{c.Path, c.Path + ".1"} {
+		if err := checkLogFile(path); err != nil {
+			return nil, err
+		}
+	}
 	if err := os.Remove(c.Path + ".1"); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -48,6 +59,38 @@ func Open(c Config) (*Log, error) {
 	l := &Log{queue: make(chan slog.Record, 128), done: make(chan struct{})}
 	go l.write(w)
 	return l, nil
+}
+
+// checkLogFile accepts new files and the structured records written by Log.
+// Reject links and special files before opening them, even for a read.
+func checkLogFile(path string) error {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("diagnostics path is not a regular file")
+	}
+	if info.Size() == 0 {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var first struct {
+		Time            time.Time
+		App, Level, Msg string
+	}
+	if err := json.NewDecoder(io.LimitReader(f, 64<<10)).Decode(&first); err != nil ||
+		first.App != logApplication || first.Time.IsZero() || first.Msg == "" || (first.Level != "INFO" && first.Level != "WARN") {
+		return errors.New("existing file is not a diagnostics log")
+	}
+	return nil
 }
 
 // Record queues a structured event. Names and string attributes must be static
@@ -91,7 +134,7 @@ func (l *Log) Close() error {
 func (l *Log) write(w *rotatingFile) {
 	defer close(l.done)
 	defer func() { l.err = errors.Join(l.err, w.file.Close()) }()
-	handler := slog.NewJSONHandler(w, nil)
+	handler := slog.NewJSONHandler(w, nil).WithAttrs([]slog.Attr{slog.String("app", logApplication)})
 	ctx := context.Background()
 	emit := func(record slog.Record) {
 		if l.err == nil {

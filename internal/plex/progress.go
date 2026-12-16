@@ -29,6 +29,11 @@ func (p playbackReports) ReportPlaying(ctx context.Context, event string, state 
 			status = "paused"
 		}
 	case "stopped":
+		// Plex saves the timeline even on stop. A canceled seek has no
+		// timeline to finish. The stream still releases its own transcode.
+		if state.Unstarted {
+			return nil
+		}
 		status = "stopped"
 	default:
 		return errors.New("invalid playback event")

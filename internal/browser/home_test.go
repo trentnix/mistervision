@@ -13,6 +13,14 @@ func homeEpisode(id, action string) media.Item {
 	return media.Item{ID: id, Name: "Episode name", Type: "Episode", SeriesID: "series", SeriesName: "Dungeons and Dragons", ParentIndexNumber: &season, IndexNumber: &episode, ContinueAction: action}
 }
 
+func TestHomeSignInFailureDoesNotRestartSelection(t *testing.T) {
+	s := setupMusicSession(t)
+	s.handleHome(homeResult{generation: s.home.generation, err: media.ErrUnauthorized})
+	if s.selection.key != "" || !s.setupHasFocus() {
+		t.Fatal("home refresh restarted selection work during sign-in")
+	}
+}
+
 func TestHomeCardAndListNavigation(t *testing.T) {
 	s := testSession(t)
 	s.home.items = []media.Item{homeEpisode("episode", "next")}

@@ -5,38 +5,92 @@ import (
 	"time"
 
 	"mistervision/internal/input/control"
-
 	"mistervision/internal/musicviz"
 	"mistervision/internal/playback"
 	"mistervision/internal/rendering"
 )
 
-// draw owns frame pacing and the paused-overlay refresh check.
+// draw presents one frame at the output's cadence. Paused video requires an
+// explicit decoder refresh whenever the overlay changes.
 func (s *browserSession) draw() error {
-	now := time.Now()
-	s.refreshGuide(now)
+	// Wait for a canceled video decoder to relinquish the framebuffer before
+	// drawing a sign-in screen over it.
+	if s.setup.Kind != rendering.SetupHidden && s.controller.running && s.controller.state.PlayingVideo && s.controller.stoppedByUser {
+		return nil
+	}
+	scene := s.prepareScene(time.Now())
+	interval := s.output.FrameInterval(scene.Video)
+	if interval != s.frameInterval {
+		s.frameInterval = interval
+		s.ticker.Reset(interval)
+	}
+	frame := s.renderer.Render(s.geometry.Width, s.geometry.Height, scene)
+	if err := s.output.Present(frame); err != nil {
+		return err
+	}
+	if !frame.Video || !scene.Playback.Paused {
+		s.lastVideoOverlay = s.lastVideoOverlay[:0]
+	} else if !bytes.Equal(s.lastVideoOverlay, frame.Overlay) && s.controller.Refresh() {
+		// A busy decoder must retry on the next frame. Remember the overlay
+		// only after both presentation and the redraw request succeed.
+		s.lastVideoOverlay = append(s.lastVideoOverlay[:0], frame.Overlay...)
+	}
+	return nil
+}
+
+// prepareScene reads state without changing it. The scene borrows its data
+// until the next event on the browser loop.
+func (s *browserSession) prepareScene(now time.Time) rendering.Scene {
 	scene := sceneFromModel(s.model, s.controller.Snapshot(now), s.setup, s.selection.visible(), s.selection.err, now)
 	if item := scene.Content.Item(); scene.Root && item != nil && item.ID == continueID {
 		scene.LibraryLoading = !s.home.loaded
-	}
-	// Start the notice timer when browsing can actually display it, including
-	// after a long Quick Connect sign-in. Consume it so navigation cannot repeat it.
-	if len(s.startupNotices) > 0 && !now.Before(s.message.Until) && scene.Setup.Kind == rendering.SetupHidden && !s.about.Visible && scene.Content.Detail == nil && !scene.Content.Loading && scene.Content.Error == "" {
-		s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: "Settings", Text: s.startupNotices[0], Until: now.Add(4 * time.Second)}}
-		s.startupNotices = s.startupNotices[1:]
 	}
 	if s.guide.active {
 		scene.Guide = s.guide.programs
 	}
 	scene.ExitConfirm = scene.ExitConfirm || s.confirmExit
+	scene.Title = s.config.Title
+	scene.Background = s.config.Background
+	scene.Message = s.message.MessagePresentation
+	scene.About = s.about
+	scene.ServersAvailable = s.canOpenServers()
+	scene.Controls = s.controls
+	if setup := s.setupHasFocus(); setup || s.about.Visible {
+		scene.About.Visible = !setup
+		scene.Video, scene.Audio = false, false
+		scene.Playback = rendering.PlaybackPresentation{}
+		return scene
+	}
 	scene.OptionsAvailable = s.optionsAvailable()
 	scene.ChannelFavoriteAction = s.channelFavoriteAction()
 	scene.Options = s.optionsPresentation()
 	scene.PreviewTrackAction = s.previewTrackShortcut()
-	preview := s.previewTracks()
+	preview := &s.preview
 	scene.PreviewTracks = preview.presentation()
 	scene.PreviewTrackSummary = preview.summary
 	scene.PreviewDurationTicks = preview.tracks.RunTimeTicks
+	s.presentListing(&scene)
+	s.presentMusic(&scene)
+	if s.postPlay.visible {
+		scene.PostPlay = s.postPlayPresentation()
+		scene.OptionsAvailable = false
+	}
+	if item := scene.Content.Detail; item != nil && !scene.Playback.Active && item.ID == s.watched.itemID {
+		scene.WatchedMessage = s.watched.message
+	}
+	s.presentChapters(&scene)
+	scene.Playback.SeekThumbnail = s.seekPreview.thumbnail(s.controller, scene.Playback)
+	switch s.playbackOwner() {
+	case playbackLocalSequence:
+		scene.Playback.QueueNavigation = s.inPlaylist()
+	case playbackQueued:
+		scene.Playback.QueueNavigation = s.playbackQueue.queue.Len() > 1
+	}
+	return scene
+}
+
+// presentListing selects the shortcuts and labels for the current library.
+func (s *browserSession) presentListing(scene *rendering.Scene) {
 	v := s.model.Current()
 	if next := s.model.nextLibraryView(); next != "" {
 		scene.LibraryViewRoot = true
@@ -58,7 +112,10 @@ func (s *browserSession) draw() error {
 	if s.canJumpList() {
 		scene.ListJumpLetter = s.listJump.letter()
 	}
+}
 
+// presentMusic keeps album navigation and the music player on the same track.
+func (s *browserSession) presentMusic(scene *rendering.Scene) {
 	scene.BackToAlbum = s.canReturnToAlbum()
 	if s.playbackQueue.albumList {
 		scene.AlbumListening = true
@@ -78,27 +135,8 @@ func (s *browserSession) draw() error {
 			scene.Content.Title = genre + " / " + scene.Content.Title
 		}
 	}
-	if s.postPlay.visible {
-		scene.PostPlay = s.postPlayPresentation()
-		scene.OptionsAvailable = false
-	}
-	if item := scene.Content.Detail; item != nil && !scene.Playback.Active && item.ID == s.watched.itemID {
-		scene.WatchedMessage = s.watched.message
-	}
-	scene.Title = s.config.Title
-	scene.Background = s.config.Background
-	scene.Message = s.message.MessagePresentation
-	scene.About = s.about
-	scene.ServersAvailable = s.canOpenServers()
-	scene.Controls = s.controls
-	s.presentChapters(&scene)
-	scene.Playback.SeekThumbnail = s.seekPreview.thumbnail(s.controller, scene.Playback)
-	scene.Playback.QueueNavigation = s.playlistPlayback() || (s.playbackQueue.active && s.playbackQueue.queue.Len() > 1)
 	scene.Music = s.music.library
-	scene.MusicIndex = s.music.backgroundIndex(scene.Artwork.Backdrop != nil, scene.Artwork.Primary != nil, s.selection.coverPending || s.selection.backdropPending)
-	if scene.Audio {
-		s.loadMusicAssets(scene.MusicIndex)
-	}
+	scene.MusicIndex = s.music.assetIndex
 	scene.Shuffle = s.playbackQueue.active && s.playbackQueue.queue.Shuffled()
 	scene.MusicMessage = s.music.error
 	if s.music.library != nil && !s.music.library.Ready(scene.MusicIndex) && s.music.loading {
@@ -107,28 +145,11 @@ func (s *browserSession) draw() error {
 	if scene.MusicIndex == musicviz.ArtworkBackground {
 		scene.MusicMessage = ""
 	}
-	scene.MusicLabel = now.Before(s.music.labelUntil)
+	scene.MusicLabel = scene.Now.Before(s.music.labelUntil)
 	scene.HideMusicTrackInfo = s.music.hideTrackInfo
 	signal := s.music.levels
-	if now.Sub(s.music.levelTime) > 250*time.Millisecond || !s.controller.running {
+	if scene.Now.Sub(s.music.levelTime) > 250*time.Millisecond || !s.controller.running {
 		signal = playback.AudioLevels{}
 	}
-	scene.MusicFrame = musicviz.Frame{Now: now, Levels: signal.Stereo, Bands: signal.Bands, Paused: scene.Playback.Paused, Stopped: !scene.Playback.Active, Artwork: scene.Artwork.Primary}
-	interval := s.output.FrameInterval(scene.Video)
-	if interval != s.frameInterval {
-		s.frameInterval = interval
-		s.ticker.Reset(interval)
-	}
-	frame := s.renderer.Render(s.geometry.Width, s.geometry.Height, scene)
-	if err := s.output.Present(frame); err != nil {
-		return err
-	}
-	if !frame.Video || !scene.Playback.Paused {
-		s.lastVideoOverlay = s.lastVideoOverlay[:0]
-	} else if !bytes.Equal(s.lastVideoOverlay, frame.Overlay) && s.controller.Refresh() {
-		// A busy decoder must retry on the next frame. Remember the overlay
-		// only after both presentation and the redraw request succeed.
-		s.lastVideoOverlay = append(s.lastVideoOverlay[:0], frame.Overlay...)
-	}
-	return nil
+	scene.MusicFrame = musicviz.Frame{Now: scene.Now, Levels: signal.Stereo, Bands: signal.Bands, Paused: scene.Playback.Paused, Stopped: !scene.Playback.Active, Artwork: scene.Artwork.Primary}
 }

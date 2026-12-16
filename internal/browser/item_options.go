@@ -2,7 +2,6 @@ package browser
 
 import (
 	"context"
-	"time"
 
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
@@ -15,7 +14,7 @@ import (
 type itemOptions struct {
 	visible, busy        bool
 	selected, generation int
-	itemID, message      string
+	message              string
 	cancel               context.CancelFunc
 	page                 musicMenuPage
 }
@@ -29,7 +28,7 @@ func (o *itemOptions) close() {
 
 // optionsAvailable excludes setup, active video, and incomplete track handoffs.
 func (s *browserSession) optionsAvailable() bool {
-	if s.about.Visible || s.setup.Kind != rendering.SetupHidden || s.model.ExitConfirm || s.media.pending || s.media.queued != nil || s.playbackQueue.switching || s.remoteRequests.resolving {
+	if s.about.Visible || s.setup.Kind != rendering.SetupHidden || s.model.ExitConfirm || s.media.changing() || s.playbackQueue.switching || s.remoteRequests.resolving {
 		return false
 	}
 	if s.playbackQueue.albumList {
@@ -46,7 +45,7 @@ func (s *browserSession) optionsAvailable() bool {
 		return false
 	}
 	// A final playback report must finish before a manual change can supersede it.
-	if s.controller.active.id != 0 && s.controller.item.ID == item.ID && !s.controller.cleanupComplete {
+	if _, pending := s.controller.pendingSave(item.ID); pending {
 		return false
 	}
 	_, ok := s.client.(media.WatchedState)
@@ -57,7 +56,6 @@ func (s *browserSession) openOptions() {
 	s.options.close()
 	s.options.visible = true
 	s.options.page = musicPlayerMenu
-	s.options.itemID = s.controller.item.ID
 	s.controller.state.HideControls()
 	s.ensureMusicQueue()
 }
@@ -106,7 +104,7 @@ func (s *browserSession) handleOptionsKey(key control.Action) bool {
 		o.close()
 	case control.TrackPrevious, control.TrackNext:
 		if o.playbackMenu() && s.playbackQueue.active && !s.playbackQueue.switching {
-			return s.handleMusicKey(key)
+			return s.handleTrackKey(key)
 		}
 	case control.Up:
 		o.selected = max(0, o.selected-1)
@@ -120,15 +118,6 @@ func (s *browserSession) handleOptionsKey(key control.Action) bool {
 		}
 	}
 	return true
-}
-
-// optionsRequest captures menu and account generations for a bounded worker.
-func (s *browserSession) optionsRequest(message string) (context.Context, int, int) {
-	s.options.busy = true
-	s.options.message = message
-	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
-	s.options.cancel = cancel
-	return ctx, s.options.generation, s.connection.generation
 }
 
 func (s *browserSession) applyMusicOption() {

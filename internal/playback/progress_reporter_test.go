@@ -71,7 +71,7 @@ func TestProgressReportsCoalesceAndFinishInOrder(t *testing.T) {
 	reporter := newProgressReporter(context.Background(), client, false)
 	canSeek := true
 	state := media.PlayState{ItemID: "item", PlaySessionID: "session", CanSeek: &canSeek}
-	reporter.start(state)
+	reporter.start(state, nil, "")
 	awaitReportSignal(t, started)
 	for i := int64(1); i <= 100; i++ {
 		state.PositionTicks = i
@@ -216,7 +216,7 @@ func TestReportingFailuresAreRememberedButFinalErrorsRemainBestEffort(t *testing
 	client := jellyfin.NewClient(jellyfin.Config{Server: server.URL}, jellyfin.Session{})
 	state := media.PlayState{ItemID: "item", PlaySessionID: "session"}
 	reporter := newProgressReporter(context.Background(), client, false)
-	reporter.start(state)
+	reporter.start(state, nil, "")
 	reporter.progress(state, true, false)
 	awaitReportSignal(t, saved)
 	if !reporter.finish(state, true, false, false, nil) {
@@ -227,6 +227,9 @@ func TestReportingFailuresAreRememberedButFinalErrorsRemainBestEffort(t *testing
 	reporter = newProgressReporter(context.Background(), client, false)
 	if reporter.finish(state, false, false, false, nil) {
 		t.Fatal("final-only error changed the playback outcome")
+	}
+	if !reporter.final.state.Unstarted {
+		t.Fatal("stop presented an unplayed offset as a resume position")
 	}
 }
 
@@ -345,5 +348,60 @@ func TestDecoderFailureDistinguishesStartupAndInterruption(t *testing.T) {
 				t.Fatalf("got %v, want %v", err, want)
 			}
 		})
+	}
+}
+
+type delayedStop struct {
+	blocked, release chan struct{}
+	saves            chan int64
+}
+
+func (d delayedStop) ReportPlaying(ctx context.Context, event string, state media.PlayState) error {
+	if event == "stopped" && state.PositionTicks == 100 {
+		close(d.blocked)
+		select {
+		case <-d.release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+func (d delayedStop) SavePlaybackPosition(_ context.Context, _ string, ticks int64, _ bool) error {
+	d.saves <- ticks
+	return nil
+}
+
+func TestDetachedStopsPersistInPlaybackOrder(t *testing.T) {
+	d := delayedStop{make(chan struct{}), make(chan struct{}), make(chan int64, 3)}
+	var order ReportOrder
+	async := make(chan struct{})
+	close(async)
+	stop := func(key string, ticks int64) *progressReporter {
+		r := newProgressReporter(t.Context(), d, false)
+		state := media.PlayState{ItemID: "movie", PositionTicks: ticks}
+		r.start(state, &order, key)
+		r.finish(state, true, false, false, async)
+		return r
+	}
+	first := stop("alice/movie", 100)
+	awaitReportSignal(t, d.blocked)
+	second := stop("alice/movie", 900)
+	other := stop("bob/movie", 200)
+	awaitReportSignal(t, other.done)
+	close(d.release)
+	awaitReportSignal(t, first.done)
+	awaitReportSignal(t, second.done)
+	close(d.saves)
+	var got []int64
+	for ticks := range d.saves {
+		got = append(got, ticks)
+	}
+	if !reflect.DeepEqual(got, []int64{200, 100, 900}) {
+		t.Fatalf("resume writes out of order: %v", got)
+	}
+	if _, ok := order.latest.Load("alice/movie"); ok {
+		t.Fatal("finished report retained in order map")
 	}
 }

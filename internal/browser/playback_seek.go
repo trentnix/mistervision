@@ -79,7 +79,7 @@ func (c *PlaybackController) launchPendingSeek(target int64) {
 // activatePendingSeek requires a ready replacement and no active decoder.
 // The gate opens only after the old decoder releases the display and audio.
 func (c *PlaybackController) activatePendingSeek(now time.Time) {
-	c.active = c.pending
+	c.activate(c.pending)
 	c.subtitleRequest = 0
 	c.picturePending = false
 	c.subtitleLoading = false

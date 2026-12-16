@@ -32,11 +32,11 @@ type PlaybackController struct {
 
 	// The active decoder may be stopping while a replacement is being prepared.
 	// A zero process ID means that slot has no decoder.
-	active          playbackProcess
-	pending         playbackProcess
-	running         bool // Remains true across a seek, even between decoder processes.
-	stoppedByUser   bool
-	cleanupComplete bool // Final resume save has finished for the active process.
+	active        playbackProcess
+	pending       playbackProcess
+	running       bool // Remains true across a seek, even between decoder processes.
+	stoppedByUser bool
+	saves         map[int]videoSave // Decoder generation -> outstanding video cleanup.
 
 	seekPhase      seekPhase
 	pendingTarget  int64                // Offset requested by the pending replacement.
@@ -51,15 +51,67 @@ func newPlaybackController(launch playbackLaunch) *PlaybackController {
 	return &PlaybackController{launch: launch}
 }
 
+// videoSave tracks cleanup separately from the optional confirmed resume point.
+// A seek or a new item can start before an older decoder finishes reporting.
+type videoSave struct {
+	itemID string
+	resume *int64
+}
+
+// activate tracks cleanup only for decoders that can save recorded video.
+// A canceled replacement behind the start gate never owns a resume position.
+func (c *PlaybackController) activate(process playbackProcess) {
+	c.active = process
+	if isVideoPreview(&c.item) {
+		if c.saves == nil {
+			c.saves = make(map[int]videoSave)
+		}
+		c.saves[process.id] = videoSave{itemID: c.item.ID}
+	}
+}
+
+// pendingSave blocks manual watched changes until every save has finished.
+// Only a decoder that reported progress can supply a resume position.
+func (c *PlaybackController) pendingSave(itemID string) (*int64, bool) {
+	pending := false
+	for _, save := range c.saves {
+		if save.itemID != itemID {
+			continue
+		}
+		pending = true
+		if save.resume != nil {
+			return save.resume, true
+		}
+	}
+	return nil, pending
+}
+
+// rememberPosition supersedes older progress even if this decoder's cleanup
+// finished first. A seek destination alone is never a confirmed position.
+func (c *PlaybackController) rememberPosition() {
+	if !c.state.ProgressSeen || !isVideoPreview(&c.item) {
+		return
+	}
+	for id, save := range c.saves {
+		if save.itemID != c.item.ID {
+			continue
+		}
+		save.resume = nil
+		if id == c.active.id && (c.stoppedByUser || c.seekPhase != seekInactive) {
+			save.resume = new(c.state.PositionTicks)
+		}
+		c.saves[id] = save
+	}
+}
+
 // Start begins a new item after the preceding item has finished. The request
 // supplies the item, optional start position, and any initial track choices.
 func (c *PlaybackController) Start(request playback.Request, paused bool, now time.Time) {
 	item := request.Item
 	// Reopening immediately must not read the old server resume position while
 	// the preceding Stop is still saving the position we already know locally.
-	if request.StartTicks == nil && item.ID == c.item.ID && c.stoppedByUser && !c.cleanupComplete && c.state.ProgressSeen && item.Type != "Audio" && !media.IsLive(item) {
-		resume := c.state.PositionTicks
-		request.StartTicks = &resume
+	if request.StartTicks == nil && isVideoPreview(&item) {
+		request.StartTicks, _ = c.pendingSave(item.ID)
 	}
 	c.tracks = playback.VideoTracks{TrackOptions: playback.TrackOptions{Selection: media.TrackSelection{AudioIndex: -1, SubtitleIndex: -1}}}
 	c.trackOptions = c.tracks.TrackOptions
@@ -77,13 +129,12 @@ func (c *PlaybackController) Start(request playback.Request, paused bool, now ti
 	c.pendingPause = ""
 	c.seekPhase = seekInactive
 	c.stoppedByUser = false
-	c.cleanupComplete = false
 	c.notice = ""
 	c.state = playbackState{
 		PlayingVideo: item.Type != "Audio",
 		LastAdvance:  now,
 	}
-	c.active = c.launch(request)
+	c.activate(c.launch(request))
 	c.running = true
 }
 
@@ -106,8 +157,8 @@ func (c *PlaybackController) Snapshot(now time.Time) rendering.PlaybackPresentat
 	return presentation
 }
 
-// Key receives normalized browser actions. During a seek, retargeting, menu toggling, and
-// stopping are accepted. Music track navigation is handled by the browser.
+// Key handles the track picker, seeking, and overlays for the current decoder.
+// The session routes pause, stop, and navigation to the playback owner.
 func (c *PlaybackController) Key(key control.Action, now time.Time) {
 	if c.picker.visible {
 		c.trackKey(key, now)
@@ -117,7 +168,7 @@ func (c *PlaybackController) Key(key control.Action, now time.Time) {
 		c.openTracks()
 		return
 	}
-	if c.seekPhase != seekInactive && key != control.Back && key != control.ToggleControls {
+	if c.seekPhase != seekInactive && key != control.ToggleControls {
 		if !media.IsLive(c.item) && (key == control.SeekBackward || key == control.SeekForward) {
 			c.retargetSeek(key, now)
 		}
@@ -132,13 +183,6 @@ func (c *PlaybackController) Key(key control.Action, now time.Time) {
 		} else {
 			c.state.seekVideo(&c.item, key, now)
 		}
-	case control.Back:
-		c.stopByUser()
-	case control.Open:
-		c.state.HideControls()
-		paused := !c.wantsPause()
-		c.SetPaused(paused)
-		c.state.showTransport(paused, now)
 	case control.ToggleControls:
 		c.state.ToggleControls(now)
 		// Once requested manually, the skip prompt follows the controls.
@@ -160,9 +204,16 @@ func (c *PlaybackController) stopByUser() {
 	}
 }
 
-// StopForTrackChange leaves queue selection and navigation with the browser.
+// StopForTrackChange cancels any seek before the browser advances a playlist.
+// A retargeted seek can be between decoders, with no end event left to wait for.
 func (c *PlaybackController) StopForTrackChange() {
+	c.picker.visible = false
+	c.clearSeek()
+	c.cancelPendingSeek()
 	c.active.stop()
+	if c.active.id == 0 {
+		c.finishVideo()
+	}
 }
 
 // Refresh requests a redraw of paused video after its overlay changes.

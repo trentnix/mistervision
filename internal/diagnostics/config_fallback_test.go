@@ -50,7 +50,7 @@ func TestConfigurationFallbackRecordsOnlySafeFields(t *testing.T) {
 		if event["msg"] != "configuration.fallback" || event["configuration"] != "ui.json" || event["fallback"] != "default-title" || event["error_kind"] != wantKinds[i] {
 			t.Fatal(event)
 		}
-		if len(event) != 6 {
+		if len(event) != 7 || event["app"] != logApplication {
 			t.Fatalf("unexpected fields: %v", event)
 		}
 	}

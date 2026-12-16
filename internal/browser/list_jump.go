@@ -62,7 +62,7 @@ func (s *browserSession) canJumpList() bool {
 	return (len(s.model.Stack) > 1 || s.model.ListMode) && v.Detail == nil &&
 		!s.model.switchingLibraryView() && !s.about.Visible && !s.confirmExit && !s.model.ExitConfirm && !s.options.visible &&
 		!s.postPlay.visible && s.model.Notice == "" && s.setup.Kind == rendering.SetupHidden && !s.media.pending &&
-		(!s.controller.running || s.controller.stoppedByUser || s.playbackQueue.albumList)
+		!s.playbackHasFocus()
 }
 
 // prepareListJump starts optional indexing when the user holds Left or Right.
@@ -195,48 +195,42 @@ func (j *listJump) choose(row int, now time.Time) bool {
 	return true
 }
 
-// handleInput consumes release events before ordinary screen dispatch. Terminal
-// inputs send individual presses, so they still page without opening a picker.
-func (s *browserSession) handleInput(event control.Event, now time.Time) bool {
-	s.controls = event.Labels
+// handleListJump consumes releases and repeats while picking a letter.
+// Ordinary taps and early repeats still page through the list.
+func (s *browserSession) handleListJump(event control.Event, now time.Time) (handled, redraw bool) {
 	key := event.Action.Base()
 	j := &s.listJump
-	loc := s.model.Current().Location
-	if key != control.Previous && key != control.Next || !s.canJumpList() || j.key != "" && loc != j.location {
-		redraw := j.clear()
-		if event.Released {
-			return redraw
-		}
-		return s.handleKey(event.Action) || redraw
+	v := s.model.Current()
+	if key != control.Previous && key != control.Next || !s.canJumpList() || j.key != "" && v.Location != j.location {
+		return event.Released, j.clear()
 	}
 	if event.Released {
 		if j.key != key {
-			return false
+			return true, false
 		}
 		choice := j.choice
-		redraw := j.clear()
-		if choice >= 0 && j.index.matches(s.model.Current()) {
+		redraw = j.clear()
+		if choice >= 0 && j.index.matches(v) {
 			s.jumpToListRow(j.index.data.Initials[choice].Row)
 		}
-		return redraw
+		return true, redraw
 	}
 	if !event.Action.IsRepeat() {
-		redraw := j.clear()
-		j.key, j.location, j.next = key, loc, now.Add(listJumpDelay)
-		return s.handleKey(event.Action) || redraw
+		redraw = j.clear()
+		j.key, j.location, j.next = key, v.Location, now.Add(listJumpDelay)
+		return false, redraw
 	}
 	if j.key != key {
-		return s.handleKey(event.Action)
+		return false, false
 	}
 	s.prepareListJump()
-	if !j.index.matches(s.model.Current()) || j.index.ready && len(j.index.data.Initials) < 2 {
-		return s.handleKey(event.Action)
+	if !j.index.matches(v) || j.index.ready && len(j.index.data.Initials) < 2 {
+		return false, false
 	}
 	if now.Before(j.next) {
-		return !j.visible && s.handleKey(event.Action)
+		return j.visible, false
 	}
 	if !j.visible {
-		v := s.model.Current()
 		if v.fetching {
 			s.requests.cancel()
 			s.model.Generation++
@@ -247,10 +241,10 @@ func (s *browserSession) handleInput(event control.Event, now time.Time) bool {
 		if j.index.ready {
 			j.choose(v.Start+v.Selected, now)
 		}
-		return true
+		return true, true
 	}
 	if j.choice < 0 {
-		return false
+		return true, false
 	}
 	step := 1
 	if key == control.Previous {
@@ -259,7 +253,7 @@ func (s *browserSession) handleInput(event control.Event, now time.Time) bool {
 	choice := min(max(0, j.choice+step), len(j.index.data.Initials)-1)
 	changed := choice != j.choice
 	j.choice, j.next = choice, now.Add(listJumpStep)
-	return changed
+	return true, changed
 }
 
 func (s *browserSession) jumpToListRow(row int) {

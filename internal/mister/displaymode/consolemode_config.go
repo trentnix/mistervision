@@ -15,23 +15,9 @@ const consoleModeBlockEnd = "; END MiSTerVision ConsoleMode handoff"
 // framebuffer route. It rejects unusable CRT routes before writing the INI.
 // The original Menu section continues to supply display timing and color settings.
 func consoleModeConfig(data []byte, crt bool) ([]byte, error) {
-	text := string(data)
-	if start := strings.Index(text, consoleModeBlockStart); start >= 0 {
-		end := strings.Index(text[start:], consoleModeBlockEnd)
-		if end < 0 {
-			return nil, errors.New("incomplete MiSTerVision ConsoleMode configuration block")
-		}
-		end += start + len(consoleModeBlockEnd)
-		if end < len(text) && text[end] == '\n' {
-			end++
-		}
-		text = text[:start] + text[end:]
-	}
-	if strings.Contains(strings.ToLower(text), "["+strings.ToLower(framebufferCore)+"]") {
-		return nil, errors.New("MiSTerVisionFramebuffer INI section already exists outside the managed block")
-	}
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
+	text, err := withoutManagedBlock(data, consoleModeBlockStart, consoleModeBlockEnd, framebufferCore)
+	if err != nil {
+		return nil, err
 	}
 	// Resolve the underlying Menu after removing our previous block. Otherwise
 	// an older fb_terminal=1 override would conceal the user's native route.

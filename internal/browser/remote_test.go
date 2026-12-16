@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -196,7 +197,7 @@ func TestCatalogCancellationPreservesPlaybackAndRejectsLocalResult(t *testing.T)
 	if remoteCtx.Err() == nil || localCtx.Err() == nil || s.remoteRequests.resolving || len(s.remoteRequests.requests) != 0 {
 		t.Fatal("catalog work survived cancellation")
 	}
-	result := localQueueResult{generation: 0, itemID: "current", queue: localMusicQueue{items: []media.Item{s.controller.item}}}
+	result := localQueueResult{generation: 0, itemID: "current", queue: localCatalog{items: []media.Item{s.controller.item}}}
 	result.apply(s)
 	if s.playbackQueue.active || !s.controller.running || s.controller.stoppedByUser {
 		t.Fatal("stale local result changed playback or installed a queue")
@@ -271,5 +272,446 @@ func TestRemotePauseDuringQueueHandoffUsesNextTrackIntent(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRemoteQueueResumesInterruptedListing(t *testing.T) {
+	for _, switching := range []bool{false, true} {
+		s := testSession(t)
+		s.controller.running = false
+		s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "items", ParentID: "films", Collection: "movies"}})
+		req := s.model.Load(0)
+		if switching {
+			req = s.model.cycleLibraryView(media.FolderListing, time.Now())
+		}
+		server := folderTestServer{total: 2}
+		s.client = server
+		s.load(req)
+		late := receiveOptionsResult(t, s).(pageResult)
+		// Keep the result queued until the cast has taken ownership of the screen.
+		s.client = nil
+		s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "song", Type: "Audio"}})
+		s.handleRemote(remote.Command{Kind: remote.Stop})
+		s.client = server
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
+		if late.apply(s) {
+			t.Fatal("stale response replaced the restored view")
+		}
+		resumed := receiveOptionsResult(t, s).(pageResult)
+		s.client = nil
+		if !resumed.apply(s) || s.model.Current().Location != req.Location || s.model.Current().Loading || s.model.Current().fetching || s.model.Current().Item() == nil {
+			t.Fatalf("listing not restored after cast: %+v", s.model.Current())
+		}
+		s.requests.cancel()
+	}
+}
+
+func TestQueueEndsBetweenSeekDecoders(t *testing.T) {
+	for _, action := range []string{"back", "stop", "failed seek"} {
+		t.Run(action, func(t *testing.T) {
+			s := testSession(t)
+			c, now := s.controller, time.Now()
+			s.openQueueView()
+			s.playbackQueue.replace([]media.Item{c.item, {ID: "next", Type: "Movie"}}, 0)
+			s.model.Current().Detail = &c.item
+			c.Key(control.SeekForward, now)
+			c.Tick(now.Add(time.Second))
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackPrepared, ID: 2})
+			c.Key(control.SeekForward, now.Add(time.Second))
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+			if c.active.id != 0 || !c.running {
+				t.Fatal("expected a retargeted seek between decoders")
+			}
+			switch action {
+			case "back":
+				s.handleKey(control.Back)
+			case "stop":
+				s.handleRemote(remote.Command{Kind: remote.Stop})
+			case "failed seek":
+				c.Tick(now.Add(2 * time.Second))
+				s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 3, Err: errors.New("replacement unavailable")})
+				if s.message.Text == "" {
+					t.Fatal("failed seek did not report an error")
+				}
+			}
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+			if s.playbackQueue.active || c.running || len(s.model.Stack) != 1 {
+				t.Fatal("queue or player view left open")
+			}
+		})
+	}
+}
+
+func TestNextWhileSeekingPlaylist(t *testing.T) {
+	for _, between := range []bool{false, true} {
+		s := testSession(t)
+		c, now := s.controller, time.Now()
+		item := c.item
+		next := media.Item{ID: "next", Type: "Movie"}
+		s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "playlist"}, Page: media.Page{Items: []media.Item{item, next}}}, View{Detail: &item})
+		c.Key(control.SeekForward, now)
+		c.Tick(now.Add(time.Second))
+		if between {
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackPrepared, ID: 2})
+			c.Key(control.SeekForward, now.Add(time.Second))
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+		}
+		s.handleKey(control.TrackNext)
+		receiveNeighbor(t, s).apply(s)
+		if !between {
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+		}
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackPrepared, ID: 2})
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+		if !c.running || c.item.ID != next.ID || c.pending.id != 0 || s.media.queued != nil {
+			t.Fatal("seek took precedence over explicit Next")
+		}
+	}
+}
+
+func TestBackCancelsRemoteTakeover(t *testing.T) {
+	for _, adopted := range []bool{false, true} {
+		s := testSession(t)
+		local := s.controller.item
+		s.model.Stack = append(s.model.Stack, View{Title: local.Name, Detail: &local})
+		if adopted {
+			s.adoptLocalQueue()
+		}
+		s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "cast", Type: "Movie"}})
+		s.handleKey(control.Back)
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+		if s.controller.running || s.playbackQueue.active || len(s.model.Stack) != 2 || s.model.Current().Detail != &local {
+			t.Fatalf("Back failed to cancel cast or restore local preview (adopted=%v)", adopted)
+		}
+	}
+}
+
+func TestRemoteTakeoverReturnsToList(t *testing.T) {
+	for _, item := range []media.Item{{ID: "live", Type: "TvChannel"}, {ID: "song", Type: "Audio"}} {
+		s := testSession(t)
+		s.controller.item = item
+		s.model.Stack = append(s.model.Stack, View{Title: "List", Page: media.Page{Items: []media.Item{item}}})
+		s.model.Key(control.Open)
+		if item.Type == "Audio" {
+			s.model.StartMusicQueue()
+		}
+		s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "cast", Type: "Movie"}})
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+		if !s.controller.running || s.controller.item.ID != "cast" {
+			t.Fatal("cast did not start")
+		}
+		s.handleRemote(remote.Command{Kind: remote.Stop})
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+		if len(s.model.Stack) != 2 || s.model.Current().Title != "List" || s.model.Current().Detail != nil || s.model.MusicQueueActive() {
+			t.Fatalf("cast stranded an idle %s player", item.Type)
+		}
+	}
+}
+
+func TestRemoteTransportIgnoresIdlePlaylistPreview(t *testing.T) {
+	s := testSession(t)
+	s.controller.running = false
+	items := []media.Item{{ID: "first", Type: "Movie"}, {ID: "second", Type: "Movie"}, {ID: "third", Type: "Movie"}}
+	s.model.Stack = append(s.model.Stack, View{Location: media.Location{Kind: "playlist"}, Page: media.Page{Items: items}, Selected: 1})
+	s.model.Key(control.Open)
+	preview := s.model.Current().Detail
+	for _, kind := range []remote.Kind{remote.Previous, remote.Next, remote.Stop} {
+		s.handleRemote(remote.Command{Kind: kind})
+		if s.media.pending || s.controller.running || preview == nil || s.model.Current().Detail != preview {
+			t.Fatalf("%v changed an idle preview", kind)
+		}
+	}
+	s.startPlayback(nil, false)
+	if !s.prepareScene(time.Now()).Playback.QueueNavigation || !s.handleRemote(remote.Command{Kind: remote.Next}) {
+		t.Fatal("playing playlist lost track navigation")
+	}
+	receiveNeighbor(t, s).apply(s)
+	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+	if s.controller.item.ID != "third" || !s.controller.running {
+		t.Fatal("remote Next failed during playback")
+	}
+}
+
+func TestRemoteQueuePreservesAdoptedMoviePreview(t *testing.T) {
+	for _, mode := range []remote.PlayMode{remote.PlayNext, remote.PlayLast, remote.PlayNow} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := testSession(t)
+			movie := s.controller.item
+			s.model.Stack = append(s.model.Stack, View{Title: movie.Name, Detail: &movie})
+			s.adoptLocalQueue()
+			items := []media.Item{{ID: "song", Type: "Audio", Name: "Song"}}
+			if mode == remote.PlayNow {
+				items = append([]media.Item{movie}, items...)
+			}
+			s.applyQueueItems(remote.Command{PlayMode: mode}, items)
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+			if !s.controller.running || s.controller.item.ID != "song" {
+				t.Fatal("queue did not advance")
+			}
+			s.handleRemote(remote.Command{Kind: remote.Stop})
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 2})
+			if len(s.model.Stack) != 2 || s.model.Current().Detail != &movie {
+				t.Fatal("queue replaced original movie preview")
+			}
+		})
+	}
+}
+
+func TestRepeatKeepsOriginalMoviePreview(t *testing.T) {
+	s := testSession(t)
+	movie := s.controller.item
+	s.model.Stack = append(s.model.Stack, View{Detail: &movie})
+	s.adoptLocalQueue()
+	s.playbackQueue.queue.SetRepeat(remote.RepeatOne)
+	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: 1})
+	if !s.controller.running || len(s.model.Stack) != 2 || s.model.Current().Detail != &movie {
+		t.Fatal("repeating the current movie replaced its preview")
+	}
+}
+
+func TestRemoteRepeatAdoptsVideoPlaylistAtSelectedRow(t *testing.T) {
+	for _, stage := range []string{"playing", "looking up next", "stopping decoder"} {
+		t.Run(stage, func(t *testing.T) {
+			s := playlistSession(t, "Movie", "Movie")
+			s.model.Stack[0].Page.Items[1].ID = "second"
+			s.remote.source = &playlistRemote{}
+			s.prepareLocalQueue()
+			if stage != "playing" {
+				s.changeTrack(1)
+			}
+			if stage == "stopping decoder" {
+				receiveNeighbor(t, s).apply(s)
+			}
+			s.handleRemote(remote.Command{Kind: remote.Repeat, Repeat: remote.RepeatAll})
+			if stage == "looking up next" {
+				receiveNeighbor(t, s).apply(s)
+			}
+			for _, want := range []string{"second", "duplicate"} {
+				s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
+				if !s.controller.running || s.controller.item.ID != want || s.media.changing() {
+					t.Fatalf("expected %s, got %s with queue %+v", want, s.controller.item.ID, s.playbackQueue.queue.Snapshot())
+				}
+			}
+			s.stopPlayback()
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
+			if len(s.model.Stack) != 1 || s.model.Current().Location.Kind != "playlist" {
+				t.Fatal("stop did not return to the playlist")
+			}
+		})
+	}
+}
+
+func TestRemoteSongReplacesNextEpisodeSelection(t *testing.T) {
+	s := testSession(t)
+	s.controller.running = false
+	next := media.Item{ID: "next", Type: "Episode"}
+	s.model.Stack = append(s.model.Stack, View{Detail: &media.Item{ID: "old", Type: "Episode"}})
+	s.postPlay.visible = true
+	s.postPlay.sequence.next = &mediaSelection{item: next}
+	s.loadSelection()
+	s.applyQueueItems(remote.Command{PlayMode: remote.PlayNow}, []media.Item{{ID: "song", Type: "Audio"}})
+	if s.postPlay.visible || s.selection.key != "detail:song" {
+		t.Fatalf("selection still belongs to episode prompt: %q", s.selection.key)
+	}
+	wrong := selectionResult{generation: s.selection.generation, update: selectionUpdate{kind: selectionDetails, detail: &next}}
+	if s.handleSelection(wrong) || s.model.Current().Detail.ID != "song" {
+		t.Fatal("episode metadata replaced the playing song")
+	}
+}
+
+func TestRemotePlayShuffleRestoresSuppliedOrder(t *testing.T) {
+	s := testSession(t)
+	s.controller.running = false
+	ids := []string{"first", "second", "first", "last"}
+	var items []media.Item
+	for _, id := range ids {
+		items = append(items, media.Item{ID: id, Type: "Audio"})
+	}
+	s.applyQueueItems(remote.Command{PlayMode: remote.PlayShuffle}, items)
+	q := &s.playbackQueue.queue
+	playing := q.Current()
+	if !q.Shuffled() || playing.ID != s.controller.item.ID {
+		t.Fatal("shuffle and playback disagree")
+	}
+	s.handleRemote(remote.Command{Kind: remote.Shuffle, Shuffled: false})
+	if q.Shuffled() || q.Current() != playing {
+		t.Fatal("unshuffle changed the playing occurrence")
+	}
+	for i, want := range ids {
+		if got := q.EntryAt(i).ID; got != want {
+			t.Fatalf("row %d after unshuffle = %q, want %q", i, got, want)
+		}
+	}
+}
+
+type playlistServer struct {
+	media.Server
+	catalog pagedPlaylist
+}
+
+func (s *playlistServer) List(ctx context.Context, loc media.Location, start, limit int) (media.Page, error) {
+	return s.catalog.List(ctx, loc, start, limit)
+}
+
+func TestRemoteRepeatPreservesPagedVideoOccurrence(t *testing.T) {
+	s := playlistSession(t, "Movie", "Audio")
+	row := &s.model.Stack[0]
+	row.Start = 200
+	total := row.Start + len(row.Page.Items)
+	row.Page.TotalRecordCount = &total
+	row.Page.Items[1].ID = "song"
+	items := make([]media.Item, row.Start)
+	for i := range items {
+		items[i] = media.Item{ID: "pic", Type: "Photo"}
+	}
+	items[0] = s.controller.item
+	client := &playlistServer{catalog: pagedPlaylist{items: append(items, row.Page.Items...)}}
+	s.client = client
+	s.handleRemote(remote.Command{Kind: remote.Repeat, Repeat: remote.RepeatAll})
+	receiveOptionsResult(t, s).apply(s)
+	q := &s.playbackQueue.queue
+	if q.Index() != 1 || q.Len() != 3 || q.EntryAt(2).ID != "song" || q.Repeat() != remote.RepeatAll {
+		t.Fatalf("paged playlist lost the selected video occurrence: %+v", q.Snapshot())
+	}
+}
+
+func TestSeekCannotReplaceRetiringPlaylistDecoder(t *testing.T) {
+	for _, useRemote := range []bool{false, true} {
+		s := playlistSession(t, "Movie", "Movie")
+		s.model.Stack[0].Page.Items[1].ID = "next"
+		id := s.controller.active.id
+		now := time.Now()
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackPosition, ID: id, Ticks: 100000000})
+		s.changeTrack(1)
+		receiveNeighbor(t, s).apply(s)
+		if s.media.queued == nil {
+			t.Fatal("no next")
+		}
+		if useRemote {
+			dest := int64(200000000)
+			s.handleRemote(remote.Command{Kind: remote.Seek, Position: &dest})
+		} else {
+			s.handleKeyAt(control.Next, now)
+		}
+		s.controller.Tick(now.Add(time.Second))
+		if s.controller.pending.id != 0 {
+			t.Fatal("seek launched a replacement for a retiring decoder")
+		}
+		s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: id})
+		if s.controller.item.ID != "next" || s.media.changing() {
+			t.Errorf("remote=%v current=%q phase=%v pending=%d queued=%v", useRemote, s.controller.item.ID, s.controller.seekPhase, s.controller.pending.id, s.media.queued != nil)
+		}
+	}
+}
+
+func TestRemoteAdditionAfterFinalPlaylistEntry(t *testing.T) {
+	for _, mode := range []remote.PlayMode{remote.PlayLast, remote.PlayNext} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := playlistSession(t, "Movie")
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
+			if !s.localPlaybackPending() {
+				t.Fatal("not pending")
+			}
+			accepted := s.applyQueueItems(remote.Command{Kind: remote.Play, PlayMode: mode}, []media.Item{{ID: "more", Type: "Audio"}})
+			receiveNeighbor(t, s).apply(s)
+			if !s.controller.running || s.controller.item.ID != "more" {
+				t.Errorf("accepted=%v running=%v owner=%d queued=%v", accepted, s.controller.running, s.playbackOwner(), len(s.localQueue.remote))
+			}
+		})
+	}
+}
+
+func TestRemotePlaybackRestoresIdlePlaylistPreview(t *testing.T) {
+	s := testSession(t)
+	s.controller.running = false
+	s.model.Stack = append(s.model.Stack, View{})
+	v := s.model.Current()
+	v.Location.Kind = "playlist"
+	v.Page.Items = []media.Item{{ID: "movie", Type: "Movie"}}
+	s.handleKey(control.Open)
+	if s.model.Current().Detail == nil || s.controller.running {
+		t.Fatal("expected preview")
+	}
+	s.applyQueueItems(remote.Command{Kind: remote.Play, PlayMode: remote.PlayNow}, []media.Item{{ID: "song", Type: "Audio"}})
+	s.stopPlayback()
+	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
+	if s.model.Current().Detail == nil || s.model.Current().Detail.ID != "movie" {
+		t.Error("playlist preview lost")
+	}
+}
+
+func TestSignInDuringMusicTakesFocus(t *testing.T) {
+	s := setupMusicSession(t)
+	t.Cleanup(s.connection.close)
+	s.handleSelection(selectionResult{generation: s.selection.generation, update: selectionUpdate{kind: selectionArtwork, err: media.ErrUnauthorized}})
+	sc := s.prepareScene(time.Now())
+	if sc.Setup.Retry == "" || sc.Audio || sc.Playback.Active || !s.controller.stoppedByUser {
+		t.Fatal("no sign in retry")
+	}
+	s.handleKey(control.Open)
+	if s.controller.wantsPause() || s.connection.generation != 1 {
+		t.Errorf("Open toggled pause with %q visible", sc.Setup.Title)
+	}
+}
+
+func TestSignInCancelsPendingRemotePlay(t *testing.T) {
+	s := testSession(t)
+	s.controller.running = false
+	s.remoteRequests.resolving = true
+	s.controlSource = &playlistRemote{}
+	r := remoteItemsResult{generation: s.remoteRequests.generation, command: remote.Command{Kind: remote.Play, PlayMode: remote.PlayNow}, items: []media.Item{{ID: "movie", Type: "Movie"}}}
+	s.requireSignIn(media.ErrUnauthorized)
+	if r.apply(s) || s.controller.running || s.controlSource != nil {
+		t.Fatal("remote playback survived sign-in recovery")
+	}
+}
+
+func TestRemotePlaybackWhileStopping(t *testing.T) {
+	for _, mode := range []remote.PlayMode{remote.PlayNow, remote.PlayNext, remote.PlayLast} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := testSession(t)
+			s.controller.running = false
+			cmd := remote.Command{Kind: remote.Play, PlayMode: remote.PlayNow}
+			items := []media.Item{{ID: "song", Type: "Audio"}, {ID: "another", Type: "Audio"}}
+			s.applyQueueItems(cmd, items)
+			id := s.controller.active.id
+			s.handleRemote(remote.Command{Kind: remote.Stop})
+			if !s.controller.running {
+				t.Fatal("stopped synchronously")
+			}
+			cmd.PlayMode = mode
+			s.applyQueueItems(cmd, items)
+			s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: id})
+			if !s.controller.running || s.controller.item.ID != "song" || s.playbackQueue.queue.Len() != len(items) {
+				t.Errorf("playing=%t, id=%q", s.controller.running, s.controller.item.ID)
+			}
+		})
+	}
+}
+
+func TestRemoteCommandBacklogReportsBusy(t *testing.T) {
+	s := testSession(t)
+	s.remoteRequests.resolving = true
+	s.remoteRequests.requests = make([]remote.Command, maxPendingRemoteRequests)
+	if s.handleRemote(remote.Command{Kind: remote.Play, PlayMode: remote.PlayLast}) || s.message.Text != messageQueueBusy {
+		t.Fatal("full lookup backlog silently accepted another request")
+	}
+	s = playlistSession(t, "Movie", "Movie")
+	s.changeTrack(1)
+	s.localQueue.remote = make([]localQueueCommand, maxPendingRemoteRequests)
+	if s.handleRemote(remote.Command{Kind: remote.Repeat}) || s.message.Text != messageQueueBusy {
+		t.Fatal("full local backlog reported an item count error")
+	}
+}
+
+func TestPendingRemotePlaylistsShareQueueLimit(t *testing.T) {
+	s := playlistSession(t, "Movie", "Movie")
+	s.changeTrack(1)
+	cmd := remote.Command{Kind: remote.Play, PlayMode: remote.PlayLast}
+	if !s.applyQueueItems(cmd, make([]media.Item, queueItemLimit)) {
+		t.Fatal("rejected a single playlist at the limit")
+	}
+	if s.applyQueueItems(cmd, []media.Item{{ID: "extra", Type: "Audio"}}) || len(s.localQueue.remote) != 1 || s.message.Text != messageQueueLimit {
+		t.Fatal("second playlist exceeded the shared entry limit")
 	}
 }

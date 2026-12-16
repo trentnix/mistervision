@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 
 	"mistervision/internal/release"
@@ -205,6 +206,120 @@ func TestFailedReplacementRollsBackEveryPosition(t *testing.T) {
 	}
 }
 
+func TestRecoverySkipsUnchangedTargets(t *testing.T) {
+	i, original := testInstaller(t, testArchive(t, testPayload()))
+	before := make(map[string]os.FileInfo)
+	for path := range original {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[path] = info
+	}
+	i.replace = func(string, string, os.FileMode) error { return syscall.ENOSPC }
+	err := i.Install(context.Background(), available(), nil)
+	if !errors.Is(err, syscall.ENOSPC) || errors.Is(err, updateapi.ErrRecovery) {
+		t.Fatalf("rollback: %v", err)
+	}
+	assertOriginal(t, original)
+	for path, info := range before {
+		after, err := os.Stat(path)
+		if err != nil || !os.SameFile(info, after) {
+			t.Errorf("replaced unchanged file %s", path)
+		}
+	}
+}
+
+func TestRecoveryChecksContentAndPermissions(t *testing.T) {
+	i, original := testInstaller(t, testArchive(t, testPayload()))
+	target := filepath.Join(i.root, "mistervision")
+	i.replace = func(string, string, os.FileMode) error {
+		if err := os.WriteFile(target, bytes.Repeat([]byte{'x'}, len(original[target])), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(i.launcher, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return syscall.ENOSPC
+	}
+	err := i.Install(context.Background(), available(), nil)
+	if !errors.Is(err, syscall.ENOSPC) || errors.Is(err, updateapi.ErrRecovery) {
+		t.Fatalf("rollback: %v", err)
+	}
+	assertOriginal(t, original)
+	info, err := os.Stat(i.launcher)
+	if err != nil || info.Mode().Perm() != 0755 {
+		t.Fatalf("launcher permissions: %v, %v", info, err)
+	}
+}
+
+func TestRecoveryValidatesAllBackupsBeforeReplacingAnyFile(t *testing.T) {
+	for _, damage := range []string{"empty", "truncated", "same size", "missing checksum"} {
+		t.Run(damage, func(t *testing.T) {
+			i, original := testInstaller(t, testArchive(t, testPayload()))
+			dir := filepath.Join(i.root, pendingName)
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			files := []entry{{Name: "mistervision/mplayer-arm"}, {Name: "mistervision/mistervision"}}
+			if err := i.backup(t.Context(), dir, files); err != nil {
+				t.Fatal(err)
+			}
+			backup := filepath.Join(dir, "old-1")
+			size := files[1].OriginalSize
+			switch damage {
+			case "empty":
+				size = 0
+			case "truncated":
+				size--
+			case "missing checksum":
+				files[1].SHA256 = ""
+			}
+			if damage != "missing checksum" {
+				if err := os.WriteFile(backup, bytes.Repeat([]byte{'x'}, int(size)), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := writeJournal(dir, files); err != nil {
+				t.Fatal(err)
+			}
+			player := i.destination(files[0].Name)
+			original[player] = []byte("new player")
+			if err := os.WriteFile(player, original[player], 0755); err != nil {
+				t.Fatal(err)
+			}
+			if restored, err := i.Recover(); restored || !errors.Is(err, updateapi.ErrManualRecovery) || !errors.Is(err, updateapi.ErrRecovery) {
+				t.Fatalf("recovered damaged transaction: %v, %v", restored, err)
+			}
+			assertOriginal(t, original)
+			if _, err := os.Stat(backup); err != nil {
+				t.Fatal("lost recovery evidence", err)
+			}
+			// Follow the documented recovery path. Preserve the evidence
+			// outside the app before installing a complete matching bundle.
+			saved := filepath.Join(filepath.Dir(i.root), "rollback-backup")
+			if err := os.Rename(dir, saved); err != nil {
+				t.Fatal(err)
+			}
+			for name, data := range testPayload() {
+				dest := i.destination(name)
+				if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(dest, data, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if restored, err := i.Recover(); err != nil || restored {
+				t.Fatalf("startup after reinstall: %v, %v", restored, err)
+			}
+			if _, err := os.Stat(filepath.Join(saved, "old-1")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestInterruptedInstallRecoversIdempotently(t *testing.T) {
 	i, original := testInstaller(t, testArchive(t, testPayload()))
 	calls := 0
@@ -214,6 +329,11 @@ func TestInterruptedInstallRecoversIdempotently(t *testing.T) {
 		}
 		calls++
 		if calls == 4 {
+			// Interrupt the following copy before its rename. Recovery must
+			// reclaim the scratch file before it can restore any destination.
+			if err := os.WriteFile(filepath.Join(filepath.Dir(source), replacementName), []byte("partial"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			panic("simulated process interruption")
 		}
 		return nil
@@ -425,16 +545,26 @@ func TestRecoveryRejectsInvalidJournalAndRetainsEvidence(t *testing.T) {
 func TestRollbackPreservesOriginalPermissions(t *testing.T) {
 	i, original := testInstaller(t, testArchive(t, testPayload()))
 	path := filepath.Join(i.root, "VERSION")
-	if err := os.Chmod(path, 0600); err != nil {
+	if err := os.Chmod(path, 0664); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	i.replace = func(dest, source string, mode os.FileMode) error { return errors.New("write failure") }
-	if err := i.Install(context.Background(), available(), nil); err == nil {
-		t.Fatal("expected failure")
+	replaced := false
+	i.replace = func(dest, source string, mode os.FileMode) error {
+		if err := replaceFile(dest, source, mode); err != nil {
+			return err
+		}
+		if dest == path {
+			replaced = true
+			return errors.New("failure after replacement")
+		}
+		return nil
+	}
+	if err := i.Install(t.Context(), available(), nil); err == nil || !replaced {
+		t.Fatalf("expected failure after replacing VERSION, got %v", err)
 	}
 	after, err := os.Stat(path)
 	if err != nil || before.Mode().Perm() != after.Mode().Perm() {

@@ -106,11 +106,6 @@ func (r watchedResult) apply(s *browserSession) bool {
 		view.Page = updatePage(view.Page)
 		s.model.library.pages[kind] = view
 	}
-	// The controller's stopped-position shortcut must not restore a resume
-	// position that the user explicitly cleared after cleanup.
-	if s.controller.item.ID == r.id {
-		s.controller.state.PositionTicks = 0
-	}
 	text := messageMarkedWatched
 	if !r.watched {
 		text = messageMarkedUnwatched

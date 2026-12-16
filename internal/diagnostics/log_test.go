@@ -26,13 +26,84 @@ func TestDisabledDoesNotCreateFiles(t *testing.T) {
 	}
 }
 
+const logRecord = "{\"app\":\"MiSTerVision\",\"time\":\"2026-01-01T00:00:00Z\",\"level\":\"INFO\",\"msg\":\"application.start\"}"
+
+func TestOpenPreservesConflictingFiles(t *testing.T) {
+	for _, suffix := range []string{"", ".1"} {
+		t.Run("conflict"+suffix, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "settings.json")
+			files := map[string]string{path: logRecord, path + ".1": logRecord}
+			files[path+suffix] = "{\"diagnostics\":{\"enabled\":true}}"
+			for name, data := range files {
+				if err := os.WriteFile(name, []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if log, err := Open(Config{Enabled: true, Path: path, MaxBytes: 4096}); err == nil {
+				log.Close()
+				t.Fatal("accepted an unrelated file")
+			}
+			for name, data := range files {
+				if got, err := os.ReadFile(name); err != nil || string(got) != data {
+					t.Errorf("changed %s: %q, %v", name, got, err)
+				}
+			}
+		})
+	}
+}
+
+func TestOpenRecognizesOnlyOwnLogs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	cfg := Config{Enabled: true, Path: path, MaxBytes: 4096}
+	for range 2 {
+		log, err := Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Record("browser.ready")
+		if err := log.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := []byte(`{"time":"2026-01-01T00:00:00Z","level":"INFO","msg":"other service"}`)
+	if err := os.WriteFile(path+".1", other, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := Open(cfg); err == nil {
+		log.Close()
+		t.Fatal("accepted an unrelated structured log")
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "browser.ready") {
+		t.Fatal("lost the current log")
+	}
+	if data, _ := os.ReadFile(path + ".1"); string(data) != string(other) {
+		t.Fatal("lost the unrelated log")
+	}
+}
+
+func TestOpenRefusesLinkedLog(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log")
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte(logRecord), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := Open(Config{Enabled: true, Path: path, MaxBytes: 4096}); err == nil {
+		log.Close()
+		t.Fatal("followed a symlink")
+	}
+}
+
 func TestRotationRetainsOnlyTwoBoundedFiles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "debug.log")
 	w := &rotatingFile{path: path, limit: 4096}
 	if err := w.open(); err != nil {
 		t.Fatal(err)
 	}
-	record := []byte(strings.Repeat("x", 1023) + "\n")
+	record := []byte(logRecord + strings.Repeat(" ", 1023-len(logRecord)) + "\n")
 	for i := 0; i < 13; i++ {
 		if _, err := w.Write(record); err != nil {
 			t.Fatal(err)
@@ -81,7 +152,7 @@ func TestLogPermissionsWhereSupported(t *testing.T) {
 		t.Skip("filesystem does not enforce Unix owner-only permissions")
 	}
 	path := filepath.Join(dir, "debug.log")
-	if err := os.WriteFile(path, []byte("old log"), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(logRecord), 0644); err != nil {
 		t.Fatal(err)
 	}
 	l, err := Open(Config{Enabled: true, Path: path, MaxBytes: 4096})

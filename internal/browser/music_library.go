@@ -77,7 +77,6 @@ func (s *browserSession) returnToAlbum() bool {
 		s.options.close()
 		s.options.visible = true
 		s.options.page = musicReturnToAlbum
-		s.options.itemID = s.controller.item.ID
 		s.ensureMusicQueue()
 		if s.options.busy {
 			return true
@@ -89,7 +88,7 @@ func (s *browserSession) returnToAlbum() bool {
 
 func (s *browserSession) canReturnToAlbum() bool {
 	parent, ok := s.model.Parent()
-	return ok && parent.Location.Kind == "album-tracks" && (s.controller.item.AlbumID == "" || s.controller.item.AlbumID == parent.Location.ParentID) && s.model.MusicQueueActive() && s.controller.running && !s.controller.stoppedByUser && !s.media.pending && !s.playbackQueue.switching
+	return ok && parent.Location.Kind == "album-tracks" && (s.controller.item.AlbumID == "" || s.controller.item.AlbumID == parent.Location.ParentID) && s.model.MusicQueueActive() && s.controller.running && !s.controller.stoppedByUser && !s.media.changing() && !s.playbackQueue.switching
 }
 
 func (s *browserSession) showPlayingAlbum() {
@@ -186,11 +185,11 @@ func (s *browserSession) loadAlbum() {
 	s.options.close()
 	s.options.visible = true
 	s.options.page = musicAlbumLookup
-	s.requestMusicQueue(loc, 0)
+	s.requestAlbum(loc)
 }
 
 // startAlbum opens the resolved album at its first occurrence.
-func (s *browserSession) startAlbum(queue localMusicQueue) {
+func (s *browserSession) startAlbum(queue localCatalog) {
 	v := s.model.Current()
 	if v.Location.Kind != "album-tracks" {
 		album := v.Item()
@@ -204,7 +203,6 @@ func (s *browserSession) startAlbum(queue localMusicQueue) {
 			Page:     media.Page{Items: queue.items, TotalRecordCount: &total},
 		})
 	}
-	s.openQueueView()
 	q := &s.playbackQueue
 	q.replaceLocal(queue, 0)
 	q.paused = false

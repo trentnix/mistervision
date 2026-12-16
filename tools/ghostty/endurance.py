@@ -51,14 +51,28 @@ class Endurance(BrowserFixture):
         self.cycles, self.seconds, self.report = cycles, seconds, report
         self.samples = []
         self.seen_children = {}
+        self.last_playback = 0
+        self.last_ready = 0
 
     def events(self):
         """Read complete diagnostic records, including the previous rotated file."""
-        events = []
-        for path in (Path(str(self.diagnostics) + '.1'), self.diagnostics):
-            if path.exists():
-                events.extend(json.loads(line) for line in path.read_bytes().split(b'\n')[:-1])
-        return events
+        previous = Path(str(self.diagnostics) + '.1')
+        # Rotation renames the active file between reads. Retry if we saw
+        # different generations, and ignore a partially written last line.
+        for _ in range(3):
+            try:
+                before = self.diagnostics.stat()
+                try:
+                    old = previous.read_bytes()
+                except FileNotFoundError:
+                    old = b''
+                current = self.diagnostics.read_bytes()
+                if os.path.samestat(before, self.diagnostics.stat()):
+                    return [json.loads(line) for data in (old, current)
+                            for line in data.split(b'\n')[:-1]]
+            except FileNotFoundError:
+                continue
+        return []
 
     def until(self, predicate, description, timeout=12):
         deadline = time.monotonic() + timeout
@@ -101,21 +115,28 @@ class Endurance(BrowserFixture):
     def command(self, command, **values):
         self.remote_commands.put({'MessageType': 'Playstate', 'Data': {'Command': command, **values}})
 
+    def next_playback(self, description):
+        """Consume one fresh start, even if rotation hid the previous session."""
+        event = self.until(lambda: next((e for e in self.events() if e['msg'] == 'playback.start'
+                                        and e['playback'] > self.last_playback), None), description)
+        self.last_playback = event['playback']
+        return self.last_playback
+
+    def wait_ready(self, playback):
+        self.until(lambda: self.event('playback.first-position', playback), 'decoded first frame')
+        event = self.until(lambda: next((e for e in self.events() if e['msg'] == 'browser.playback-ready'
+                                        and e['generation'] > self.last_ready), None), 'browser accepted playback')
+        self.last_ready = event['generation']
+
     def play(self, item, failure=False):
-        previous = max((e.get('playback', 0) for e in self.events()), default=0)
-        ready = max((e.get('generation', 0) for e in self.events()), default=0)
         started = time.monotonic()
         self.remote_commands.put({'MessageType': 'Play', 'Data': {
             'PlayCommand': 'PlayNow', 'ItemIds': [item], 'StartPositionTicks': 0}})
-        event = self.until(lambda: next((e for e in self.events()
-                           if e['msg'] == 'playback.start' and e['playback'] > previous), None), 'new playback')
-        playback = event['playback']
+        playback = self.next_playback('new playback')
         if failure:
             self.until(lambda: self.event('playback.end', playback, failed=True), 'failed stream reported')
         else:
-            self.until(lambda: self.event('playback.first-position', playback), 'decoded first frame')
-            self.until(lambda: any(e['msg'] == 'browser.playback-ready' and e['generation'] > ready
-                                   for e in self.events()), 'browser accepted playback')
+            self.wait_ready(playback)
         return playback, (time.monotonic() - started) * 1000
 
     def stop_playback(self, playback):
@@ -160,10 +181,8 @@ class Endurance(BrowserFixture):
             self.until(lambda: self.read_frame() != clean, 'motion after hiding controls')
             seek_started = time.monotonic()
             self.key(b'll')
-            next_start = self.until(lambda: next((e for e in self.events() if
-                e['msg'] == 'playback.start' and e['playback'] > playback), None), 'seek replacement')
-            playback = next_start['playback']
-            self.until(lambda: self.event('playback.first-position', playback), 'frame after seek')
+            playback = self.next_playback('seek replacement')
+            self.wait_ready(playback)
             seek_ms = (time.monotonic() - seek_started) * 1000
             self.stop_playback(playback)
             # The next attempt fails at stream open. Restore service and retry.
@@ -178,9 +197,9 @@ class Endurance(BrowserFixture):
             before = len(self.requests)
             self.remote_commands.put({'MessageType': 'Play', 'Data': {
                 'PlayCommand': 'PlayNow', 'ItemIds': [item]}})
-            self.until(lambda: any('/Videos/' in p for p in self.requests[before:]), 'blocked stream request')
-            pending = max(e.get('playback', 0) for e in self.events())
             try:
+                pending = self.next_playback('blocked playback')
+                self.until(lambda: any('/Videos/' in p for p in self.requests[before:]), 'blocked stream request')
                 self.command('Stop')
                 self.until(lambda: self.event('playback.end', pending, canceled=True), 'canceled stream cleanup')
             finally:

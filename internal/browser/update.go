@@ -70,6 +70,9 @@ func (r installResult) apply(s *browserSession) bool {
 		s.update.exitAt = time.Now().Add(2 * time.Second)
 	case errors.Is(r.err, update.ErrRecovery):
 		s.about.Message = messageUpdateRecovery
+		if errors.Is(r.err, update.ErrManualRecovery) {
+			s.about.Message = messageUpdateManualRecovery
+		}
 		s.update.exitAt = time.Now().Add(3 * time.Second)
 	default:
 		switch {

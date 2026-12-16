@@ -2,6 +2,8 @@ package update
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +22,12 @@ type entry struct {
 	Name         string
 	HadOriginal  bool
 	OriginalMode uint32
+	OriginalSize int64
+	SHA256       string
+}
+
+func (e entry) required() bool {
+	return e.Name == "mistervision/mistervision" || e.Name == "mistervision/mplayer-arm"
 }
 
 func (i *Installer) lock() (func(), error) {
@@ -58,7 +66,7 @@ func (i *Installer) backup(ctx context.Context, stage string, entries []entry) e
 		}
 		info, err := os.Lstat(dest)
 		if errors.Is(err, os.ErrNotExist) {
-			if entries[index].Name == "mistervision/mistervision" || entries[index].Name == "mistervision/mplayer-arm" {
+			if entries[index].required() {
 				return errors.New("installed player pair is incomplete")
 			}
 			continue
@@ -73,11 +81,18 @@ func (i *Installer) backup(ctx context.Context, stage string, entries []entry) e
 		if info.Size() > 64<<20 || size > maxExpanded {
 			return errors.New("installed files exceed rollback limits")
 		}
-		if err := copyFile(filepath.Join(stage, fmt.Sprintf("old-%d", index)), dest, 0600); err != nil {
+		hash := sha256.New()
+		n, err := copyFile(filepath.Join(stage, fmt.Sprintf("old-%d", index)), dest, 0600, hash, false)
+		if err != nil {
 			return err
+		}
+		if n != info.Size() || (n == 0 && entries[index].required()) {
+			return errors.New("incomplete update backup")
 		}
 		entries[index].HadOriginal = true
 		entries[index].OriginalMode = uint32(info.Mode().Perm())
+		entries[index].OriginalSize = n
+		entries[index].SHA256 = hex.EncodeToString(hash.Sum(nil))
 	}
 	return nil
 }
@@ -87,10 +102,46 @@ func writeJournal(stage string, entries []entry) error {
 	if err != nil {
 		return err
 	}
+	if len(data) > 64<<10 {
+		return errors.New("update journal exceeds recovery limit")
+	}
 	if err := durableWrite(filepath.Join(stage, "journal.json"), data, 0600); err != nil {
 		return err
 	}
 	return syncDir(stage)
+}
+
+// checkReplacementSpace runs before publishing the journal. Each replacement
+// needs space for an atomic copy in addition to growth from earlier files.
+// The running executable can hold its old blocks until the client restarts.
+func checkReplacementSpace(stage string, entries []entry) error {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(stage, &fs); err != nil {
+		return err
+	}
+	block := int64(fs.Bsize)
+	blocks := func(size int64) int64 { return (size + block - 1) / block }
+	var scratch, growth int64
+	for index, entry := range entries {
+		next, err := os.Stat(filepath.Join(stage, fmt.Sprintf("new-%d", index)))
+		if err != nil {
+			return err
+		}
+		newBlocks := blocks(next.Size())
+		var oldBlocks int64
+		if entry.HadOriginal {
+			oldBlocks = blocks(entry.OriginalSize)
+		}
+		scratch = max(scratch, oldBlocks, newBlocks)
+		if entry.Name == "mistervision/mistervision" {
+			oldBlocks = 0
+		}
+		growth += max(0, newBlocks-oldBlocks)
+	}
+	if uint64(scratch+growth+1) > fs.Bavail { // Include the commit marker.
+		return syscall.ENOSPC
+	}
+	return nil
 }
 
 func (i *Installer) recover() (bool, error) {
@@ -105,7 +156,7 @@ func (i *Installer) recover() (bool, error) {
 		return false, errors.Join(updateapi.ErrRecovery, err)
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return false, updateapi.ErrRecovery
+		return false, updateapi.ErrManualRecovery
 	}
 	committed, err := readRecord(filepath.Join(pending, "committed"), 16)
 	if err == nil && string(committed) == "1\n" {
@@ -118,27 +169,49 @@ func (i *Installer) recover() (bool, error) {
 	}
 	data, err := readRecord(filepath.Join(pending, "journal.json"), 64<<10)
 	var entries []entry
-	if err != nil || len(data) > 64<<10 || json.Unmarshal(data, &entries) != nil || len(entries) == 0 || len(entries) > maxFiles {
-		return false, updateapi.ErrRecovery
+	if err != nil {
+		return false, recoveryReadError(err)
+	}
+	if json.Unmarshal(data, &entries) != nil || len(entries) == 0 || len(entries) > maxFiles {
+		return false, updateapi.ErrManualRecovery
 	}
 	seen := make(map[string]bool)
 	// Validate every entry and backup before changing any destination.
 	for index, entry := range entries {
 		if !allowed(entry.Name) || entry.Name == "SHA256SUMS" || seen[entry.Name] || entry.OriginalMode > 0777 {
-			return false, updateapi.ErrRecovery
+			return false, updateapi.ErrManualRecovery
 		}
 		seen[entry.Name] = true
-		if entry.HadOriginal {
-			info, err := os.Lstat(filepath.Join(pending, fmt.Sprintf("old-%d", index)))
-			if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
-				return false, updateapi.ErrRecovery
+		if !entry.HadOriginal {
+			if entry.required() || entry.OriginalMode != 0 || entry.OriginalSize != 0 || entry.SHA256 != "" {
+				return false, updateapi.ErrManualRecovery
 			}
+			continue
 		}
+		if err := entry.verifyOriginal(filepath.Join(pending, fmt.Sprintf("old-%d", index)), false); err != nil {
+			return false, recoveryReadError(err)
+		}
+	}
+	if !seen["mistervision/mistervision"] || !seen["mistervision/mplayer-arm"] {
+		return false, updateapi.ErrManualRecovery
+	}
+	// A rollback never uses the incoming bundle. Reclaim its space first,
+	// including downloads left by earlier installer versions.
+	_ = os.Remove(filepath.Join(pending, "archive.zip"))
+	if err := os.Remove(filepath.Join(pending, replacementName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, errors.Join(updateapi.ErrRecovery, err)
+	}
+	for index := range entries {
+		_ = os.Remove(filepath.Join(pending, fmt.Sprintf("new-%d", index)))
 	}
 	for index, entry := range entries {
 		dest := i.destination(entry.Name)
 		if entry.HadOriginal {
-			err = replaceFile(dest, filepath.Join(pending, fmt.Sprintf("old-%d", index)), os.FileMode(entry.OriginalMode))
+			backup := filepath.Join(pending, fmt.Sprintf("old-%d", index))
+			if entry.verifyOriginal(dest, true) == nil {
+				continue
+			}
+			err = replaceWithMode(dest, backup, os.FileMode(entry.OriginalMode), true)
 		} else {
 			err = safeParent(filepath.Dir(dest))
 			if err == nil {
@@ -160,6 +233,49 @@ func (i *Installer) recover() (bool, error) {
 	}
 	i.removeStages()
 	return true, nil
+}
+
+// Missing or invalid rollback files require manual recovery. Keep I/O errors
+// distinct so startup can retry after a storage problem has been fixed.
+func recoveryReadError(err error) error {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, updateapi.ErrManualRecovery) {
+		return updateapi.ErrManualRecovery
+	}
+	return errors.Join(updateapi.ErrRecovery, err)
+}
+
+// verifyOriginal checks content against the journal. Installed files must also
+// match the original mode. Backups use private permissions.
+func (e entry) verifyOriginal(path string, installed bool) error {
+	if e.SHA256 == "" || e.OriginalSize < 0 || e.OriginalSize > 64<<20 || (e.required() && e.OriginalSize == 0) {
+		return updateapi.ErrManualRecovery
+	}
+	if installed {
+		if err := safeParent(filepath.Dir(path)); err != nil {
+			return err
+		}
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != e.OriginalSize || (installed && uint32(info.Mode().Perm()) != e.OriginalMode) {
+		return updateapi.ErrManualRecovery
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	hash := sha256.New()
+	n, err := io.Copy(hash, io.LimitReader(f, e.OriginalSize+1))
+	if err != nil {
+		return err
+	}
+	if n != e.OriginalSize || hex.EncodeToString(hash.Sum(nil)) != e.SHA256 {
+		return updateapi.ErrManualRecovery
+	}
+	return nil
 }
 
 // retirePending removes a finished transaction from the recovery path before
@@ -241,19 +357,32 @@ func durableWrite(path string, data []byte, mode os.FileMode) error {
 	return err
 }
 
-func copyFile(dest, source string, mode os.FileMode) error {
+func copyFile(dest, source string, mode os.FileMode, digest io.Writer, restoreMode bool) (int64, error) {
 	src, err := os.Open(source)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer src.Close()
 	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	size, err := io.Copy(out, io.LimitReader(src, (64<<20)+1))
+	var writer io.Writer = out
+	if digest != nil {
+		writer = io.MultiWriter(out, digest)
+	}
+	size, err := io.Copy(writer, io.LimitReader(src, (64<<20)+1))
 	if err == nil && size > 64<<20 {
 		err = errors.New("update file exceeds size limit")
+	}
+	// OpenFile applies umask. Restore the recorded permissions on the private
+	// copy before publishing it. FAT mounts can already supply the correct mode.
+	if err == nil && restoreMode {
+		var info os.FileInfo
+		info, err = out.Stat()
+		if err == nil && info.Mode().Perm() != mode {
+			err = out.Chmod(mode)
+		}
 	}
 	if err == nil {
 		err = out.Sync()
@@ -261,12 +390,18 @@ func copyFile(dest, source string, mode os.FileMode) error {
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
-	return err
+	return size, err
 }
+
+const replacementName = "replacement"
 
 // replaceFile keeps the destination present throughout replacement. Backups
 // remain intact until all files and the commit marker have been synchronized.
 func replaceFile(dest, source string, mode os.FileMode) error {
+	return replaceWithMode(dest, source, mode, false)
+}
+
+func replaceWithMode(dest, source string, mode os.FileMode, restoreMode bool) error {
 	if err := safeParent(filepath.Dir(dest)); err != nil {
 		return err
 	}
@@ -275,18 +410,11 @@ func replaceFile(dest, source string, mode os.FileMode) error {
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(dest), ".update-file-")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	temp.Close()
+	// The installation lock allows one copy at a time. Keep it with the
+	// journal so recovery can reclaim a partial copy before rollback.
+	name := filepath.Join(filepath.Dir(source), replacementName)
 	defer os.Remove(name)
-	// Remove the reserved empty file so copyFile can require exclusive creation.
-	if err := os.Remove(name); err != nil {
-		return err
-	}
-	if err := copyFile(name, source, mode); err != nil {
+	if _, err := copyFile(name, source, mode, nil, restoreMode); err != nil {
 		return err
 	}
 	if err := os.Rename(name, dest); err != nil {
@@ -302,7 +430,7 @@ func readRecord(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, errors.New("invalid update recovery record")
+		return nil, updateapi.ErrManualRecovery
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -311,7 +439,7 @@ func readRecord(path string, limit int64) ([]byte, error) {
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err == nil && int64(len(data)) > limit {
-		err = errors.New("update recovery record is too large")
+		err = updateapi.ErrManualRecovery
 	}
 	return data, err
 }
