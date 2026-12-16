@@ -34,7 +34,7 @@ func (p *postPlay) close() {
 // playlists and remote queues retain ownership of their existing advancement.
 func (s *browserSession) preparePostPlay(item media.Item) {
 	s.postPlay.close()
-	if item.Type != "Episode" || s.client == nil || s.playbackQueue.active || s.playlistPlayback() {
+	if item.Type != "Episode" || s.client == nil || s.playbackQueue.active || s.inPlaylist() {
 		return
 	}
 	parent, ok := s.model.Parent()
@@ -84,7 +84,7 @@ func (r postPlayResult) apply(s *browserSession) bool {
 // Cancellation, playback failure, seeks, and explicit queues never open a prompt.
 func (s *browserSession) showPostPlay(advance bool) bool {
 	p := &s.postPlay
-	if p.itemID == "" || p.itemID != s.controller.item.ID || !advance || s.playbackQueue.active || s.playlistPlayback() {
+	if p.itemID == "" || p.itemID != s.controller.item.ID || !advance || s.playbackQueue.active || s.inPlaylist() {
 		p.close()
 		return false
 	}

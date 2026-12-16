@@ -73,7 +73,9 @@ func TestPendingSeekResumeRespectsNewInput(t *testing.T) {
 			c.Handle(PlaybackEvent{Kind: PlaybackPaused, ID: c.active.id, Value: true}, f.now)
 			fillPlayerCommands(c)
 			c.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: c.pending.id, Err: errors.New("preparation failed")}, f.now)
-			c.Key(action, f.now)
+			s := testSession(t)
+			s.controller = c
+			s.handleKeyAt(action, f.now)
 			drainPlayerCommands(c)
 			c.Tick(f.now.Add(2 * time.Second))
 			if action == control.Open {
@@ -179,6 +181,6 @@ func TestFailedSeekKeepsNewPauseIntent(t *testing.T) {
 	if !c.wantsPause() || len(c.active.controls) != 0 {
 		t.Fatal("failed seek resumed despite user pause")
 	}
-	c.Key(control.Open, f.now)
+	f.togglePause()
 	expectCommand(t, c.active.controls, playback.Resume)
 }

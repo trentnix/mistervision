@@ -24,16 +24,29 @@ type libraryBrowse struct {
 	genreID, genreName string
 }
 
-func (m *Model) enterLibrary(item media.Item) {
+// enterLibrary starts a new visit with the views advertised by the server.
+// Music also remembers whether artists or albums were last selected.
+func (m *Model) enterLibrary(item media.Item) View {
 	m.library = libraryBrowse{}
-	if len(item.LibraryViews) == 0 && item.CollectionType != "music" {
-		return
+	kind := "items"
+	switch item.CollectionType {
+	case "music":
+		m.library.kinds = []string{"items", "library-albums"}
+		if m.albumView {
+			kind = "library-albums"
+		}
+	case "livetv", "playlists":
+		kind = item.CollectionType
+	case "boxsets":
+		kind = "collections"
 	}
-	kinds := []string{"items"}
-	if item.CollectionType == "music" {
-		kinds = append(kinds, "library-albums")
+	if len(item.LibraryViews) > 0 {
+		if len(m.library.kinds) == 0 {
+			m.library.kinds = []string{kind}
+		}
+		m.library.kinds = append(m.library.kinds, item.LibraryViews...)
 	}
-	m.library.kinds = append(kinds, item.LibraryViews...)
+	return View{Title: item.Name, Location: media.Location{Kind: kind, ParentID: item.ID, Collection: item.CollectionType}}
 }
 
 func (m *Model) nextLibraryView() string {

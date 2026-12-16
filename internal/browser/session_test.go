@@ -15,6 +15,15 @@ import (
 	"mistervision/internal/videoout"
 )
 
+// Tests that do not exercise held input can omit the event timestamp.
+func (s *browserSession) handleKey(key control.Action) bool {
+	return s.handleKeyAt(key, time.Now())
+}
+
+func (s *browserSession) dispatchKey(key control.Action) bool {
+	return s.dispatchKeyAt(key, time.Now())
+}
+
 func testSession(t *testing.T) *browserSession {
 	t.Helper()
 	f := newControllerFixture(t)
@@ -203,7 +212,7 @@ func TestTrackSelectionWaitsForDecoderExit(t *testing.T) {
 	if s.media.queued != nil || s.model.Current().Detail.ID != "second" || parent.Selected != 1 || !s.controller.running {
 		t.Fatal("decoder exit did not commit the queued selection and start playback")
 	}
-	s.handleMusicKey("back")
+	s.handleKey(control.Back)
 	s.handlePlayback(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id})
 	if s.model.MusicQueueActive() || len(s.model.Stack) != 1 || s.model.Current().Selected != 1 {
 		t.Fatal("stop did not restore the selected track in the list")
@@ -563,6 +572,20 @@ func TestPlaybackTrackButtonsChangeQueueOnce(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTrackButtonsAtQueueBoundaryLeavePlaybackAlone(t *testing.T) {
+	s := setupMusicSession(t)
+	s.model.Stack[0].Page.Items = s.model.Stack[0].Page.Items[:1]
+	s.adoptLocalQueue()
+	for _, key := range []control.Action{control.TrackPrevious, control.TrackNext} {
+		if s.handleKey(key) || s.media.pending || s.media.nextTrack != 0 || s.playbackQueue.switching {
+			t.Fatalf("%s started a change for a one-track queue", key)
+		}
+		if s.controller.stoppedByUser || s.playbackQueue.queue.Current().ID != "first" {
+			t.Fatalf("%s interrupted the current track", key)
+		}
 	}
 }
 

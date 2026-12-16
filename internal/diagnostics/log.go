@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// Every record carries the marker because a rotated file can start at any event.
+const logApplication = "MiSTerVision"
+
 // Log owns a bounded event queue and one disk worker. A nil Log disables logging.
 // Record never waits for disk. Close drains accepted events and joins the worker.
 // Calls concurrent with or after Close are safe and are discarded.
@@ -80,11 +83,11 @@ func checkLogFile(path string) error {
 	}
 	defer f.Close()
 	var first struct {
-		Time       time.Time
-		Level, Msg string
+		Time            time.Time
+		App, Level, Msg string
 	}
 	if err := json.NewDecoder(io.LimitReader(f, 64<<10)).Decode(&first); err != nil ||
-		first.Time.IsZero() || first.Msg == "" || (first.Level != "INFO" && first.Level != "WARN") {
+		first.App != logApplication || first.Time.IsZero() || first.Msg == "" || (first.Level != "INFO" && first.Level != "WARN") {
 		return errors.New("existing file is not a diagnostics log")
 	}
 	return nil
@@ -131,7 +134,7 @@ func (l *Log) Close() error {
 func (l *Log) write(w *rotatingFile) {
 	defer close(l.done)
 	defer func() { l.err = errors.Join(l.err, w.file.Close()) }()
-	handler := slog.NewJSONHandler(w, nil)
+	handler := slog.NewJSONHandler(w, nil).WithAttrs([]slog.Attr{slog.String("app", logApplication)})
 	ctx := context.Background()
 	emit := func(record slog.Record) {
 		if l.err == nil {

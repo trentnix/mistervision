@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -80,9 +81,14 @@ func startProcess(ctx context.Context, executable string, args []string, source 
 
 // feed starts after AcquireVideo, preserving the framebuffer handoff order.
 func (p *playerProcess) feed() {
+	// Publish a read failure before closing the pipe. A decoder can treat the
+	// resulting EOF as a clean exit. A broken write pipe means it exited first.
+	var interrupted atomic.Bool
 	go func() {
 		if p.source.stream != nil {
-			_, _ = io.Copy(p.writer, p.source.stream)
+			if _, err := io.Copy(p.writer, p.source.stream); err != nil && !errors.Is(err, syscall.EPIPE) {
+				interrupted.Store(true)
+			}
 		}
 		p.writer.Close()
 		close(p.copyDone)
@@ -93,6 +99,9 @@ func (p *playerProcess) feed() {
 		// kills the leader. Terminate the launch's remaining process group before
 		// releasing output or allowing another decoder to start.
 		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+		if err == nil && interrupted.Load() {
+			err = ErrInterrupted
+		}
 		p.done <- err
 	}()
 }

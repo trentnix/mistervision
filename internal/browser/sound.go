@@ -1,6 +1,8 @@
 package browser
 
 import (
+	"time"
+
 	"mistervision/internal/input/control"
 	"mistervision/internal/media"
 	"mistervision/internal/sound"
@@ -30,14 +32,14 @@ func (s *browserSession) navigationState() navigationState {
 	return n
 }
 
-// handleKey adds semantic audio feedback around input dispatch. Browsing actions
+// handleKeyAt adds semantic audio feedback around input dispatch. Browsing actions
 // sound only when selection or screen state changes. Playback controls stay silent.
-func (s *browserSession) handleKey(key control.Action) bool {
+func (s *browserSession) handleKeyAt(key control.Action, now time.Time) bool {
 	if s.feedback == nil {
-		return s.dispatchKey(key)
+		return s.dispatchKeyAt(key, now)
 	}
 	before := s.navigationState()
-	redraw := s.dispatchKey(key)
+	redraw := s.dispatchKeyAt(key, now)
 	after := s.navigationState()
 	if before == after || before.media || after.media || s.model.Quit {
 		return redraw

@@ -105,24 +105,36 @@ func (q *Queue) SetRepeat(mode RepeatMode) {
 	}
 }
 
+// ShuffleAll shuffles a new queue before playback, including its first item.
+// Keep the supplied order so turning shuffle off restores each occurrence.
+func (q *Queue) ShuffleAll() {
+	q.shuffleFrom(0)
+}
+
+func (q *Queue) shuffleFrom(start int) {
+	if !q.shuffled {
+		q.original = slices.Clone(q.entries)
+	}
+	q.shuffled = true
+	tail := q.entries[start:]
+	rand.Shuffle(len(tail), func(i, j int) { tail[i], tail[j] = tail[j], tail[i] })
+}
+
 // SetShuffle randomizes upcoming entries without interrupting the current item.
 // Disabling shuffle restores insertion order while preserving the occurrence.
 func (q *Queue) SetShuffle(enabled bool) {
 	if q.shuffled == enabled {
 		return
 	}
-	current := q.Current()
 	if enabled {
-		q.original = slices.Clone(q.entries)
-		tail := q.entries[min(q.index+1, len(q.entries)):]
-		rand.Shuffle(len(tail), func(i, j int) { tail[i], tail[j] = tail[j], tail[i] })
-	} else {
-		q.entries = q.original
-		q.original = nil
-		q.index = slices.IndexFunc(q.entries, func(e Entry) bool { return e.Key == current.Key })
-		q.index = max(0, q.index)
+		q.shuffleFrom(min(q.index+1, len(q.entries)))
+		return
 	}
-	q.shuffled = enabled
+	current := q.Current()
+	q.entries = q.original
+	q.original = nil
+	q.index = max(0, slices.IndexFunc(q.entries, func(e Entry) bool { return e.Key == current.Key }))
+	q.shuffled = false
 }
 
 // Snapshot returns an owned copy for a control source or test.

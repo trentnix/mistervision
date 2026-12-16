@@ -8,7 +8,6 @@ import (
 	"mistervision/internal/media"
 	"mistervision/internal/playback"
 	"mistervision/internal/remote"
-	"mistervision/internal/rendering"
 )
 
 const (
@@ -39,7 +38,7 @@ func (r remoteItemsResult) apply(s *browserSession) bool {
 	q.resolving = false
 	q.cancel = nil
 	if r.err != nil {
-		s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: titleRemotePlayback, Text: requestFailure(messageRemoteItemsFailed, r.err), Until: time.Now().Add(8 * time.Second)}}
+		s.remoteNotice(requestFailure(messageRemoteItemsFailed, r.err))
 	} else {
 		s.applyQueueItems(r.command, r.items)
 	}
@@ -54,7 +53,8 @@ func (r remoteItemsResult) apply(s *browserSession) bool {
 
 // cancelQueueRequests invalidates queue lookups without stopping the decoder.
 func (s *browserSession) cancelQueueRequests() {
-	s.localQueue.cancelPending()
+	s.localQueue.cancelLookup()
+	s.localQueue.remote = nil
 	q := &s.remoteRequests
 	if q.cancel != nil {
 		q.cancel()
@@ -65,18 +65,21 @@ func (s *browserSession) cancelQueueRequests() {
 	q.requests = nil
 }
 
-func (s *browserSession) requestRemotePlay(cmd remote.Command) {
+func (s *browserSession) requestRemotePlay(cmd remote.Command) bool {
 	q := &s.remoteRequests
 	if cmd.PlayMode == remote.PlayNow || cmd.PlayMode == remote.PlayShuffle || cmd.PlayMode == remote.PlayMix {
 		s.cancelQueueRequests()
 	}
-	if q.resolving {
-		if len(q.requests) < maxPendingRemoteRequests {
-			q.requests = append(q.requests, cmd)
-		}
-		return
+	if !q.resolving {
+		s.resolveRemotePlay(cmd)
+		return true
 	}
-	s.resolveRemotePlay(cmd)
+	if len(q.requests) >= maxPendingRemoteRequests {
+		s.remoteNotice(messageQueueBusy)
+		return false
+	}
+	q.requests = append(q.requests, cmd)
+	return true
 }
 
 func (s *browserSession) resolveRemotePlay(cmd remote.Command) {

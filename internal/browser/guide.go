@@ -60,7 +60,7 @@ func (g *guideState) matches(items []media.Item) bool {
 	return index == len(g.channels)
 }
 
-// refreshGuide runs during presentation but never performs network I/O there.
+// refreshGuide schedules guide requests from the event loop before drawing.
 // Guide failures are optional metadata failures, not channel playback failures.
 func (s *browserSession) refreshGuide(now time.Time) {
 	g := &s.guide

@@ -93,7 +93,7 @@ func TestMusicFallbacksPreservePlayback(t *testing.T) {
 			if !s.controller.running {
 				t.Fatal("background failure stopped playback")
 			}
-			s.controller.Key(control.Open, time.Now())
+			s.handleKeyAt(control.Open, time.Now())
 			expectCommand(t, s.controller.active.controls, playback.SetPaused)
 			if err := log.Close(); err != nil {
 				t.Fatal(err)

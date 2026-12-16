@@ -210,8 +210,8 @@ func TestLateAlbumQueueDoesNotOverrideTrackNavigation(t *testing.T) {
 		result := localQueueResult{
 			generation: s.localQueue.generation,
 			itemID:     s.controller.item.ID,
-			queue:      localMusicQueue{items: parent.Page.Items},
-			album:      true,
+			queue:      localCatalog{items: parent.Page.Items},
+			ordered:    true,
 		}
 		result.apply(s)
 		if s.playbackQueue.active {
@@ -235,7 +235,7 @@ func TestRemoteMusicCommandsWaitForPagedAlbumQueue(t *testing.T) {
 	}
 	result := localQueueResult{
 		generation: generation, itemID: s.controller.item.ID,
-		queue: localMusicQueue{items: items}, row: 1, album: true,
+		queue: localCatalog{items: items}, row: 1, ordered: true,
 	}
 	result.apply(s)
 	q := &s.playbackQueue.queue
@@ -257,7 +257,7 @@ func TestPlaybackMenuSharesAlbumLookupWithRemoteCommands(t *testing.T) {
 	}
 	result := localQueueResult{
 		generation: s.localQueue.generation, itemID: s.controller.item.ID,
-		queue: localMusicQueue{items: items}, row: 1, album: true,
+		queue: localCatalog{items: items}, row: 1, ordered: true,
 	}
 	result.apply(s)
 	menu := s.optionsPresentation()

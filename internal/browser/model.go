@@ -158,12 +158,7 @@ func (m *Model) skipSingleSeason() *Request {
 	if season.Type != "Season" || season.ID == "" {
 		return nil
 	}
-	location := v.Location
-	location.Kind, location.ParentID = "episodes", season.ID
-	if season.SeriesID != "" {
-		location.SeriesID = season.SeriesID
-	}
-	*v = View{Title: v.Title + " / " + season.Name, Location: location}
+	*v = v.childView(&season)
 	return m.Load(0)
 }
 
@@ -188,151 +183,153 @@ func (v *View) Item() *media.Item {
 	return &v.Page.Items[v.Selected]
 }
 
-// Key applies a normalized browsing action and returns any required page request.
-// The browser handles media controls and filters repeats before calling Key.
+// Key applies one browsing action and returns any required listing request.
+// The session owns playback, screen overlays, and held-button timing.
 func (m *Model) Key(key control.Action) *Request {
 	v := m.Current()
-	if m.Notice != "" {
+	switch {
+	case m.ExitConfirm:
+		m.exitChoice(key)
+	case m.Notice != "":
 		if key == control.Back || key == control.Open {
 			m.Notice = ""
 		}
-		return nil
-	}
-	if m.ExitConfirm {
-		if key == control.Open {
-			m.Quit = true
+	case key == control.Back:
+		if !m.ReturnToParent() {
+			m.Generation++
+			m.ExitConfirm = !v.Loading
+			if v.Loading {
+				v.Loading, v.fetching = false, false
+				v.Error = messageLoadingCanceled
+			}
 		}
-		if key == control.Back {
-			m.ExitConfirm = false
-		}
+	case m.switchingLibraryView():
+		// The outgoing rows remain visible until the new view is ready.
 		return nil
-	}
-	if key == control.Select && len(m.Stack) == 1 {
+	case key == control.Select && len(m.Stack) == 1:
 		m.ListMode = !m.ListMode
 		v.centerSelection(m.rowsFor(v))
-		return nil
-	}
-	if key == control.Back {
-		if m.ReturnToParent() {
-			return nil
+	case v.Detail != nil:
+		if key == control.Open {
+			if v.Detail.Type == "Photo" {
+				m.photoControlsUntil = time.Time{}
+			} else {
+				m.Notice = messageUnsupportedPlayback
+			}
 		}
-		m.Generation++
-		if v.Loading {
-			v.Error = messageLoadingCanceled
-		}
-		if len(m.Stack) == 1 && v == m.Current() && !v.Loading {
-			m.ExitConfirm = true
-		}
-		m.Current().Loading = false
-		return nil
-	}
-	if m.switchingLibraryView() {
-		return nil
-	}
-	if key == control.Retry {
-		if v.Detail != nil || v.Location.Kind == "music-genres" {
+	case key == control.Retry:
+		if v.Location.Kind == "music-genres" {
 			return nil
 		}
 		if v.revalidating && v.Target == v.Start+v.Selected {
 			return m.refreshWindow(true)
 		}
 		return m.Load(v.PendingStart)
-	}
-	if v.Detail != nil && v.Detail.Type == "Photo" && key == control.Open {
-		m.photoControlsUntil = time.Time{}
-		return nil
-	}
-	if v.Detail != nil && key == control.Open {
-		m.Notice = messageUnsupportedPlayback
-	}
-	if (v.Loading && len(v.Page.Items) == 0) || v.Detail != nil {
-		return nil
-	}
-	if key == control.Up || key == control.Down || key == control.Next || key == control.Previous {
-		step := 1
-		if key == control.Up || key == control.Previous {
-			step = -1
-		}
-		if len(m.Stack) == 1 && !m.ListMode {
-			if key == control.Up || key == control.Down {
-				return nil
-			}
-		} else if key == control.Next || key == control.Previous {
-			step *= max(1, m.rowsFor(v))
-		}
-		v.direction = step
-		target := max(0, v.Start+v.Selected+step)
-		if v.Page.TotalRecordCount != nil {
-			target = min(target, max(0, *v.Page.TotalRecordCount-1))
-		} else if !v.More() {
-			target = min(target, v.Start+len(v.Page.Items)-1)
-		}
-		return m.selectRow(target)
-	}
-	switch key {
-	case control.Open:
-		if v.Loading {
-			return nil
-		}
-		item := v.Item()
-		if item == nil {
-			return nil
-		}
-		next := View{Title: item.Name, Location: media.Location{Kind: "items", ParentID: item.ID, Collection: v.Location.Collection, SeriesID: v.Location.SeriesID}}
-		switch {
-		case item.ID == continueID:
-			next.Title = "Continue Watching"
-			next.Location = media.Location{Kind: "continue"}
-		case v.Location.Kind == "views":
-			m.enterLibrary(*item)
-			next.Location.Collection = item.CollectionType
-			switch item.CollectionType {
-			case "music":
-				if m.albumView {
-					next.Location.Kind = "library-albums"
-				}
-			case "livetv", "playlists":
-				next.Location.Kind = item.CollectionType
-			case "boxsets":
-				next.Location.Kind = "collections"
-			}
-		case item.Type == "Playlist":
-			next.Location = media.Location{Kind: "playlist", ParentID: item.ID}
-		case item.Type == "BoxSet":
-			next.Location = media.Location{Kind: "collection", ParentID: item.ID}
-		case item.Type == "Series":
-			next.Location.Kind = "seasons"
-			next.Location.SeriesID = item.ID
-		case item.Type == "Season":
-			next.Title = v.Title + " / " + item.Name
-			next.Location.Kind = "episodes"
-			if item.SeriesID != "" {
-				next.Location.SeriesID = item.SeriesID
-			}
-		case item.Type == "MusicGenre" && v.Location.Kind == "music-genres":
-			return m.setMusicGenre(*item)
-		case item.Type == "MusicArtist":
-			next.Location.Kind = "albums"
-			if v.Location.GenreID != "" {
-				next.Location = media.Location{
-					Kind: "library-albums", ParentID: v.Location.ParentID, Collection: "music",
-					GenreID: v.Location.GenreID, AlbumArtistID: item.ID,
-				}
-			}
-		case item.Type == "MusicAlbum":
-			next.Location.Kind = "album-tracks"
-			next.Title = v.Title + " / " + item.Name
-		case item.IsFolder || item.Type == "Folder" || item.Type == "PhotoAlbum":
-			if v.Location.Kind == media.FolderListing {
-				next.Location.Kind = media.FolderListing
-			}
-		default:
-			copy := *item
-			next.Detail = &copy
-		}
-		return m.push(next)
+	case key == control.Open:
+		return m.openSelection()
+	case key == control.Up || key == control.Down || key == control.Previous || key == control.Next:
+		return m.moveSelection(key)
 	}
 	return nil
+}
+
+// exitChoice accepts or cancels a pending exit from either exit shortcut.
+func (m *Model) exitChoice(key control.Action) {
+	switch key {
+	case control.Open:
+		m.Quit = true
+	case control.Back:
+		m.ExitConfirm = false
+	}
+}
+
+// moveSelection steps one row vertically, one page horizontally, or one
+// library at a time on the carousel. A pending page keeps its rows selectable.
+func (m *Model) moveSelection(key control.Action) *Request {
+	v := m.Current()
+	if len(v.Page.Items) == 0 {
+		return nil
+	}
+	horizontal := key == control.Previous || key == control.Next
+	step := 1
+	if len(m.Stack) == 1 && !m.ListMode {
+		if !horizontal {
+			return nil
+		}
+	} else if horizontal {
+		step = max(1, m.rowsFor(v))
+	}
+	if key == control.Up || key == control.Previous {
+		step = -step
+	}
+	v.direction = step
+	target := v.Start + v.Selected + step
+	if v.Page.TotalRecordCount != nil {
+		target = min(target, *v.Page.TotalRecordCount-1)
+	} else if !v.More() {
+		target = min(target, v.Start+len(v.Page.Items)-1)
+	}
+	return m.selectRow(max(0, target))
+}
+
+// openSelection handles the home cards and filters that change library state.
+// All other destinations depend only on the parent view and selected item.
+func (m *Model) openSelection() *Request {
+	v := m.Current()
+	item := v.Item()
+	switch {
+	case v.Loading || item == nil:
+		return nil
+	case item.ID == continueID:
+		return m.push(View{Title: "Continue Watching", Location: media.Location{Kind: "continue"}})
+	case v.Location.Kind == "views":
+		return m.push(m.enterLibrary(*item))
+	case v.Location.Kind == "music-genres" && item.Type == "MusicGenre":
+		return m.setMusicGenre(*item)
+	default:
+		return m.push(v.childView(item))
+	}
+}
+
+// childView maps a catalog row to a listing or a standalone item preview.
+func (v *View) childView(item *media.Item) View {
+	next := View{Title: item.Name, Location: media.Location{
+		Kind: "items", ParentID: item.ID, Collection: v.Location.Collection, SeriesID: v.Location.SeriesID,
+	}}
+	switch item.Type {
+	case "Playlist":
+		next.Location = media.Location{Kind: "playlist", ParentID: item.ID}
+	case "BoxSet":
+		next.Location = media.Location{Kind: "collection", ParentID: item.ID}
+	case "Series":
+		next.Location.Kind = "seasons"
+		next.Location.SeriesID = item.ID
+	case "Season":
+		next.Title = v.Title + " / " + item.Name
+		next.Location.Kind = "episodes"
+		if item.SeriesID != "" {
+			next.Location.SeriesID = item.SeriesID
+		}
+	case "MusicArtist":
+		next.Location.Kind = "albums"
+		if v.Location.GenreID != "" {
+			next.Location = media.Location{
+				Kind: "library-albums", ParentID: v.Location.ParentID, Collection: "music",
+				GenreID: v.Location.GenreID, AlbumArtistID: item.ID,
+			}
+		}
+	case "MusicAlbum":
+		next.Location.Kind = "album-tracks"
+		next.Title = v.Title + " / " + item.Name
+	default:
+		if !item.IsFolder && item.Type != "Folder" && item.Type != "PhotoAlbum" {
+			detail := *item
+			next.Detail = &detail
+		} else if v.Location.Kind == media.FolderListing {
+			next.Location.Kind = media.FolderListing
+		}
+	}
+	return next
 }
 
 // push retains the current selection and opens a new view. A supplied page

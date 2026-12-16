@@ -26,7 +26,7 @@ func TestDisabledDoesNotCreateFiles(t *testing.T) {
 	}
 }
 
-const logRecord = "{\"time\":\"2026-01-01T00:00:00Z\",\"level\":\"INFO\",\"msg\":\"application.start\"}"
+const logRecord = "{\"app\":\"MiSTerVision\",\"time\":\"2026-01-01T00:00:00Z\",\"level\":\"INFO\",\"msg\":\"application.start\"}"
 
 func TestOpenPreservesConflictingFiles(t *testing.T) {
 	for _, suffix := range []string{"", ".1"} {
@@ -49,6 +49,35 @@ func TestOpenPreservesConflictingFiles(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOpenRecognizesOnlyOwnLogs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	cfg := Config{Enabled: true, Path: path, MaxBytes: 4096}
+	for range 2 {
+		log, err := Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Record("browser.ready")
+		if err := log.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := []byte(`{"time":"2026-01-01T00:00:00Z","level":"INFO","msg":"other service"}`)
+	if err := os.WriteFile(path+".1", other, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := Open(cfg); err == nil {
+		log.Close()
+		t.Fatal("accepted an unrelated structured log")
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "browser.ready") {
+		t.Fatal("lost the current log")
+	}
+	if data, _ := os.ReadFile(path + ".1"); string(data) != string(other) {
+		t.Fatal("lost the unrelated log")
 	}
 }
 

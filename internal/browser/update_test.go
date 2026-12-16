@@ -89,7 +89,7 @@ func TestUpdateRequiresNotesAndSeparateConfirmation(t *testing.T) {
 }
 
 func TestUpdateOutcomesAndErrorsStayInAbout(t *testing.T) {
-	for _, kind := range []string{"success", "failure", "manual", "recovery"} {
+	for _, kind := range []string{"success", "failure", "manual", "recovery", "damaged backup"} {
 		t.Run(kind, func(t *testing.T) {
 			s := updateSession(t)
 			s.model.Current().Selected = 3
@@ -102,6 +102,8 @@ func TestUpdateOutcomesAndErrorsStayInAbout(t *testing.T) {
 				result = update.ErrManual
 			case "recovery":
 				result = update.ErrRecovery
+			case "damaged backup":
+				result = update.ErrManualRecovery
 			}
 			s.config.Updater = testUpdater(func(context.Context, release.Status, func(update.Progress)) error { return result })
 			s.handleKey(control.Open)
@@ -113,7 +115,10 @@ func TestUpdateOutcomesAndErrorsStayInAbout(t *testing.T) {
 			if kind == "success" && !s.about.Installed {
 				t.Fatal("success not shown")
 			}
-			if kind == "success" || kind == "recovery" {
+			if kind == "damaged backup" && s.about.Message != messageUpdateManualRecovery {
+				t.Fatal("damaged backup should prompt for manual recovery")
+			}
+			if kind == "success" || errors.Is(result, update.ErrRecovery) {
 				if s.update.exitAt.IsZero() || s.update.exitAt.Before(time.Now()) {
 					t.Fatal("missing exit deadline")
 				}

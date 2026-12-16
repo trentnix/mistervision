@@ -5,6 +5,7 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"mistervision/internal/release"
 )
@@ -12,9 +13,13 @@ import (
 // ErrManual means the release cannot be installed by this updater protocol.
 var ErrManual = errors.New("this release requires manual installation")
 
-// ErrRecovery means installation failed and rollback needs another startup attempt.
-// The caller must exit instead of allowing playback with a possibly mixed pair.
-var ErrRecovery = errors.New("restart required to recover the previous installation")
+// ErrRecovery requires the caller to exit before using a possibly mixed installation.
+// Startup can retry rollback after the underlying storage problem is resolved.
+var ErrRecovery = errors.New("installation recovery required")
+
+// ErrManualRecovery means the rollback files cannot be verified. Preserve them
+// and reinstall the complete release before starting the application again.
+var ErrManualRecovery = fmt.Errorf("%w: cannot verify rollback files. Manual reinstall required", ErrRecovery)
 
 // Phase identifies work that can be shown without exposing paths or network errors.
 type Phase uint8

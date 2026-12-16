@@ -46,11 +46,15 @@ func Run(ctx context.Context, config Config, player playback.Config, output vide
 	}
 	s.authenticate()
 	s.checkUpdate()
-	if err := s.draw(); err != nil {
-		return err
-	}
+	redraw := true
 	for {
-		redraw := true
+		if redraw {
+			s.updateForFrame(time.Now())
+			if err := s.draw(); err != nil {
+				return err
+			}
+		}
+		redraw = true
 		select {
 		case <-ctx.Done():
 			return nil
@@ -81,11 +85,21 @@ func Run(ctx context.Context, config Config, player playback.Config, output vide
 		redraw = s.reconcileListJump() || redraw
 		s.updateSeekPreview(time.Now())
 		s.stageNextAudio()
-		if redraw {
-			if err := s.draw(); err != nil {
-				return err
-			}
-		}
+	}
+}
+
+// updateForFrame advances browser work before the renderer reads the scene.
+func (s *browserSession) updateForFrame(now time.Time) {
+	s.refreshGuide(now)
+	s.refreshMusicAssets()
+	s.previewTracks()
+
+	// Wait until browsing can display the next notice after sign-in.
+	v := s.model.Current()
+	if len(s.startupNotices) > 0 && !now.Before(s.message.Until) && s.setup.Kind == rendering.SetupHidden &&
+		!s.about.Visible && v.Detail == nil && !v.Loading && v.Error == "" {
+		s.message = browserMessage{MessagePresentation: rendering.MessagePresentation{Header: "Settings", Text: s.startupNotices[0], Until: now.Add(4 * time.Second)}}
+		s.startupNotices = s.startupNotices[1:]
 	}
 }
 

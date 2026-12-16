@@ -461,3 +461,37 @@ func TestBrowsingFailureOffersServersAndBackRestoresList(t *testing.T) {
 		})
 	}
 }
+
+type viewerServer struct {
+	switchServer
+	user string
+}
+
+func (s viewerServer) Identity() media.Identity {
+	return media.Identity{Server: s.id, User: s.user}
+}
+
+func TestReauthenticationScopesPendingProgressToViewer(t *testing.T) {
+	first := viewerServer{switchServer{id: "home"}, "alice"}
+	for _, next := range []viewerServer{first, {switchServer{id: "home"}, "bob"}, {switchServer{id: "other"}, "alice"}} {
+		t.Run(next.id+"/"+next.user, func(t *testing.T) {
+			s := testSession(t)
+			s.ctx = t.Context()
+			s.client = first
+			s.controller.stopByUser()
+			s.controller.Handle(PlaybackEvent{Kind: PlaybackEnded, ID: s.controller.active.id}, time.Now())
+			s.handleAuth(authResult{generation: s.connection.generation, connection: &authenticatedConnection{client: next}})
+			if s.client.Identity() != next.Identity() {
+				t.Fatal("did not reauthenticate")
+			}
+			resume, pending := s.controller.pendingSave("movie")
+			if first.Identity() == next.Identity() {
+				if !pending || resume == nil || *resume != 20000000 {
+					t.Fatal("same viewer lost pending progress")
+				}
+			} else if pending || resume != nil {
+				t.Fatal("another viewer inherited pending progress")
+			}
+		})
+	}
+}

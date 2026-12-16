@@ -26,6 +26,21 @@ func TestNavigationCancelsStaleResultsAndRestoresSelection(t *testing.T) {
 	}
 }
 
+func TestEmptyListIgnoresMovementUntilRetry(t *testing.T) {
+	m := New()
+	m.ListMode = true
+	req := m.Load(0)
+	m.Apply(*req, media.Page{}, errors.New("offline"))
+	for _, key := range []control.Action{control.Up, control.Down, control.Next, control.Previous} {
+		if m.Key(key) != nil || m.Current().Target != 0 || m.Current().Error == "" {
+			t.Fatalf("%s moved or reloaded an empty list", key)
+		}
+	}
+	if next := m.Key(control.Retry); next == nil || next.Start != 0 {
+		t.Fatal("Retry did not request the first page")
+	}
+}
+
 func TestPagingFailurePreservesRowsAndRetriesOffset(t *testing.T) {
 	m := New()
 	m.Current().Location = media.Location{Kind: "items", Collection: "movies"}

@@ -256,7 +256,7 @@ func (s *browserSession) chapterShortcut() control.Action {
 
 func (s *browserSession) canBrowseChapters() bool {
 	c := s.controller
-	return s.chapters.itemID == c.item.ID && len(s.chapters.entries) > 0 && c.running && !c.stoppedByUser && c.state.PlayingVideo &&
+	return s.chapters.itemID == c.item.ID && len(s.chapters.entries) > 0 && s.decoderReadyForInput() && c.state.PlayingVideo &&
 		c.state.ProgressSeen && !c.picker.visible && c.state.SeekTarget == nil && c.seekPhase == seekInactive
 }
 

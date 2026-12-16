@@ -110,6 +110,13 @@ func (s *browserSession) selectPreviewVersion(p *previewTrackPicker) bool {
 }
 
 func (s *browserSession) handlePreviewOptionsKey(p *previewTrackPicker, key control.Action) bool {
+	if key == control.Back && p.refreshOnClose {
+		p.pendingVersion = ""
+		p.refreshOnClose = false
+		p.visible = false
+		s.refreshPreview()
+		return true
+	}
 	if p.pendingVersion != "" {
 		if key != control.Back {
 			return false
@@ -120,6 +127,17 @@ func (s *browserSession) handlePreviewOptionsKey(p *previewTrackPicker, key cont
 		return s.selectPreviewVersion(p)
 	}
 	return p.key(key)
+}
+
+// refreshPreview defers a late save refresh until the picker closes. Switching
+// versions fetches new metadata and discards the old preview instead.
+func (s *browserSession) refreshPreview() {
+	if p := s.previewTracks(); p.visible {
+		p.refreshOnClose = true
+		return
+	}
+	s.selection.key = ""
+	s.loadSelection()
 }
 
 func (s *browserSession) cancelPreviewVersion(p *previewTrackPicker) {
@@ -152,6 +170,7 @@ func (s *browserSession) applyPreviewVersion(r selectionResult) bool {
 		return true
 	}
 	p.pendingVersion = ""
+	p.refreshOnClose = false
 	p.explicitVersion = true
 	p.showSubtitlesOff = false
 	item := r.update.detail

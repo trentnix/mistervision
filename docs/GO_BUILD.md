@@ -123,7 +123,16 @@ Update failures distinguish download, verification, and storage problems and exp
 
 A successful update shows “Update installed. Restarting...” for two seconds, closes the client, and starts the installed launcher again. In 480i, the supervisor restores the normal core before restart. Cleanup or startup failures stop with an error instead of retrying. Cancellation or a replacement failure restores the old files. Custom launchers without restart support require reopening the app after an update.
 
-If interrupted, startup uses `.update-pending` to finish rollback, then re-executes the restored client before opening the display. A committed transaction only needs backup cleanup. Do not delete pending recovery files. If recovery cannot finish, the app stops before playback. Correct the storage problem and relaunch, or manually reinstall the matching pair while preserving settings and state.
+If interrupted, startup uses `.update-pending` to finish rollback, then re-executes the restored client before opening the display. A committed transaction only needs backup cleanup. Before changing any file, recovery checks each backup against the size and SHA-256 digest recorded during installation. If the SD card has a storage problem, correct it and relaunch with the recovery files in place.
+
+### Manual update recovery
+
+If startup reports that it cannot verify rollback files, a backup may be damaged or an older transaction may lack checksums. Replacing the binaries alone leaves the same failed transaction active.
+
+1. Exit MiSTerVision. Back up the application folder, including hidden files.
+2. Move `/media/fat/mistervision/.update-pending` outside the application folder. Keep it as a backup.
+3. Before launching again, follow the [manual installation instructions](../README.md#manual-installation). Copy the launcher and the complete `mistervision/` folder from the same release ZIP. Keep your existing settings and state.
+4. Launch MiSTerVision from Scripts.
 
 ## Local development
 

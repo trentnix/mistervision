@@ -26,9 +26,11 @@ func (s *browserSession) send(work context.Context, r workerResult) {
 	}
 }
 
-// authenticate resets browser state and delegates connection work. The
-// connection manager rejects results from superseded attempts.
-func (s *browserSession) authenticate() {
+// resetAccountWork retires pending work before the sign-in screen takes
+// ownership. Results already queued on the UI loop must also become stale.
+func (s *browserSession) resetAccountWork() {
+	s.media.reset()
+	s.preview.reset()
 	s.seekPreview.reset()
 	s.listJump.reset()
 	s.resetMusicGenres()
@@ -42,16 +44,24 @@ func (s *browserSession) authenticate() {
 	s.about.AccountMessage = ""
 	s.pendingAuthError = nil
 	s.stopRemote()
+	s.controlSource = nil
 	if s.home.cancel != nil {
 		s.home.cancel()
 	}
 	s.home = homeState{generation: s.home.generation + 1}
 	s.requests.cancel()
+	s.model.Generation++
 	s.selection.cancel()
 	s.selection.generation++
 	s.selection.current = selectionData{}
 	s.selection.err = ""
 	s.selection.key = ""
+}
+
+// authenticate starts a new attempt. The connection manager rejects results
+// from superseded attempts.
+func (s *browserSession) authenticate() {
+	s.resetAccountWork()
 	s.setup = s.setupPresentation(nil)
 	if s.connection.profileAction == connection.ProfileForget {
 		s.setup = connection.Presentation{Kind: connection.SetupConnecting, Title: titleSignOutCleanup, Message: messageSignOutCleanup}
@@ -250,6 +260,11 @@ func (s *browserSession) handleAuth(r authResult) bool {
 		}
 		s.about.ProfileAction = r.connection.profileAction
 		s.about.ForgetLabel = r.connection.forgetLabel
+		// Reauthentication can select another viewer without a new browser.
+		// Outstanding decoders finish against the original account.
+		if s.client == nil || s.client.Identity() != r.connection.client.Identity() {
+			clear(s.controller.saves)
+		}
 		s.client = r.connection.client
 		s.controlSource = r.connection.remote
 		s.refreshConnections()
@@ -306,8 +321,6 @@ func (s *browserSession) handlePage(r pageResult) bool {
 		slog.String("parent", parent[:min(256, len(parent))]),
 		slog.Int("start", r.request.Start), slog.Bool("failed", r.err != nil), slog.String("error_kind", diagnostics.ErrorKind(r.err)))
 	if errors.Is(r.err, media.ErrUnauthorized) {
-		s.selection.cancel()
-		s.selection.generation++
 		s.requireSignIn(r.err)
 	} else if req := s.model.skipSingleSeason(); req != nil {
 		s.loadSelection()

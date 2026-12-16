@@ -24,6 +24,16 @@ type musicPresentation struct {
 	hideTrackInfo bool // Retained across tracks and playback sessions.
 }
 
+// refreshMusicAssets follows artwork availability as asynchronous lookups finish.
+// Rendering reads the resolved index without starting background work.
+func (s *browserSession) refreshMusicAssets() {
+	if s.model.MusicQueueActive() {
+		art := s.selection.visible().artwork
+		index := s.music.backgroundIndex(art.Backdrop != nil, art.Primary != nil, s.selection.coverPending || s.selection.backdropPending)
+		s.loadMusicAssets(index)
+	}
+}
+
 func (s *browserSession) cycleMusicBackground() {
 	if s.music.library == nil {
 		return

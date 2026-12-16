@@ -150,7 +150,11 @@ func (i *Installer) Recover() (bool, error) {
 		return false, err
 	}
 	defer unlock()
-	return i.recover()
+	restored, err := i.recover()
+	if errors.Is(err, updateapi.ErrManualRecovery) {
+		return false, fmt.Errorf("%w. Move %s outside the app folder and keep it as a backup. Install the full release ZIP before relaunching", err, pendingName)
+	}
+	return restored, err
 }
 
 func (i *Installer) failed(cause error) error {
