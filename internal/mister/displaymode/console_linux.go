@@ -16,6 +16,8 @@ static int console_fds[2] = {-1, -1};
 static int console_modes[2] = {KD_TEXT, KD_TEXT};
 static int console_saved[2];
 static int previous_vt;
+static int keyboard_mode;
+static int keyboard_mode_saved;
 static int keyboard_fd = -1;
 static int keyboard_created;
 
@@ -101,6 +103,18 @@ static int console_unlock(void) {
     return error;
 }
 
+// MiSTer runs a login prompt on VT1. The client reads evdev without grabbing it,
+// so the kernel also types every key into that prompt. Arrow and Escape bytes
+// followed by Enter make agetty log an error and restart. K_OFF stops only the
+// terminal copy. Failure leaves the client usable, so it does not stop startup.
+static void console_mute_keyboard(void) {
+    int mode;
+    if (ioctl(console_fds[0], KDGKBMODE, &mode) < 0) return;
+    if (ioctl(console_fds[0], KDSKBMODE, K_OFF) < 0) return;
+    keyboard_mode = mode;
+    keyboard_mode_saved = 1;
+}
+
 // A freshly loaded menu core starts with console output disabled. F9 enables
 // it directly, without F12 exposing the OSD first. Retry only until Main selects
 // VT1. Keeping the keyboard alive and checking the VT handles delayed discovery.
@@ -119,6 +133,7 @@ static int console_enable(void) {
             if (ioctl(console_fds[0], VT_GETSTATE, &state) < 0) return errno;
             if (state.v_active == 1) {
                 usleep(100000);
+                console_mute_keyboard();
                 return console_close_keyboard();
             }
         }
@@ -147,6 +162,8 @@ static int console_restore(void) {
         if (write(console_fds[i], clear, sizeof(clear) - 1) != sizeof(clear) - 1 && !error) error = errno ? errno : EIO;
         if (ioctl(console_fds[i], KDSETMODE, KD_TEXT) < 0 && !error) error = errno;
     }
+    if (keyboard_mode_saved && console_fds[0] >= 0 && ioctl(console_fds[0], KDSKBMODE, keyboard_mode) < 0 && !error) error = errno;
+    keyboard_mode_saved = 0;
     if (previous_vt && ioctl(console_fds[0], VT_ACTIVATE, previous_vt) < 0 && !error) error = errno;
     for (int i = 0; i < 2; i++) {
         if (console_saved[i] && console_fds[i] >= 0 && ioctl(console_fds[i], KDSETMODE, console_modes[i]) < 0 && !error) error = errno;
@@ -174,7 +191,8 @@ func prepareConsole() error {
 	return nil
 }
 
-// enableConsole asks the ready menu core to display the Linux console.
+// enableConsole asks the ready menu core to display the Linux console, then
+// stops its login prompt from receiving keys until restoreConsole.
 func enableConsole() error {
 	if code := C.console_enable(); code != 0 {
 		return fmt.Errorf("enable MiSTer framebuffer: %w", syscall.Errno(code))

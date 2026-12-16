@@ -16,6 +16,7 @@ class InterlacedConsoleTest(unittest.TestCase):
 #include <assert.h>
 #include <stdarg.h>
 static int active = 2, modes[3] = {KD_TEXT, KD_GRAPHICS, KD_GRAPHICS};
+static int keyboard = K_UNICODE, keyboard_failure;
 static int switch_locked, terminal_stale, terminal_reopens;
 static int key_writes, destroyed, acknowledged, never_ready, short_write, create_failure;
 static int mock_open(const char *path, int flags, ...) {
@@ -33,7 +34,12 @@ static int mock_ioctl(int fd, unsigned long request, ...) {
     va_start(args, request);
     if (request == KDGETMODE) *va_arg(args, int *) = modes[fd == 12 ? active - 1 : fd - 10];
     else if (request == KDSETMODE) modes[fd == 12 ? active - 1 : fd - 10] = va_arg(args, int);
-    else if (request == VT_GETSTATE) va_arg(args, struct vt_stat *)->v_active = active;
+    else if (request == KDGKBMODE || request == KDSKBMODE) {
+        assert(fd == 10); // Only VT1 runs the login prompt.
+        if (request == KDGKBMODE) *va_arg(args, int *) = keyboard;
+        else if (keyboard_failure) { va_end(args); errno = EIO; return -1; }
+        else keyboard = va_arg(args, int);
+    } else if (request == VT_GETSTATE) va_arg(args, struct vt_stat *)->v_active = active;
     else if (request == VT_ACTIVATE) {
         int target = va_arg(args, int);
         // A graphics console blocks the switch that Main waits to complete.
@@ -74,23 +80,40 @@ int main(void) {
     assert(console_prepare() == 0);
     // Preparation must not toggle the menu or change the active console.
     assert(active == 2 && key_writes == 0 && keyboard_created);
+    assert(keyboard == K_UNICODE);
     assert(console_enable() == 0);
     assert(active == 1 && acknowledged == 1 && key_writes == 4);
     assert(destroyed == 1 && modes[0] == KD_TEXT && modes[1] == KD_TEXT);
+    // Remote and keyboard presses must not reach the login prompt on VT1.
+    assert(keyboard == K_OFF);
     // Simulate a child crash while the visible console is still in graphics.
     modes[0] = KD_GRAPHICS;
     terminal_stale = 1; // ConsoleMode removed the original tty2.
     assert(console_restore() == 0);
     assert(active == 2 && modes[0] == KD_TEXT && modes[1] == KD_GRAPHICS);
     assert(!terminal_stale && terminal_reopens >= 2);
+    assert(keyboard == K_UNICODE);
+    // A repeated restore must not replay the saved mode.
+    keyboard = K_XLATE;
     assert(console_restore() == 0);
+    assert(keyboard == K_XLATE);
     assert(destroyed == 1 && keyboard_fd == -1);
+
+    // An unsupported keyboard mode change must not prevent startup.
+    keyboard_failure = 1;
+    key_writes = 0;
+    assert(console_prepare() == 0);
+    assert(console_enable() == 0);
+    assert(console_restore() == 0);
+    assert(active == 2 && keyboard == K_XLATE);
+    keyboard_failure = 0;
+    destroyed = 1;
 
     never_ready = 1;
     key_writes = 0;
     assert(console_prepare() == 0);
     assert(console_enable() == ETIMEDOUT);
-    assert(key_writes == 12 && destroyed == 1);
+    assert(key_writes == 12 && destroyed == 1 && keyboard == K_XLATE);
     assert(console_restore() == 0);
     assert(active == 2 && modes[0] == KD_TEXT && modes[1] == KD_GRAPHICS);
 
