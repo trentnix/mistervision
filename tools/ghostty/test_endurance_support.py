@@ -17,6 +17,20 @@ def masked(opcode, payload):
 
 
 class EnduranceSupportTests(unittest.TestCase):
+    def test_paused_controls_ignore_badge_fade_and_video_motion(self):
+        run = endurance.Endurance(1, 0, None)
+        run.process = Mock()
+        run.process.poll.return_value = None
+        run.remember_children = lambda: None
+        # Four horizontal bands. The first contains the badge, the second
+        # samples the picture, and the last two contain the controls.
+        run.read_frame = Mock(side_effect=[b'Pabc', b' abc', b' def', b' aXX', b' abc'])
+        run.stable_frame = run.video_regions
+        presses = []
+        run.key = lambda key: presses.append((key, run.read_frame.call_count))
+        self.assertEqual(run.check_paused_controls(), b'a')
+        self.assertEqual(presses, [(b'\x1b[A', 1), (b'\x1b[A', 4)])
+
     def test_partial_and_coalesced_heartbeat_frames(self):
         ping = masked(9, b'ping')
         buffer = bytearray(ping[:5])

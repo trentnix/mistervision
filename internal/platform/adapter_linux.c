@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "interlaced.h"
@@ -24,19 +25,25 @@ struct mf_display {
     uint8_t *mem;
 };
 
-/* Clear the terminal's backing text as well as the visible framebuffer. A
- * later KD_TEXT transition must not repaint login text over a black frame. */
-static int clear_console(int fd)
+static int write_all(int fd, const void *data, size_t size)
 {
-    const char sequence[] = "\033[0m\033[40m\033[2J\033[3J\033[H";
+    const uint8_t *bytes = data;
     size_t offset = 0;
-    while (offset < sizeof(sequence) - 1) {
-        ssize_t n = write(fd, sequence + offset, sizeof(sequence) - 1 - offset);
+    while (offset < size) {
+        ssize_t n = write(fd, bytes + offset, size - offset);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return n < 0 ? errno : EIO;
         offset += (size_t)n;
     }
     return 0;
+}
+
+/* Clear the terminal's backing text as well as the visible framebuffer. A
+ * later KD_TEXT transition must not repaint login text over a black frame. */
+static int clear_console(int fd)
+{
+    const char sequence[] = "\033[0m\033[40m\033[2J\033[3J\033[H";
+    return write_all(fd, sequence, sizeof(sequence) - 1);
 }
 
 int mf_open(mf_display **out, const char *device, int width, int height)
@@ -208,13 +215,27 @@ int mf_present_full_raster(mf_display *d, const uint8_t *pixels, size_t size, in
     return result;
 }
 
+/* Publish headless frames by rename so a slow write never exposes a partial
+ * picture or invalidates a reader that still has the previous frame open. */
 int mf_dump(mf_display *d, const char *path)
 {
     if (d->fd >= 0) return EINVAL;
-    FILE *f = fopen(path, "wb");
-    if (!f) return errno;
-    int error = fwrite(d->mem, 1, d->size, f) == d->size ? 0 : EIO;
-    if (fclose(f) && !error) error = errno;
+    struct stat st;
+    if (lstat(path, &st) == 0) {
+        if (!S_ISREG(st.st_mode)) return EINVAL;
+    } else if (errno != ENOENT) return errno;
+
+    char *temp;
+    if (asprintf(&temp, "%s.XXXXXX", path) < 0) return ENOMEM;
+    int fd = mkostemp(temp, O_CLOEXEC);
+    int error = fd < 0 ? errno : 0;
+    if (fd >= 0) {
+        error = write_all(fd, d->mem, d->size);
+        if (close(fd) < 0 && !error) error = errno;
+        if (!error && rename(temp, path) < 0) error = errno;
+        if (error) unlink(temp);
+    }
+    free(temp);
     return error;
 }
 

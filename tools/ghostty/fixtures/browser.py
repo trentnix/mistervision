@@ -379,18 +379,20 @@ class BrowserFixture(unittest.TestCase):
         self.fail(f"browser event not observed: {name} {attributes}")
 
     def read_frame(self):
-        # The raw framebuffer writer truncates before writing. Like the
-        # presenter, wait for a complete frame that stayed stable during read.
+        # Each open sees one complete frame, even if the next one replaces
+        # it during the read. Only the first publication needs a wait.
+        size = math.prod(map(int, self.scenario.framebuffer.split("x"))) * 4
         deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            before = self.frame.stat()
-            data = self.frame.read_bytes()
-            after = self.frame.stat()
-            if (len(data) == math.prod(map(int, self.scenario.framebuffer.split("x"))) * 4 and before.st_size == after.st_size == len(data)
-                    and before.st_mtime_ns == after.st_mtime_ns):
-                return data
-            time.sleep(0.005)
-        self.fail("no complete framebuffer frame published")
+        while True:
+            try:
+                data = self.frame.read_bytes()
+            except FileNotFoundError:
+                if time.monotonic() >= deadline:
+                    self.fail("no framebuffer frame published")
+                time.sleep(0.005)
+                continue
+            self.assertEqual(len(data), size, "incorrect framebuffer size")
+            return data
 
     def key(self, key):
         os.write(self.master, key)

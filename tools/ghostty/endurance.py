@@ -99,18 +99,38 @@ class Endurance(BrowserFixture):
                      and (playback is None or e.get('playback') == playback)
                      and all(e.get(k) == v for k, v in values.items())), None)
 
+    def video_regions(self):
+        """Sample unobstructed video and the lower half where the controls appear."""
+        # The pause/play badge fades in the top quarter. Its animation cannot
+        # prove video motion or tell us whether the controls were dismissed.
+        frame = self.read_frame()
+        return frame[len(frame) // 4:len(frame) // 2], frame[len(frame) // 2:]
+
     def stable_frame(self):
         """Wait for a settled paused frame instead of assuming decoder latency."""
-        previous, since = self.read_frame(), time.monotonic()
+        previous, since = self.video_regions(), time.monotonic()
 
         def settled():
             nonlocal previous, since
-            frame = self.read_frame()
+            frame = self.video_regions()
             if frame != previous:
                 previous, since = frame, time.monotonic()
             return previous if time.monotonic() - since >= .15 else None
 
         return self.until(settled, 'stable paused frame')
+
+    def check_paused_controls(self):
+        picture, clean = self.stable_frame()
+
+        def visible():
+            current, lower = self.video_regions()
+            return current == picture and lower != clean
+
+        self.key(b'\x1b[A')
+        self.until(visible, 'controls visible while paused')
+        self.key(b'\x1b[A')
+        self.until(lambda: self.video_regions() == (picture, clean), 'clean paused frame restored')
+        return picture
 
     def command(self, command, **values):
         self.remote_commands.put({'MessageType': 'Playstate', 'Data': {'Command': command, **values}})
@@ -167,18 +187,14 @@ class Endurance(BrowserFixture):
             item = f'movie-tricky-{cycle % 2}'
             playback, ready_ms = self.play(item)
             # Observe a real moving image, then exercise local controls.
-            frame = self.read_frame()
-            self.until(lambda: self.read_frame() != frame, 'decoded frame advancement')
+            picture, _ = self.video_regions()
+            self.until(lambda: self.video_regions()[0] != picture, 'decoded frame advancement')
             self.command('Pause')
             self.until(lambda: self.event('playback.pause', playback, paused=True), 'pause')
-            clean = self.stable_frame()
-            self.key(b'\x1b[A')
-            self.until(lambda: self.read_frame() != clean, 'controls visible while paused')
-            self.key(b'\x1b[A')
-            self.until(lambda: self.read_frame() == clean, 'clean paused frame restored')
+            paused = self.check_paused_controls()
             self.command('Unpause')
             self.until(lambda: self.event('playback.pause', playback, paused=False), 'resume')
-            self.until(lambda: self.read_frame() != clean, 'motion after hiding controls')
+            self.until(lambda: self.video_regions()[0] != paused, 'motion after hiding controls')
             seek_started = time.monotonic()
             self.key(b'll')
             playback = self.next_playback('seek replacement')

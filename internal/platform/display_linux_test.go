@@ -4,6 +4,7 @@ package platform
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -91,6 +92,67 @@ func TestPresentation(t *testing.T) {
 				t.Fatal("present after close succeeded")
 			}
 		})
+	}
+}
+
+func TestHeadlessFramePublication(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "frame.raw")
+	d, err := Open(Options{Headless: "640x240", Output: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	first := bytes.Repeat([]byte{0x44}, 640*240*4)
+	if err := d.Present(first); err != nil {
+		t.Fatal(err)
+	}
+	// A reader that opened the previous frame can finish after the next
+	// presentation without seeing a truncated file or a different picture.
+	reader, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	next := bytes.Repeat([]byte{0xaa}, len(first))
+	if err := d.Present(next); err != nil {
+		t.Fatal(err)
+	}
+	previous, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(previous, first) {
+		t.Fatal("previous frame changed during presentation")
+	}
+	current, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(current, next) {
+		t.Fatal("new frame was not published")
+	}
+}
+
+func TestHeadlessFramePreservesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "frame.raw")
+	if err := os.Symlink("target", path); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Open(Options{Headless: "640x240", Output: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Present(make([]byte, 640*240*4)); err == nil {
+		t.Fatal("accepted a symlink as a frame destination")
+	}
+	if target, err := os.Readlink(path); err != nil || target != "target" {
+		t.Fatal("frame publication replaced the symlink")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "target")); !os.IsNotExist(err) {
+		t.Fatal("frame publication followed the symlink")
 	}
 }
 
