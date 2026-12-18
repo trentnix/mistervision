@@ -1,4 +1,4 @@
-"""Exercise native analog synchronization and unchanged scaler flips without hardware."""
+"""Exercise native analog synchronization and framebuffer address changes without hardware."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / 'vo_fbdev.c'
     path.write_bytes((ROOT / 'docker/vo_fbdev.c').read_bytes())
     for patch in ('vo_fbdev_go.patch', 'vo_fbdev_interlaced.patch'):
-        subprocess.run(['patch', '-s', str(path), str(ROOT / 'docker' / patch)], check=True)
+        subprocess.run(['patch', '-s', '--fuzz=0', str(path), str(ROOT / 'docker' / patch)], check=True)
     source = path.read_text()
 def function(name):
     start = source.index(name + '(')
@@ -45,7 +45,41 @@ static uint16_t pf_spi_word(uint32_t base,uint16_t word) {
     if(word==0x2f) {flips++;words=0;}
     assert(words<4);payload[words++]=word;return 0;
 }
-''' + '\n'.join(function(n) for n in ['pf_analog_requested','pf_analog_counter','pf_analog_blank','pf_analog_border','pf_flip_to']) + r'''
+''' + '\n'.join(function(n) for n in ['pf_page_offset','pf_analog_requested','pf_analog_counter','pf_analog_blank','pf_analog_border','pf_flip_to']) + r'''
+// UIO_SET_FBUF updates the low word first. VSync may latch after either word.
+static uint32_t between_words(uint32_t old, uint32_t next) {
+    return (old & 0xffff0000u) | (next & 0xffffu);
+}
+
+static void check_page_addresses(void) {
+    const uint32_t base = 0x22001000u;
+    // A tightly packed 480i pair lets a field start 19 lines and 128 pixels early.
+    const uint32_t packed = base + 640 * 480 * 4;
+    assert(packed - between_words(packed, base) == (19 * 640 + 128) * 4);
+    const uint32_t sizes[] = {
+        360 * 240 * 4, 640 * 240 * 4, 640 * 288 * 4, 640 * 360 * 4,
+        640 * 480 * 4, 640 * 576 * 4, 960 * 540 * 4, 1280 * 720 * 4,
+        1920 * 1080 * 4, 1024 * 512 * 4, 2688 * 480
+    };
+    for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]); ++i) {
+        uint32_t offset = pf_page_offset(base, sizes[i]);
+        assert(offset >= sizes[i]);
+        pf_page_phys[0] = base;
+        pf_page_phys[1] = base + offset;
+        uint32_t changes = base ^ pf_page_phys[1];
+        assert(changes && !(changes & (changes - 1)));
+        for (int n = 1; n >= 0; --n) {
+            pf_flip_to(n);
+            uint32_t old = pf_page_phys[n ^ 1];
+            assert(words == 4 && between_words(old, payload[2]) == old);
+            assert(((uint32_t)payload[3] << 16 | payload[2]) == pf_page_phys[n]);
+        }
+    }
+    assert(!pf_page_offset(base, 0));
+    assert(!pf_page_offset(base, UINT64_MAX));
+    assert(!pf_page_offset(0x100001000ull, 640 * 480 * 4));
+}
+
 static void expect_failure(int missing) {
     pid_t child=fork();assert(child>=0);
     if(!child) { unsupported=missing;stopped=!missing; pf_analog_blank(); _exit(99); }
@@ -77,7 +111,9 @@ int main(void) {
         }
         free(memory);
     }
-    puts("adapter: route gating, legacy flip, counter wrap, stall rejection, missing/stopped counter, borders passed");
+    pf_analog = 0;
+    check_page_addresses();
+    puts("adapter: route gating, page addresses, counter wrap, stall rejection, missing/stopped counter, borders passed");
 }
 '''
 class NativeAnalogTest(unittest.TestCase):

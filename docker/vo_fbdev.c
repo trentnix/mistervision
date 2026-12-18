@@ -673,19 +673,8 @@ static struct fb_cmap *make_directcolor_cmap(struct fb_var_screeninfo *var)
 
 
 /* ── MiSTer hardware page flipping ────────────────────────────────────────
- * The MiSTer scaler (ascal.vhd) latches its framebuffer base address ONLY
- * at the VSync edge — confirmed on hardware by repointing the base to a
- * second, pre-painted page via a partial UIO_SET_FBUF (0x2F) SPI command:
- * the whole screen switches atomically, no tearing possible by
- * construction. Main_MiSTer already reserves three full framebuffer pages
- * at FB_ADDR (it maps FB_SIZE*4*3), so page 1 is ours to use.
- *
- * When /tmp/mistervision_pageflip exists (the MiSTerFin app creates it, and
- * SIGSTOPs Main_MiSTer for the playback so the raw SPI writes below can't
- * race Main's own bus traffic), every frame is rendered into the page NOT
- * being displayed, then a 3-word flip command points the scaler at it.
- * No blocking vsync wait, no racing the beam — full speed AND tear-free,
- * even for frames whose write takes longer than a field. */
+ * The display supervisor pauses Main while the player writes page
+ * addresses over SPI. The scaler samples the address at vertical sync. */
 #define PF_FLAG          "/tmp/mistervision_pageflip"
 #define PF_FPGA_REG_BASE 0xFF000000u
 #define PF_FPGA_REG_SIZE 0x01000000u
@@ -700,7 +689,7 @@ static struct fb_cmap *make_directcolor_cmap(struct fb_var_screeninfo *var)
 static int      pf_active;      /* page-flip mode engaged for this playback */
 static int      pf_back;        /* page being rendered into (not displayed) */
 static uint8_t *pf_page[2];     /* both pages, mapped through the fb driver */
-static size_t   pf_map_len;     /* one page's byte size */
+static size_t   pf_map_len;     /* both pages including the gap between them */
 static size_t   pf_center_off;  /* byte offset of 'center' within a page */
 static uint32_t pf_page_phys[2];
 static volatile uint32_t *pf_gpo, *pf_gpi;
@@ -741,27 +730,38 @@ static int pageflip_enabled(void)
            (progressive && !strcmp(progressive, "1"));
 }
 
-/* The second page must be written through the fb DRIVER's mapping — it
- * memremaps its whole region write-through (~1.5 GB/s measured), while a
- * /dev/mem mapping of the same physical bytes is uncached (~60 MB/s, which
- * made playback slower than realtime when this first went through
- * /dev/mem). The driver only lets us mmap smem_len = one frame, so:
- * momentarily report a double-height mode (doubling smem_len), take a
- * two-frame mmap, and restore the real mode — the established mapping
- * stays valid after the restore. Page 1 is then simply the frame-sized
- * slice right after page 0, well inside the driver's (much larger)
- * reserved region, and the scaler happily scans any DDR address (proven
- * with the solid-color flip test). Side effect: the driver's mode_set
- * memsets its whole region, so the screen blanks for an instant — at
- * playback start, where this runs, that's invisible. */
+/* UIO_SET_FBUF writes the low address word first. VSync can land between
+ * the two writes. Give both pages the same low word and change only one
+ * high bit, so the scaler can only sample the old or the new page.
+ * Main reserves three 1920x1080x4 buffers, including the initial 4 KiB offset. */
+static uint32_t pf_page_offset(uint64_t base, uint64_t bytes)
+{
+    if (!bytes || bytes > 1920u * 1080 * 4) return 0;
+    uint32_t offset = 1u << 16;
+    while (offset < bytes) offset <<= 1;
+    if (base > UINT32_MAX - offset - (bytes - 1) || (base & offset)) return 0;
+    return offset;
+}
+
+static int pf_set_mode(const char *mode)
+{
+    int fd = open(PF_MODE_PARAM, O_WRONLY);
+    if (fd < 0) return 0;
+    size_t len = strlen(mode);
+    ssize_t written;
+    do {
+        written = write(fd, mode, len);
+    } while (written < 0 && errno == EINTR);
+    close(fd);
+    return written == (ssize_t)len;
+}
+
+/* The fb driver only maps its reported height. Temporarily extend it to
+ * cover both pages, then restore the original mode before drawing. */
 static int pf_init(void)
 {
     struct fb_fix_screeninfo fi;
     if (ioctl(fb_dev_fd, FBIOGET_FSCREENINFO, &fi) < 0) return 0;
-
-    pf_map_len      = (size_t)fb_line_len * fb_yres;
-    pf_page_phys[0] = (uint32_t)fi.smem_start;
-    pf_page_phys[1] = (uint32_t)fi.smem_start + (uint32_t)pf_map_len;
 
     char mode_now[96];
     int  mfd = open(PF_MODE_PARAM, O_RDONLY);
@@ -774,28 +774,34 @@ static int pf_init(void)
     unsigned fmt, rb, w, h, stride;
     if (sscanf(mode_now, "%u %u %u %u %u", &fmt, &rb, &w, &h, &stride) != 5) return 0;
 
+    if (fmt != 8888 || rb != 1 || !stride || stride != fb_line_len ||
+        w != fb_xres || h != fb_yres || fi.line_length != stride) return 0;
+
+    uint64_t bytes = (uint64_t)stride * h;
+    uint32_t offset = pf_page_offset(fi.smem_start, bytes);
+    if (!offset || bytes > fi.smem_len) return 0;
+    pf_map_len = offset + bytes;
+    unsigned rows = (pf_map_len + stride - 1) / stride;
     char tmp[96];
-    snprintf(tmp, sizeof(tmp), "%u %u %u %u %u", fmt, rb, w, h * 2, stride);
-    mfd = open(PF_MODE_PARAM, O_WRONLY);
-    if (mfd < 0) return 0;
-    write(mfd, tmp, strlen(tmp));
-    close(mfd);
-
-    uint8_t *both = mmap(0, pf_map_len * 2, PROT_READ | PROT_WRITE, MAP_SHARED, fb_dev_fd, 0);
-
-    snprintf(tmp, sizeof(tmp), "%u %u %u %u %u", fmt, rb, w, h, stride);
-    mfd = open(PF_MODE_PARAM, O_WRONLY);
-    if (mfd >= 0) { write(mfd, tmp, strlen(tmp)); close(mfd); }
-
+    snprintf(tmp, sizeof(tmp), "%u %u %u %u %u", fmt, rb, w, rows, stride);
+    if (!pf_set_mode(tmp)) return 0;
+    uint8_t *both = mmap(0, pf_map_len, PROT_READ | PROT_WRITE, MAP_SHARED, fb_dev_fd, 0);
+    if (!pf_set_mode(mode_now)) {
+        if (both != MAP_FAILED) munmap(both, pf_map_len);
+        mp_msg(MSGT_VO, MSGL_ERR, "Cannot restore framebuffer mode after mapping pages\n");
+        return 0;
+    }
     if (both == MAP_FAILED) return 0;
     pf_page[0] = both;
-    pf_page[1] = both + pf_map_len;
+    pf_page[1] = both + offset;
+    pf_page_phys[0] = fi.smem_start;
+    pf_page_phys[1] = fi.smem_start + offset;
 
     int dm = open("/dev/mem", O_RDWR | O_SYNC);
-    if (dm < 0) { munmap(both, pf_map_len * 2); return 0; }
+    if (dm < 0) { munmap(both, pf_map_len); return 0; }
     pf_reg_map = mmap(0, PF_FPGA_REG_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, dm, PF_FPGA_REG_BASE);
     close(dm);
-    if (pf_reg_map == MAP_FAILED) { munmap(both, pf_map_len * 2); return 0; }
+    if (pf_reg_map == MAP_FAILED) { munmap(both, pf_map_len); return 0; }
     pf_gpo = (volatile uint32_t *)((uint8_t *)pf_reg_map + PF_GPO_OFF);
     pf_gpi = (volatile uint32_t *)((uint8_t *)pf_reg_map + PF_GPI_OFF);
 
@@ -1508,7 +1514,7 @@ static void uninit(void)
      * Main_MiSTer is still SIGSTOPped at this point, so the SPI is safe. */
     if (pf_active) {
         pf_flip_to(0);
-        munmap(pf_page[0], pf_map_len * 2);   /* one double-length mapping, see pf_init */
+        munmap(pf_page[0], pf_map_len);
         munmap(pf_reg_map, PF_FPGA_REG_SIZE);
         pf_active = 0;
     }

@@ -219,7 +219,9 @@ Native output requires a kernel with working framebuffer mapping and VSync suppo
 
 The UI layout remains 640×240 or 640×288. Interlaced video uses all 640×480 or 640×576 pixels. Letterboxing and shared overlays are centered in that full framebuffer. Original/Zoom, subtitles, captions, pause, and seeking retain their normal controls.
 
-Starting with v1.6.1, the tested progressive scaler and bundled interlaced MPlayer output paths use page flipping to avoid writing into the displayed video frame. MPlayer prepares a back page before its presentation deadline, then submits the flip at that deadline. A kernel field counter prevents reuse while a flip is pending. Paused redraws use the same ownership rules. The loading indicator clears on the first presented frame, not while a frame is merely being prepared.
+MPlayer draws each video frame on a back page while the scaler displays the front page. At the presentation deadline, MPlayer sends the back page’s address in two 16-bit writes. The scaler can sample the address at vertical sync between those writes. The two page addresses differ by a single bit in the high word, so the scaler always sees a complete page address.
+
+A field counter prevents MPlayer from reusing the previous page too early. Paused redraws follow the same rules. The loading indicator clears when MPlayer presents the first frame.
 
 For 480i Live TV, Jellyfin and Plex conversion is capped at 30000/1001 fps. Progressive NTSC uses 30 fps and PAL uses 25 fps. Slower sources are not forced to those rates. The player retains audio-clock correction and does not force playback speed. Interlaced output does not recover source fields lost during conversion or add 50/60 fps transcoding. Film-rate material can retain normal 3:2 cadence, and thin detail can show interline flicker.
 

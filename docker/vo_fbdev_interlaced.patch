@@ -8,7 +8,7 @@
  #ifdef __ANDROID__
  #include <linux/kd.h>
  #else
-@@ -701,6 +702,50 @@
+@@ -690,6 +691,50 @@
  #define PF_MODE_PARAM    "/sys/module/MiSTer_fb/parameters/mode"
  #define PF_FMT_WORD      0x8016u   /* FB_EN | FB_FMT_RxB | FB_FMT_8888 — what Main sets for the Linux fb */
 
@@ -59,7 +59,7 @@
  static int      pf_active;      /* page-flip mode engaged for this playback */
  static int      pf_back;        /* page being rendered into (not displayed) */
  static uint8_t *pf_page[2];     /* both pages, mapped through the fb driver */
-@@ -710,14 +755,93 @@
+@@ -699,14 +744,93 @@
  static volatile uint32_t *pf_gpo, *pf_gpi;
  static void    *pf_reg_map;
 
@@ -156,7 +156,7 @@
  }
 
  /* Repoint the scaler at page n: command + format word + base low/high, then
-@@ -726,6 +850,17 @@
+@@ -715,6 +839,17 @@
   * exactly as Main_MiSTer programmed them. */
  static void pf_flip_to(int n)
  {
@@ -174,7 +174,7 @@
      uint32_t phys = pf_page_phys[n];
      uint32_t gpo  = (*pf_gpo | 0x80000000u) | PF_SSPI_IO_EN;
      *pf_gpo = gpo;
-@@ -734,6 +869,12 @@
+@@ -723,6 +858,12 @@
      pf_spi_word(gpo, (uint16_t)(phys & 0xFFFF));
      pf_spi_word(gpo, (uint16_t)(phys >> 16));
      *pf_gpo = gpo & ~PF_SSPI_IO_EN;
@@ -187,7 +187,7 @@
  }
 
  /* Only a display supervisor that owns SPI access enables page flipping. */
-@@ -803,6 +944,19 @@
+@@ -809,6 +950,19 @@
      pf_gpo = (volatile uint32_t *)((uint8_t *)pf_reg_map + PF_GPO_OFF);
      pf_gpi = (volatile uint32_t *)((uint8_t *)pf_reg_map + PF_GPI_OFF);
 
@@ -207,7 +207,7 @@
      pf_back = 1;   /* page 0 is on screen right now */
      return 1;
  }
-@@ -1136,12 +1290,8 @@
+@@ -1142,12 +1296,8 @@
           * over the displayed one. Page 0 is the same physical memory this
           * fb0 mmap points at, so the centering offset carries over 1:1. */
          pf_active = 0;
@@ -222,7 +222,7 @@
 
          mp_msg(MSGT_VO, MSGL_DBG2, "frame_buffer @ %p\n", frame_buffer);
          mp_msg(MSGT_VO, MSGL_DBG2, "center @ %p\n", center);
-@@ -1294,6 +1444,21 @@
+@@ -1300,6 +1450,21 @@
          return 0;
      }
      go_output_fd = fd;
@@ -244,7 +244,7 @@
      return 1;
  }
 
-@@ -1420,11 +1585,6 @@
+@@ -1426,11 +1591,6 @@
          }
          memcpy(center + (size_t)y * fb_line_len, row,
                 (size_t)in_width * fb_pixel_size);
@@ -256,7 +256,7 @@
      }
  }
 
-@@ -1610,7 +1770,7 @@
+@@ -1616,7 +1776,7 @@
 
      /* Match the C player's pacing before MPlayer schedules presentation.
       * Waiting in flip_page adds another delay after that deadline. */
@@ -265,7 +265,7 @@
          __u32 dummy = 0;
          ioctl(fb_dev_fd, FBIO_WAITFORVSYNC, &dummy);
      }
-@@ -1634,14 +1794,13 @@
+@@ -1640,14 +1800,13 @@
  {
  }
 
@@ -287,7 +287,7 @@
      /* Session-message banner over the finished frame — `center` points at
       * the frame this call is about to show in every mode (pf_back page
       * under page flipping, the live/back buffer otherwise). */
-@@ -1652,11 +1811,33 @@
+@@ -1658,11 +1817,33 @@
          center = output;
      }
      overlay_frame();
@@ -321,7 +321,7 @@
          pf_back ^= 1;
          center = pf_page[pf_back] + pf_center_off;
          return;
-@@ -1678,6 +1859,10 @@
+@@ -1684,6 +1865,10 @@
      center = go_video;
      vo_draw_text(in_width, in_height, draw_alpha);
      center = output;
@@ -332,7 +332,7 @@
  }
 
  static void uninit(void)
-@@ -1686,10 +1871,20 @@
+@@ -1692,10 +1877,20 @@
      free(go_video);
      free(go_row);
      go_video = go_row = NULL;
@@ -351,5 +351,5 @@
 +            pf_analog = 0; /* Restore the UI without another analog wait. */
 +        }
          pf_flip_to(0);
-         munmap(pf_page[0], pf_map_len * 2);   /* one double-length mapping, see pf_init */
+         munmap(pf_page[0], pf_map_len);
          munmap(pf_reg_map, PF_FPGA_REG_SIZE);
