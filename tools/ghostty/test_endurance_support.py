@@ -17,19 +17,41 @@ def masked(opcode, payload):
 
 
 class EnduranceSupportTests(unittest.TestCase):
-    def test_paused_controls_ignore_badge_fade_and_video_motion(self):
+    def test_paused_controls_follow_the_last_decoded_frame(self):
         run = endurance.Endurance(1, 0, None)
-        run.process = Mock()
-        run.process.poll.return_value = None
-        run.remember_children = lambda: None
-        # Four horizontal bands. The first contains the badge, the second
-        # samples the picture, and the last two contain the controls.
-        run.read_frame = Mock(side_effect=[b'Pabc', b' abc', b' def', b' aXX', b' abc'])
-        run.stable_frame = run.video_regions
         presses = []
-        run.key = lambda key: presses.append((key, run.read_frame.call_count))
-        self.assertEqual(run.check_paused_controls(), b'a')
-        self.assertEqual(presses, [(b'\x1b[A', 1), (b'\x1b[A', 4)])
+        with tempfile.TemporaryDirectory() as temp, patch.object(endurance, 'time') as clock:
+            run.frame = Path(temp) / 'frame.raw'
+            run.read_frame = run.frame.read_bytes
+            decoder = Path(temp) / 'frame.raw.video'
+            # Each byte represents a quarter of the picture. P is the pause
+            # badge, XX the controls. The last frame arrives during the toggle.
+            samples = iter([
+                (0.0, b' abc', b'Pabc'),
+                (0.1, b' def', b'PdXX'),  # Still moving.
+                (0.2, b' def', b'PdXX'),  # Not settled for 150 ms yet.
+                (0.3, b' def', b'PaXX'),  # Overlay over the previous picture.
+                (0.4, b' def', b'Pdef'),  # New picture without controls.
+                (0.5, b' def', b'PdXX'),  # Matching picture and controls.
+                (0.6, b' def', b' dXX'),  # Badge faded, controls still drawn.
+                (0.7, b' def', b' def'),
+            ])
+
+            def wait(predicate, description):
+                for now, source, display in samples:
+                    clock.monotonic.return_value = now
+                    decoder.write_bytes(source)
+                    run.frame.write_bytes(display)
+                    if result := predicate():
+                        return result
+                self.fail(description)
+
+            run.until = wait
+            clock.monotonic.return_value = 0
+            run.key = lambda key: presses.append((key, clock.monotonic()))
+            self.assertEqual(run.check_paused_controls(), b'd')
+            self.assertEqual(presses, [(b'\x1b[A', 0), (b'\x1b[A', .5)])
+            self.assertEqual(clock.monotonic(), .7)
 
     def test_partial_and_coalesced_heartbeat_frames(self):
         ping = masked(9, b'ping')

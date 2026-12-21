@@ -99,38 +99,38 @@ class Endurance(BrowserFixture):
                      and (playback is None or e.get('playback') == playback)
                      and all(e.get(k) == v for k, v in values.items())), None)
 
-    def video_regions(self):
+    def video_regions(self, frame=None):
         """Sample unobstructed video and the lower half where the controls appear."""
-        # The pause/play badge fades in the top quarter. Its animation cannot
-        # prove video motion or tell us whether the controls were dismissed.
-        frame = self.read_frame()
+        # Ignore the fading transport badge in the top quarter.
+        if frame is None:
+            frame = self.read_frame()
         return frame[len(frame) // 4:len(frame) // 2], frame[len(frame) // 2:]
 
-    def stable_frame(self):
-        """Wait for a settled paused frame instead of assuming decoder latency."""
-        previous, since = self.video_regions(), time.monotonic()
-
-        def settled():
-            nonlocal previous, since
-            frame = self.video_regions()
-            if frame != previous:
-                previous, since = frame, time.monotonic()
-            return previous if time.monotonic() - since >= .15 else None
-
-        return self.until(settled, 'stable paused frame')
-
     def check_paused_controls(self):
-        picture, clean = self.stable_frame()
+        """Compare the displayed controls with the decoder's clean paused frame."""
+        decoder = Path(str(self.frame) + '.video')
+        previous, since = None, 0
 
-        def visible():
+        def matches(visible):
+            # Pause can precede the last frame publication. Follow the decoder
+            # until it settles, even if that frame arrives after a key press.
+            nonlocal previous, since
+            source = decoder.read_bytes()
+            now = time.monotonic()
+            if source != previous:
+                previous, since = source, now
+            if now - since < .15:
+                return None
+
+            picture, clean = self.video_regions(source)
             current, lower = self.video_regions()
-            return current == picture and lower != clean
+            if current == picture and (lower != clean) == visible:
+                return picture
 
         self.key(b'\x1b[A')
-        self.until(visible, 'controls visible while paused')
+        self.until(lambda: matches(True), 'controls visible while paused')
         self.key(b'\x1b[A')
-        self.until(lambda: self.video_regions() == (picture, clean), 'clean paused frame restored')
-        return picture
+        return self.until(lambda: matches(False), 'clean paused frame restored')
 
     def command(self, command, **values):
         self.remote_commands.put({'MessageType': 'Playstate', 'Data': {'Command': command, **values}})
