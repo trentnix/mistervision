@@ -1,6 +1,6 @@
 # Build the Go client. The native framebuffer adapter is compiled through cgo.
 GO ?= go
-GOVULNCHECK_VERSION := v1.9.0
+GOVULNCHECK_VERSION := v1.11.0
 VERSION ?= dev
 GO_LDFLAGS = -X mistervision/internal/release.Version=$(VERSION)
 GO_ARM_CC ?= sh $(CURDIR)/tools/zig-cc-go.sh
